@@ -1,0 +1,28 @@
+{
+  "name": "alpine-raptor-sim",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5173",
+    "c2": "node server/tactical_server.mjs",
+    "fetch-models": "node tools/fetch_models.mjs",
+    "inspect-models": "python3 tools/measure_glb_transforms.py",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 5173",
+    "test": "esbuild tests/verify_engine.ts --bundle --platform=node --format=esm --outfile=/tmp/verify_engine.mjs && node /tmp/verify_engine.mjs"
+  },
+  "dependencies": {
+    "@takram/three-atmosphere": "^0.19.1",
+    "@takram/three-clouds": "^0.7.6",
+    "@takram/three-geospatial": "^0.9.1",
+    "@takram/three-geospatial-effects": "^0.6.4",
+    "postprocessing": "^6.39.6",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.170.0",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.10"
+  }
+}

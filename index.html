@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SKY SHIELD // Multinational 5th-Gen Air, EW &amp; Network-Centric Combat Simulator</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="sim-canvas"></canvas>
+      <canvas id="hud-canvas"></canvas>
+
+      <!-- Subtle Corner Flight Micro-Prompt -->
+      <div id="flight-corner-bar" class="flight-corner-bar hidden">
+        <button id="btn-open-hangar" class="ghost-trigger">[M] HANGAR &amp; ARMORY</button>
+        <span class="sep">/</span>
+        <button id="btn-open-c2" class="ghost-trigger">[N] C2 BATTLESPACE</button>
+        <span class="sep">/</span>
+        <button id="btn-awacs-order" class="ghost-trigger">[T] AWACS ORDER</button>
+        <span class="sep">/</span>
+        <button id="btn-ew-mode" class="ghost-trigger">[J] EW: STBY</button>
+        <span class="sep">/</span>
+        <button id="btn-toggle-help" class="ghost-trigger">[H] HOTAS</button>
+        <span class="sep">/</span>
+        <button id="btn-audio" class="ghost-trigger">AUDIO: ON</button>
+      </div>
+
+      <!-- Pointer-Lock Engagement Toast -->
+      <div id="flight-hint" class="flight-hint hidden">
+        CLICK VIEWPORT TO ENGAGE <strong>FLIGHT DIRECTOR</strong> &nbsp;•&nbsp; <kbd>C</kbd> 3D COCKPIT MFDs &nbsp;•&nbsp; <kbd>J</kbd> EW JAM/ECCM &nbsp;•&nbsp; <kbd>T</kbd> AWACS &nbsp;•&nbsp; <kbd>N</kbd> C2 MAP
+      </div>
+
+      <!-- Translucent Collapsible HOTAS Reference Card [H] -->
+      <div id="controls-card" class="controls-card collapsed">
+        <div class="controls-body">
+          <div><kbd>Mouse</kbd> Aim Director • <kbd>Alt+Mouse</kbd> Cockpit Free-Look</div>
+          <div><kbd>W</kbd><kbd>S</kbd> Pitch • <kbd>A</kbd><kbd>D</kbd> Roll • <kbd>Q</kbd><kbd>E</kbd> Rudder Yaw</div>
+          <div><kbd>Shift</kbd>/<kbd>Ctrl</kbd> Throttle &amp; Afterburner • <kbd>B</kbd> Airbrake</div>
+          <div><kbd>1</kbd> BVR • <kbd>2</kbd> WVR • <kbd>3</kbd> A2G Strike • <kbd>4</kbd> SEAD / ARM</div>
+          <div><kbd>F</kbd>/<kbd>RMB</kbd> Launch Missile • <kbd>Space</kbd>/<kbd>LMB</kbd> Cannon</div>
+          <div><kbd>J</kbd> Cycle EW Suite (<code>STBY</code> / <code>ECM JAM</code> / <code>ECCM HOJ</code>)</div>
+          <div><kbd>T</kbd> AWACS Priority BRAA Order • <kbd>Alt+1..4</kbd> Wingman/ELINT</div>
+          <div><kbd>N</kbd> Full NATO Link-16 C2 Battlespace Radar • <kbd>Z</kbd> Scope Zoom</div>
+          <div><kbd>C</kbd> 3D Cockpit MFDs / Chase • <kbd>K</kbd> Seeker Cam • <kbd>V</kbd> PSM • <kbd>G</kbd> Gear</div>
+          <div><kbd>Tab</kbd> Next Target • <kbd>X</kbd> Chaff/Flares • <kbd>L</kbd> 3D Links • <kbd>R</kbd> Rearm</div>
+        </div>
+      </div>
+
+      <!-- ACE COMBAT 7 x DCS 3D INTERACTIVE HANGAR, ARMORY & C4ISR BRIEFING [M] -->
+      <div id="tactical-modal" class="hangar-overlay">
+        <div class="hangar-topbar">
+          <div class="hangar-brand">
+            <span class="ac-tag">MULTINATIONAL C4ISR &amp; ELECTRONIC WARFARE // SORTIE HANGAR</span>
+            <h1 id="hangar-jet-title">F-22A RAPTOR</h1>
+            <div id="hangar-jet-role" class="hangar-sub">5TH-GEN STEALTH AIR DOMINANCE</div>
+          </div>
+
+          <div class="hangar-top-controls">
+            <div class="pill-group" id="tod-group" title="Time of Day (Bruneton Sun Elevation)">
+              <span class="group-lbl">TIME</span>
+              <button data-sun="6" class="ac-pill">DAWN</button>
+              <button data-sun="26" class="ac-pill active">DAY</button>
+              <button data-sun="11" class="ac-pill">GOLDEN</button>
+              <button data-sun="3" class="ac-pill">DUSK</button>
+            </div>
+            <div class="pill-group" id="quality-group" title="Graphics &amp; FPS Preset">
+              <span class="group-lbl">GFX</span>
+              <button data-q="fast" class="ac-pill">60+ FAST</button>
+              <button data-q="balanced" class="ac-pill active">BALANCED</button>
+              <button data-q="ultra" class="ac-pill">ULTRA</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Left Blade: 13-Aircraft Coalition Roster & Compatible Weapon Armory -->
+        <aside class="hangar-left-blade">
+          <div class="blade-header">01 // AIRFRAME &amp; COMPATIBLE ARMORY</div>
+          <div id="coalition-tabs" class="coalition-tabs"></div>
+          <div id="aircraft-list" class="aircraft-roster"></div>
+
+          <div class="armory-box">
+            <div class="armory-header">
+              <span>COMPATIBLE STORES &amp; EW SUITE</span>
+              <div id="preset-pills" class="preset-pills"></div>
+            </div>
+            <div id="loadout-selectors" class="loadout-selectors"></div>
+            <div id="avionics-meta" class="avionics-meta"></div>
+          </div>
+
+          <div class="specs-box">
+            <div id="hangar-jet-desc" class="jet-desc"></div>
+            <div id="stat-bars" class="stat-bars"></div>
+          </div>
+        </aside>
+
+        <!-- Right Blade: Theater, OpFor Coalition/ADS, NCW Operation & Battlespace Map -->
+        <aside class="hangar-right-blade">
+          <div class="blade-header">02 // THEATER, OPFOR ADS &amp; NCW MISSION</div>
+          <div id="theater-list" class="theater-pills"></div>
+
+          <div class="opfor-row">
+            <label for="select-opfor-pkg">ADVERSARY FORCE &amp; ADS</label>
+            <select id="select-opfor-pkg">
+              <option value="red_flag_mixed" selected>Global Coalition Mix (J-20 / Typhoon / Su-57 / S-400 / Krasukha)</option>
+              <option value="russian_iads">Russian VKS &amp; S-400 Triumf / Buk-M3 / Krasukha-4 EW</option>
+              <option value="eastern_a2ad">Eastern Dragon J-20 / J-35 / J-10C / JF-17 &amp; HQ-9B ADS</option>
+              <option value="euro_nato">Euro-NATO Typhoon / Rafale / F-35 &amp; Patriot PAC-3 ADS</option>
+            </select>
+          </div>
+
+          <div id="mission-list" class="mission-roster"></div>
+
+          <div class="mini-map-header">
+            <span>LINK-16 BATTLESPACE &amp; EW COVERAGE (CLICK TO DEPLOY)</span>
+            <span id="map-coords">00.0N 00.0E</span>
+          </div>
+          <div class="map-frame">
+            <canvas id="tactical-map-canvas" width="340" height="175"></canvas>
+          </div>
+
+          <div class="hangar-settings-row">
+            <select id="select-mouse-mode" title="Flight Control Input">
+              <option value="director" selected>FCS Pointer-Aim Director</option>
+              <option value="stick">Virtual HOTAS Stick</option>
+              <option value="off">Keyboard / HOTAS Only</option>
+            </select>
+            <select id="select-camera-mode" title="Starting View">
+              <option value="chase" selected>Dynamic Chase View</option>
+              <option value="cockpit">3D Interactive Cockpit MFDs</option>
+              <option value="hood">Collimated Full HUD</option>
+            </select>
+          </div>
+
+          <label class="voice-toggle-row">
+            <input type="checkbox" id="chk-awacs-voice" />
+            <span>Enable AWACS Sky Eye Synthetic Radio Voice Readouts</span>
+          </label>
+
+          <button id="btn-resume" class="ac-sortie-btn">
+            <span>&lt;&lt; LAUNCH SORTIE &gt;&gt;</span>
+          </button>
+        </aside>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

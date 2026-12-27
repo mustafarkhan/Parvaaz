@@ -1,0 +1,255 @@
+import * as THREE from 'three';
+
+export type FccMode = 'FBW' | 'PSM';
+export type MouseControlMode = 'director' | 'stick' | 'off';
+export type CameraMode = 'chase' | 'cockpit' | 'hood' | 'missile' | 'hangar';
+export type TheaterId = 'alpine' | 'canyon' | 'pacific';
+
+export type AircraftId =
+  | 'f22'
+  | 'f35'
+  | 'j20'
+  | 'j35'
+  | 'j10c'
+  | 'jf17'
+  | 'rafale'
+  | 'eurofighter'
+  | 'su57'
+  | 'su35'
+  | 'f15'
+  | 'f16'
+  | 'a10';
+
+export type CoalitionId = 'us_nato' | 'eastern_dragon' | 'euro_canard' | 'russian_vks';
+export type OpforPresetId = 'russian_iads' | 'eastern_a2ad' | 'euro_nato' | 'red_flag_mixed';
+export type CockpitStyle = 'panoramic_5gen' | 'canard_3mfd' | 'russian_3mfd' | 'us_4gen_3mfd';
+
+export type QualityTier = 'fast' | 'balanced' | 'ultra';
+export type WeaponType = 'AIM120' | 'AIM9X' | 'AGM88' | 'AGM65' | 'GUN';
+export type MasterMode = 'BVR' | 'WVR' | 'STRIKE' | 'SEAD' | 'ACM';
+export type EwMode = 'STBY' | 'ECM_JAM' | 'ECCM_BURN';
+
+export type MunitionCode =
+  // Slot 1: BVR Air-to-Air
+  | 'AIM-120D'
+  | 'AIM-260'
+  | 'PL-15'
+  | 'PL-17'
+  | 'METEOR'
+  | 'MICA-EM'
+  | 'R-77M'
+  | 'R-37M'
+  // Slot 2: WVR Dogfight HOBS
+  | 'AIM-9X'
+  | 'PL-10'
+  | 'IRIS-T'
+  | 'MICA-IR'
+  | 'R-74M2'
+  // Slot 3: Air-to-Ground Precision / Standoff Strike
+  | 'AGM-65G'
+  | 'GBU-39'
+  | 'AASM-HAMMER'
+  | 'BRIMSTONE-3'
+  | 'CM-400AKG'
+  | 'LS-6'
+  | 'KH-38MLE'
+  // Slot 4: SEAD / Anti-Radiation / Home-On-Jam
+  | 'AGM-88G'
+  | 'LD-10'
+  | 'YJ-91'
+  | 'SPEAR-EW'
+  | 'KH-31PD';
+
+export interface CustomLoadoutSelection {
+  slot1: MunitionCode;
+  slot2: MunitionCode;
+  slot3: MunitionCode;
+  slot4: MunitionCode;
+}
+
+export interface ControlInputs {
+  pitch: number;
+  roll: number;
+  yaw: number;
+  throttleDelta: number;
+  throttleDirect: number | null;
+  airbrake: boolean;
+  fireGun: boolean;
+  launchMissilePressed: boolean;
+  deployCountermeasurePressed: boolean;
+  cycleTargetPressed: boolean;
+  mouseAimWorldDir: THREE.Vector3 | null;
+  mouseActive: boolean;
+  freeLookYaw: number;
+  freeLookPitch: number;
+}
+
+export interface ControlSurfaces {
+  leftStabilator: number;
+  rightStabilator: number;
+  leftFlaperon: number;
+  rightFlaperon: number;
+  rudder: number;
+  nozzlePitch: number;
+  airbrakeDeploy: number;
+  bayDoorsOpen: number;
+}
+
+export interface FlightState {
+  position: THREE.Vector3;
+  velocity: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+  angularVelocity: THREE.Vector3;
+  throttle: number;
+  engineRpm: number;
+  afterburner: number;
+  speedTas: number;
+  speedIas: number;
+  accelMps2: number;
+  mach: number;
+  altitudeM: number;
+  altitudeAglM: number;
+  alphaRad: number;
+  betaRad: number;
+  gLoad: number;
+  gLateral: number;
+  dynamicPressure: number;
+  headingDeg: number;
+  pitchDeg: number;
+  rollDeg: number;
+  verticalSpeedMps: number;
+  fccMode: FccMode;
+  stallWarning: boolean;
+  overGWarning: boolean;
+  pullUpWarning: boolean;
+  sonicBoomPulse: number;
+  hp: number;
+  maxHp: number;
+  fuelKg: number;
+  surfaces: ControlSurfaces;
+}
+
+export interface TheaterConfig {
+  id: TheaterId;
+  name: string;
+  subtitle: string;
+  tag: string;
+  description: string;
+  latitudeDeg: number;
+  longitudeDeg: number;
+  worldSizeM: number;
+  waterLevelM: number;
+  cloudAltitudeM: number;
+  cloudCoverage: number;
+  fogDensity: number;
+  sunElevationDeg: number;
+  sunAzimuthDeg: number;
+  skyZenith: [number, number, number];
+  skyHorizon: [number, number, number];
+  hazeColor: [number, number, number];
+  spawnPos: [number, number, number];
+  spawnHeadingDeg: number;
+  spawnSpeedMps: number;
+}
+
+export type VectorFaction = 'player' | 'friendly' | 'hostile';
+export type VectorKind =
+  | 'fighter'
+  | 'drone'
+  | 'awacs'
+  | 'uav'
+  | 'carrier'
+  | 'c2_radar'
+  | 'ew_jammer'
+  | 'sam'
+  | 'shorad'
+  | 'tank'
+  | 'bunker';
+
+export interface VectorEntity {
+  id: string;
+  callsign: string;
+  typeLabel: string;
+  rwrCode: string;
+  faction: VectorFaction;
+  kind: VectorKind;
+  isGround: boolean;
+  ncwNodeRole?: 'awacs' | 'jtac' | 'iads_c2' | 'ew_node' | 'friendly_sam' | 'surface_force';
+  aircraftGlbKey?: AircraftId;
+  adsBaseRangeM?: number;
+  ewJammingActive?: boolean;
+  ewJamRadiusM?: number;
+  jammedByPlayer?: boolean;
+  awacsPriorityTarget?: boolean;
+  position: THREE.Vector3;
+  velocity: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+  angularVelocity: THREE.Vector3;
+  speedMps: number;
+  throttle: number;
+  afterburner: number;
+  hp: number;
+  maxHp: number;
+  rcs: number;
+  irSignature: number;
+  radarEmitting: boolean;
+  terrainMaskedFromPlayer: boolean;
+  datalinkVisible: boolean;
+  laserDesignated: boolean;
+  lockingPlayer: boolean;
+  alive: boolean;
+  aiPhase: 'patrol' | 'intercept' | 'evade' | 'sam_track' | 'ground_advance';
+  aiTimer: number;
+  fireCooldown: number;
+  waypointOrigin: THREE.Vector3;
+  orbitRadiusM: number;
+  mesh?: THREE.Group;
+}
+
+export interface MunitionEntity {
+  id: string;
+  kind: 'AIM120' | 'AIM9X' | 'AGM88' | 'AGM65' | 'SAM' | 'BULLET' | 'AAA' | 'FLARE';
+  munitionCode?: MunitionCode;
+  ownerId: string;
+  faction: VectorFaction;
+  position: THREE.Vector3;
+  prevPosition: THREE.Vector3;
+  velocity: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+  targetId: string | null;
+  homeOnJam?: boolean;
+  pitbull: boolean;
+  datalinkSupported: boolean;
+  maxSpeedMps?: number;
+  maxGLoad?: number;
+  damage?: number;
+  age: number;
+  maxLifetime: number;
+  motorBurnTime: number;
+  alive: boolean;
+  mesh?: THREE.Object3D;
+}
+
+export interface MissionScenario {
+  id: string;
+  title: string;
+  tag: string;
+  description: string;
+  initialHostileFighters: number;
+  initialDrones: number;
+  initialSamSites?: number;
+  initialGroundArmor?: number;
+  hasIadsC2: boolean;
+  hasEwJammer?: boolean;
+  friendlyCapCount?: number;
+  respawnWaves: boolean;
+}
+
+export interface RadioCommsMessage {
+  id: number;
+  sender: string;
+  roleTag?: string;
+  text: string;
+  level: 'info' | 'warn' | 'alert' | 'kill';
+  timestamp: number;
+}

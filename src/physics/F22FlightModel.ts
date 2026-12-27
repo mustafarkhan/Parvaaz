@@ -1,0 +1,487 @@
+import * as THREE from 'three';
+import { PLAYABLE_AIRCRAFT, PlayableAircraftSpec } from '../aircraft/AircraftRegistry';
+import { AircraftId, ControlInputs, FccMode, FlightState } from '../types/sim';
+import { sampleAtmosphere, tasToIasKnots } from './Atmosphere';
+
+// F-22A Raptor Reference Physical Constants
+const MASS_KG = 24600; // Combat loaded weight (~54,200 lbs)
+const WING_AREA_M2 = 78.04; // 840 sq ft trapezoidal delta wing
+const WING_SPAN_M = 13.56;
+const MEAN_CHORD_M = 5.75;
+
+// Principal Moments of Inertia (kg * m^2)
+const I_XX = 112000; // Roll inertia (around Z body)
+const I_YY = 195000; // Pitch inertia (around X body)
+const I_ZZ = 275000; // Yaw inertia (around Y body)
+
+// Twin Pratt & Whitney F119-PW-100 Turbofans
+const MIL_THRUST_N = 232000; // 2 x 116 kN dry supercruise capability!
+const AB_THRUST_N = 312000;  // 2 x 156 kN (35,000 lbf class each) full afterburner
+const MAX_TVC_RAD = THREE.MathUtils.degToRad(20); // +/- 20 deg 2D pitch vectoring
+
+const GRAVITY = 9.80665;
+
+export class F22FlightModel {
+  public state: FlightState;
+  public spec: PlayableAircraftSpec = PLAYABLE_AIRCRAFT.f22;
+
+  private prevMach = 0.7;
+  private bayDoorTimer = 0;
+
+  // Scratch vectors to avoid GC churn at 120Hz
+  private readonly _invQuat = new THREE.Quaternion();
+  private readonly _vBody = new THREE.Vector3();
+  private readonly _forceBody = new THREE.Vector3();
+  private readonly _forceWorld = new THREE.Vector3();
+  private readonly _torqueBody = new THREE.Vector3();
+  private readonly _forwardWorld = new THREE.Vector3();
+  private readonly _upWorld = new THREE.Vector3();
+  private readonly _rightWorld = new THREE.Vector3();
+  private readonly _desiredDir = new THREE.Vector3();
+  private readonly _localTarget = new THREE.Vector3();
+  private readonly _dQuat = new THREE.Quaternion();
+
+  constructor() {
+    this.state = {
+      position: new THREE.Vector3(0, 2200, 0),
+      velocity: new THREE.Vector3(0, 0, -240),
+      quaternion: new THREE.Quaternion(),
+      angularVelocity: new THREE.Vector3(),
+      throttle: 0.76,
+      engineRpm: 0.88,
+      afterburner: 0,
+      speedTas: 240,
+      speedIas: 410,
+      accelMps2: 0,
+      mach: 0.72,
+      altitudeM: 2200,
+      altitudeAglM: 1800,
+      alphaRad: 0.03,
+      betaRad: 0,
+      gLoad: 1.0,
+      gLateral: 0,
+      dynamicPressure: 30000,
+      headingDeg: 0,
+      pitchDeg: 0,
+      rollDeg: 0,
+      verticalSpeedMps: 0,
+      fccMode: 'FBW',
+      stallWarning: false,
+      overGWarning: false,
+      pullUpWarning: false,
+      sonicBoomPulse: 0,
+      hp: 110,
+      maxHp: 110,
+      fuelKg: 8200,
+      surfaces: {
+        leftStabilator: 0,
+        rightStabilator: 0,
+        leftFlaperon: 0,
+        rightFlaperon: 0,
+        rudder: 0,
+        nozzlePitch: 0,
+        airbrakeDeploy: 0,
+        bayDoorsOpen: 0,
+      },
+    };
+  }
+
+  public applyAircraftSpec(id: AircraftId): void {
+    this.spec = PLAYABLE_AIRCRAFT[id];
+    this.state.maxHp = this.spec.maxHp;
+    this.state.hp = this.spec.maxHp;
+    if (!this.spec.hasThrustVectoring && this.state.fccMode === 'PSM') {
+      this.state.fccMode = 'FBW';
+    }
+  }
+
+  public resetSortie(pos: THREE.Vector3, headingDeg: number, speedMps: number): void {
+    this.state.position.copy(pos);
+    const yawRad = THREE.MathUtils.degToRad(-headingDeg);
+    this.state.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawRad);
+    const startSpd = this.spec.id === 'a10' ? Math.min(speedMps, 185) : speedMps;
+    this.state.velocity
+      .set(0, 0, -startSpd)
+      .applyQuaternion(this.state.quaternion);
+    this.state.angularVelocity.set(0, 0, 0);
+    this.state.throttle = 0.78;
+    this.state.engineRpm = 0.89;
+    this.state.afterburner = 0;
+    this.state.hp = this.spec.maxHp;
+    this.state.maxHp = this.spec.maxHp;
+    this.state.fuelKg = 8200;
+    this.state.accelMps2 = 0;
+    this.state.sonicBoomPulse = 0;
+    this.prevMach = startSpd / 330;
+  }
+
+  public toggleFccMode(): FccMode {
+    if (!this.spec.hasThrustVectoring) {
+      this.state.fccMode = 'FBW';
+      return this.state.fccMode;
+    }
+    this.state.fccMode = this.state.fccMode === 'FBW' ? 'PSM' : 'FBW';
+    return this.state.fccMode;
+  }
+
+  public pulseWeaponBayDoors(): void {
+    this.bayDoorTimer = 1.35;
+  }
+
+  public step(
+    dt: number,
+    inputs: ControlInputs,
+    sampleTerrainHeight: (x: number, z: number) => number,
+    waterLevelM: number
+  ): void {
+    const clampedDt = Math.min(dt, 0.05);
+    const subSteps = 3;
+    const h = clampedDt / subSteps;
+
+    for (let i = 0; i < subSteps; i++) {
+      this.integrateSubStep(h, inputs, sampleTerrainHeight, waterLevelM);
+    }
+  }
+
+  private integrateSubStep(
+    dt: number,
+    inputs: ControlInputs,
+    sampleTerrainHeight: (x: number, z: number) => number,
+    waterLevelM: number
+  ): void {
+    const s = this.state;
+
+    // 1. Throttle & F119 Spool Dynamics
+    if (inputs.throttleDirect !== null) {
+      s.throttle = THREE.MathUtils.clamp(inputs.throttleDirect, 0, 1);
+    } else if (inputs.throttleDelta !== 0) {
+      s.throttle = THREE.MathUtils.clamp(s.throttle + inputs.throttleDelta * dt * 0.55, 0, 1);
+    }
+
+    const targetRpm = 0.62 + s.throttle * 0.41;
+    const spoolRate = targetRpm > s.engineRpm ? 1.85 : 1.35;
+    s.engineRpm += (targetRpm - s.engineRpm) * Math.min(1, spoolRate * dt);
+
+    const targetAb = s.throttle > 0.82 ? (s.throttle - 0.82) / 0.18 : 0;
+    s.afterburner += (targetAb - s.afterburner) * Math.min(1, 5.5 * dt);
+
+    const targetBrake = inputs.airbrake ? 1 : 0;
+    s.surfaces.airbrakeDeploy +=
+      (targetBrake - s.surfaces.airbrakeDeploy) * Math.min(1, 4.2 * dt);
+
+    if (this.bayDoorTimer > 0) {
+      this.bayDoorTimer = Math.max(0, this.bayDoorTimer - dt);
+      s.surfaces.bayDoorsOpen += (1 - s.surfaces.bayDoorsOpen) * Math.min(1, 11 * dt);
+    } else {
+      s.surfaces.bayDoorsOpen += (0 - s.surfaces.bayDoorsOpen) * Math.min(1, 7 * dt);
+    }
+
+    // 2. Atmosphere & Body-Frame Airspeed
+    const atm = sampleAtmosphere(s.position.y);
+    this._invQuat.copy(s.quaternion).invert();
+    this._vBody.copy(s.velocity).applyQuaternion(this._invQuat);
+
+    const speedSq = this._vBody.lengthSq();
+    const prevTas = s.speedTas;
+    const speed = Math.sqrt(speedSq);
+    s.speedTas = speed;
+    s.accelMps2 += (((speed - prevTas) / Math.max(dt, 1e-4)) - s.accelMps2) * Math.min(1, 6 * dt);
+    s.fuelKg = Math.max(0, s.fuelKg - (0.85 + s.throttle * 2.2 + s.afterburner * 9.5) * dt);
+    s.speedIas = tasToIasKnots(speed, atm.densityKgM3);
+    s.mach = speed / atm.speedOfSoundMps;
+
+    // Transonic Mach 1 crossing sonic boom pulse
+    if ((this.prevMach < 1.0 && s.mach >= 1.0) || (this.prevMach >= 1.0 && s.mach < 0.99)) {
+      if (s.mach >= 1.0) s.sonicBoomPulse = 1.0;
+    }
+    this.prevMach = s.mach;
+    s.sonicBoomPulse = Math.max(0, s.sonicBoomPulse - dt * 1.4);
+
+    // Body axes: Forward = -Z, Up = +Y, Right = +X
+    const uForward = Math.max(1.0, -this._vBody.z);
+    const alpha = speed > 5 ? Math.atan2(-this._vBody.y, uForward) : 0;
+    const beta = speed > 5 ? Math.asin(THREE.MathUtils.clamp(this._vBody.x / speed, -1, 1)) : 0;
+    s.alphaRad = alpha;
+    s.betaRad = beta;
+
+    const qBar = 0.5 * atm.densityKgM3 * speedSq;
+    s.dynamicPressure = qBar;
+
+    // 3. Flight Control Computer (Pointer-Aim Director + HOTAS Stick Blending)
+    let cmdPitch = inputs.pitch;
+    let cmdRoll = inputs.roll;
+    let cmdYaw = inputs.yaw;
+
+    const manualStickOverride =
+      Math.abs(inputs.pitch) > 0.08 ||
+      Math.abs(inputs.roll) > 0.08 ||
+      Math.abs(inputs.yaw) > 0.08;
+
+    if (inputs.mouseActive && inputs.mouseAimWorldDir && !manualStickOverride) {
+      this._desiredDir.copy(inputs.mouseAimWorldDir).normalize();
+      this._localTarget.copy(this._desiredDir).applyQuaternion(this._invQuat);
+
+      // Desired target in body coordinates (Forward = -Z, Right = +X, Up = +Y)
+      const errYaw = Math.atan2(this._localTarget.x, -this._localTarget.z);   // >0 means target is to the right
+      const errPitch = Math.atan2(this._localTarget.y, -this._localTarget.z); // >0 means target is above nose
+      const totalAngleErr = Math.hypot(errYaw, errPitch);
+
+      // Compute current wings-level bank error for flat cruising when aim error is tiny
+      this._upWorld.set(0, 1, 0).applyQuaternion(this._invQuat);
+      const wingsLevelBankErr = Math.atan2(this._upWorld.x, this._upWorld.y);
+
+      if (totalAngleErr > 0.025) {
+        // Bank toward target vector smoothly when off-axis, blend to wings-level when aligned
+        const desiredRollRateFromTarget = THREE.MathUtils.clamp(errYaw * 2.8, -1, 1);
+        const levelWeight = THREE.MathUtils.clamp(1.0 - totalAngleErr * 2.4, 0, 0.75);
+        cmdRoll = THREE.MathUtils.clamp(
+          desiredRollRateFromTarget + wingsLevelBankErr * 0.85 * levelWeight,
+          -1,
+          1
+        );
+      } else {
+        cmdRoll = THREE.MathUtils.clamp(wingsLevelBankErr * 1.15, -0.65, 0.65);
+      }
+
+      cmdPitch = THREE.MathUtils.clamp(errPitch * 2.45, -1, 1);
+      cmdYaw = THREE.MathUtils.clamp(-errYaw * 0.85, -0.55, 0.55); // note: yaw input +1 = right rudder -> -Y torque
+    }
+
+    // 4. Aerodynamic Coefficients (Nonlinear Trapezoidal Delta + Chines + Post-Stall Lift)
+    const alphaDeg = THREE.MathUtils.radToDeg(alpha);
+    const absAlphaDeg = Math.abs(alphaDeg);
+
+    // F-22 vortex lift from chined forebody + clipped delta peaks around 34-38 deg AoA!
+    let cL: number;
+    if (absAlphaDeg <= 26) {
+      cL = 0.08 + 4.35 * alpha;
+    } else if (absAlphaDeg <= 45) {
+      const sign = Math.sign(alpha);
+      const peak = 0.08 + 4.35 * THREE.MathUtils.degToRad(26);
+      const postFrac = (absAlphaDeg - 26) / 19;
+      cL = sign * (peak + 0.16 * Math.sin(postFrac * Math.PI) - 0.22 * postFrac);
+    } else {
+      cL = 1.35 * Math.sin(2 * alpha);
+    }
+
+    // Compressibility (Prandtl-Glauert / supersonic lift slope adjustment)
+    const machFactor =
+      s.mach < 0.85
+        ? 1 / Math.sqrt(Math.max(0.35, 1 - s.mach * s.mach * 0.65))
+        : s.mach < 1.25
+          ? 1.28
+          : 1.28 / Math.sqrt(Math.max(1.0, s.mach * s.mach - 0.55));
+    cL *= THREE.MathUtils.clamp(machFactor, 0.72, 1.32);
+
+    // Transonic wave drag bump around Mach 0.95 - 1.22 (F-22 supercruise low wave drag!)
+    const transonicBump = 0.016 * Math.exp(-Math.pow((s.mach - 1.06) / 0.16, 2));
+    const inducedDrag = (cL * cL) / (Math.PI * (WING_SPAN_M * WING_SPAN_M / WING_AREA_M2) * 0.82);
+    const highAlphaPlateDrag = absAlphaDeg > 22 ? 1.45 * Math.pow(Math.sin(alpha), 2) : 0;
+    const brakeDrag = s.surfaces.airbrakeDeploy * 0.085 + s.surfaces.bayDoorsOpen * 0.012;
+    const cD = 0.0155 + inducedDrag + transonicBump + highAlphaPlateDrag + brakeDrag;
+
+    const cY = -0.82 * beta;
+
+    // Lift & Drag reside in Wind/Stability axes, rotate by alpha/beta into Body frame
+    const liftN = qBar * WING_AREA_M2 * cL;
+    const dragN = qBar * WING_AREA_M2 * cD;
+    const sideN = qBar * WING_AREA_M2 * cY;
+
+    const cosA = Math.cos(alpha);
+    const sinA = Math.sin(alpha);
+
+    // Wind -> Body: Drag opposes airflow (-uForward along -Z => +Z drag when alpha=0)
+    // Lift is perpendicular to airflow (+Y when alpha=0)
+    const aeroFx = sideN - dragN * Math.sin(beta);
+    const aeroFy = liftN * cosA + dragN * sinA;
+    const aeroFz = dragN * cosA - liftN * sinA;
+
+    // 5. Aircraft-Specific Propulsion & Thrust Vectoring
+    const altDensityRatio = Math.pow(atm.densityKgM3 / 1.225, 0.58);
+    const ramFactor = 1.0 + 0.24 * Math.min(2.2, s.mach * s.mach * 0.45);
+    const dryFrac = THREE.MathUtils.clamp(s.throttle / 0.82, 0, 1);
+    const milN = MIL_THRUST_N * this.spec.milThrustMult;
+    const abExtraN = this.spec.afterburnerEnabled
+      ? (AB_THRUST_N - MIL_THRUST_N) * this.spec.abThrustMult
+      : milN * 0.12;
+    const rawThrust = (dryFrac * milN + s.afterburner * abExtraN) * altDensityRatio * ramFactor;
+
+    const currentPitchRate = s.angularVelocity.x;
+    const currentYawRate = s.angularVelocity.y;
+    const currentRollRate = -s.angularVelocity.z;
+
+    let maxPitchRateCmd = (s.fccMode === 'PSM' ? 1.55 : 0.98) * this.spec.pitchRateMult;
+    if (s.fccMode === 'FBW') {
+      if (alphaDeg > 24 && cmdPitch > 0) {
+        cmdPitch *= THREE.MathUtils.clamp(1 - (alphaDeg - 24) / 6, -0.35, 1);
+      }
+      if (alphaDeg < -12 && cmdPitch < 0) {
+        cmdPitch *= THREE.MathUtils.clamp(1 - (-12 - alphaDeg) / 5, -0.35, 1);
+      }
+      if (s.gLoad > 9.0 && cmdPitch > 0) {
+        cmdPitch *= THREE.MathUtils.clamp(1 - (s.gLoad - 9.0) / 1.4, 0, 1);
+      }
+    } else {
+      if (alphaDeg > 68 && cmdPitch > 0) {
+        cmdPitch *= THREE.MathUtils.clamp(1 - (alphaDeg - 68) / 15, 0, 1);
+      }
+    }
+
+    const targetPitchRate = cmdPitch * maxPitchRateCmd;
+    const targetRollRate = cmdRoll * (s.fccMode === 'PSM' ? 3.2 : 3.8) * this.spec.rollRateMult;
+    const targetYawRate = -cmdYaw * (s.fccMode === 'PSM' ? 0.95 : 0.62);
+
+    const aeroAuthority = THREE.MathUtils.clamp(qBar / 14500, 0.08, 1.35);
+
+    const pitchError = targetPitchRate - currentPitchRate;
+    const rollError = targetRollRate - currentRollRate;
+    const yawError = targetYawRate - currentYawRate;
+
+    const tvcGain = !this.spec.hasThrustVectoring ? 0 : s.fccMode === 'PSM' ? 1.0 : 0.62;
+    const desiredNozzle =
+      THREE.MathUtils.clamp(pitchError * 1.4 + cmdPitch * 0.45, -1, 1) *
+      MAX_TVC_RAD *
+      tvcGain;
+    s.surfaces.nozzlePitch +=
+      (desiredNozzle - s.surfaces.nozzlePitch) * Math.min(1, 16 * dt);
+
+    // Thrust vector force in body frame (Forward = -Z, pitching nozzle up pushes tail down / nose up!)
+    // Nozzle angled UP (+nozzlePitch): exhaust points aft (+Z) and slightly UP (+Y) -> reaction force on tail is DOWN (-Y),
+    // wait: aft of CG (z = +6.8m), to pitch nose UP (+X torque = r_y*F_z - r_z*F_y = -6.8 * F_y > 0), F_y at tail must be NEGATIVE (-Y)!
+    // Wait: in an actual F-22 pitch-up, the tail goes DOWN so the nose rotates UP, which means the nozzle deflects UPWARD so exhaust shoots UP-AFT, pushing tail DOWN (-Y), while main forward thrust is -Z.
+    // Let's check torque: r_nozzle = (0, 0, +6.8). r x F = (0, 0, 6.8) x (0, F_tvc_y, -T_cos) -> x-component = 0*(-T_cos) - 6.8*(F_tvc_y) = -6.8 * F_tvc_y!
+    // So when nozzlePitch > 0 (pitch nose UP command), F_tvc_y = -rawThrust * sin(nozzlePitch), giving torque_x = +6.8 * rawThrust * sin(nozzlePitch) > 0 (Nose UP)!
+    const thrustFz = -rawThrust * Math.cos(s.surfaces.nozzlePitch);
+    const thrustFy = -rawThrust * Math.sin(s.surfaces.nozzlePitch) * 0.42; // scaled so net lift loss is realistic while moment arm gives huge torque
+
+    // Sum Body Forces
+    this._forceBody.set(aeroFx, aeroFy + thrustFy, aeroFz + thrustFz);
+
+    // Compute G-load felt by pilot (non-gravitational specific force along +Y body / G)
+    s.gLoad = this._forceBody.y / (MASS_KG * GRAVITY);
+    s.gLateral = this._forceBody.x / (MASS_KG * GRAVITY);
+
+    // Transform aero+thrust forces to World and add Gravity
+    this._forceWorld.copy(this._forceBody).applyQuaternion(s.quaternion);
+    this._forceWorld.y -= MASS_KG * GRAVITY;
+
+    // Linear velocity update
+    s.velocity.addScaledVector(this._forceWorld, dt / MASS_KG);
+    s.position.addScaledVector(s.velocity, dt);
+
+    // 6. Moments / Torques in Body Frame (Pitch = X, Yaw = Y, Roll = Z)
+    const staticPitchStiffness =
+      s.fccMode === 'PSM'
+        ? -qBar * WING_AREA_M2 * MEAN_CHORD_M * 0.08 * Math.sin(alpha)
+        : -qBar * WING_AREA_M2 * MEAN_CHORD_M * 0.24 * Math.sin(alpha);
+    const weathercockYawStiffness = -qBar * WING_AREA_M2 * WING_SPAN_M * 0.16 * beta;
+
+    const aeroPitchTorque =
+      pitchError * 1180000 * aeroAuthority - currentPitchRate * 390000 * aeroAuthority;
+    const tvcPitchTorque = 6.8 * rawThrust * Math.sin(s.surfaces.nozzlePitch);
+
+    // Roll: +rollError means roll RIGHT => negative Z angular acceleration!
+    const aeroRollTorque =
+      -(rollError * 1350000 * aeroAuthority - currentRollRate * 420000 * aeroAuthority) -
+      (s.fccMode === 'PSM' ? rollError * rawThrust * 0.55 : 0); // differential TVC/reaction feel at post-stall
+
+    const aeroYawTorque =
+      yawError * 860000 * aeroAuthority -
+      currentYawRate * 460000 * aeroAuthority +
+      weathercockYawStiffness;
+
+    this._torqueBody.set(
+      aeroPitchTorque + tvcPitchTorque + staticPitchStiffness,
+      aeroYawTorque,
+      aeroRollTorque
+    );
+
+    // Euler's Rigid-Body Rotational Equations: I * dw/dt = Torque - w x (I * w)
+    const wx = s.angularVelocity.x;
+    const wy = s.angularVelocity.y;
+    const wz = s.angularVelocity.z;
+
+    const gyroX = (I_YY - I_ZZ) * wy * wz; // note: principal axes (X: I_YY, Y: I_ZZ, Z: I_XX)
+    const gyroY = (I_ZZ - I_XX) * wz * wx;
+    const gyroZ = (I_XX - I_YY) * wx * wy;
+
+    s.angularVelocity.x += ((this._torqueBody.x - gyroX) / I_YY) * dt;
+    s.angularVelocity.y += ((this._torqueBody.y - gyroY) / I_ZZ) * dt;
+    s.angularVelocity.z += ((this._torqueBody.z - gyroZ) / I_XX) * dt;
+
+    // Integrate Quaternion Orientation: dq/dt = 0.5 * q * omega_body
+    const omegaMag = s.angularVelocity.length();
+    if (omegaMag > 1e-7) {
+      const halfAngle = 0.5 * omegaMag * dt;
+      const sinHalf = Math.sin(halfAngle) / omegaMag;
+      this._dQuat.set(
+        s.angularVelocity.x * sinHalf,
+        s.angularVelocity.y * sinHalf,
+        s.angularVelocity.z * sinHalf,
+        Math.cos(halfAngle)
+      );
+      s.quaternion.multiply(this._dQuat).normalize();
+    }
+
+    // 7. Visual Control Surface Deflections
+    const stabPitch = THREE.MathUtils.clamp(cmdPitch * 0.45 + pitchError * 0.25, -0.5, 0.5);
+    const stabRoll = THREE.MathUtils.clamp(cmdRoll * 0.25, -0.28, 0.28);
+    s.surfaces.leftStabilator +=
+      (stabPitch + stabRoll - s.surfaces.leftStabilator) * Math.min(1, 18 * dt);
+    s.surfaces.rightStabilator +=
+      (stabPitch - stabRoll - s.surfaces.rightStabilator) * Math.min(1, 18 * dt);
+
+    const flapRoll = THREE.MathUtils.clamp(cmdRoll * 0.48, -0.5, 0.5);
+    s.surfaces.leftFlaperon += (flapRoll - s.surfaces.leftFlaperon) * Math.min(1, 20 * dt);
+    s.surfaces.rightFlaperon += (-flapRoll - s.surfaces.rightFlaperon) * Math.min(1, 20 * dt);
+    s.surfaces.rudder +=
+      (THREE.MathUtils.clamp(cmdYaw * 0.45, -0.45, 0.45) - s.surfaces.rudder) *
+      Math.min(1, 16 * dt);
+
+    // 8. Terrain Floor & Safety Bounce / Crash Protection
+    const groundY = Math.max(waterLevelM, sampleTerrainHeight(s.position.x, s.position.z));
+    s.altitudeM = s.position.y;
+    s.altitudeAglM = s.position.y - groundY;
+
+    if (s.position.y < groundY + 4.5) {
+      s.position.y = groundY + 4.5;
+      if (s.velocity.y < 0) {
+        s.velocity.y = Math.abs(s.velocity.y) * 0.25 + 12;
+      }
+      // Level pitch gently so player recovers from grazing canyon floor
+      this._forwardWorld.set(0, 0, -1).applyQuaternion(s.quaternion);
+      if (this._forwardWorld.y < 0.05) {
+        s.angularVelocity.x = Math.max(s.angularVelocity.x, 0.65);
+      }
+    }
+
+    // 9. Avionics Telemetry (Heading, Pitch, Roll, Warnings)
+    this._forwardWorld.set(0, 0, -1).applyQuaternion(s.quaternion);
+    this._upWorld.set(0, 1, 0).applyQuaternion(s.quaternion);
+    this._rightWorld.set(1, 0, 0).applyQuaternion(s.quaternion);
+
+    // North = -Z (0 deg), East = +X (90 deg)
+    const hdgRad = Math.atan2(this._forwardWorld.x, -this._forwardWorld.z);
+    s.headingDeg = ((THREE.MathUtils.radToDeg(hdgRad) % 360) + 360) % 360;
+    s.pitchDeg = THREE.MathUtils.radToDeg(
+      Math.asin(THREE.MathUtils.clamp(this._forwardWorld.y, -1, 1))
+    );
+
+    // Horizon bank angle
+    const worldUp = new THREE.Vector3(0, 1, 0);
+    const levelRight = new THREE.Vector3().crossVectors(this._forwardWorld, worldUp);
+    if (levelRight.lengthSq() > 1e-5) {
+      levelRight.normalize();
+      const levelUp = new THREE.Vector3().crossVectors(levelRight, this._forwardWorld).normalize();
+      s.rollDeg = THREE.MathUtils.radToDeg(
+        Math.atan2(-this._rightWorld.dot(levelUp), this._rightWorld.dot(levelRight))
+      );
+    }
+
+    s.verticalSpeedMps = s.velocity.y;
+    s.stallWarning = (s.speedIas < 135 && absAlphaDeg > 20) || absAlphaDeg > 32;
+    s.overGWarning = s.gLoad > 8.8 || s.gLoad < -2.8;
+    s.pullUpWarning =
+      s.altitudeAglM < 240 && s.verticalSpeedMps < -22 && s.altitudeAglM / -s.verticalSpeedMps < 4.2;
+  }
+}

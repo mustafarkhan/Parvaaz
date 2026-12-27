@@ -1,0 +1,568 @@
+import * as THREE from 'three';
+import {
+  BloomEffect,
+  Effect,
+  EffectComposer,
+  EffectPass,
+  RenderPass,
+  SMAAEffect,
+  SMAAPreset,
+  ToneMappingEffect,
+  ToneMappingMode,
+} from 'postprocessing';
+import { DitheringEffect, LensFlareEffect } from '@takram/three-geospatial-effects';
+
+import { F22Model } from './aircraft/F22Model';
+import { JetSoundEngine } from './audio/JetSoundEngine';
+import { FlightCameraRig } from './camera/FlightCameraRig';
+import { TacticalDirector } from './combat/TacticalDirector';
+import { InputController } from './controls/InputController';
+import { F22FlightModel } from './physics/F22FlightModel';
+import { CANOPY_POST_FRAGMENT_SHADER } from './shaders/SimShaders';
+import { AircraftId, CameraMode, MouseControlMode, QualityTier, TheaterId } from './types/sim';
+import { HudRenderer } from './ui/HudRenderer';
+import { TacticalMapModal } from './ui/TacticalMapModal';
+import { THEATERS, TheaterWorld } from './world/TheaterWorld';
+
+class CanopyPostEffect extends Effect {
+  constructor() {
+    super('CanopyPostEffect', CANOPY_POST_FRAGMENT_SHADER, {
+      uniforms: new Map<string, THREE.Uniform<number>>([
+        ['uTime', new THREE.Uniform(0)],
+        ['uCockpitMode', new THREE.Uniform(0)],
+        ['uSunGlare', new THREE.Uniform(0)],
+        ['uCloudWetness', new THREE.Uniform(0)],
+        ['uGLoad', new THREE.Uniform(1)],
+        ['uSpeedMach', new THREE.Uniform(0.7)],
+      ]),
+    });
+  }
+}
+
+class AlpineRaptorEngine {
+  private readonly simCanvas: HTMLCanvasElement;
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene: THREE.Scene;
+
+  private readonly composer: EffectComposer;
+  private readonly bloomPass: EffectPass;
+  private readonly smaaPass: EffectPass;
+  private readonly canopyEffect: CanopyPostEffect;
+
+  private readonly world: TheaterWorld;
+  private readonly flight: F22FlightModel;
+  private readonly aircraftMesh: F22Model;
+  private readonly cameraRig: FlightCameraRig;
+  private readonly inputs: InputController;
+  private readonly sound: JetSoundEngine;
+  private readonly combat: TacticalDirector;
+  private readonly hud: HudRenderer;
+  private readonly tacticalModal: TacticalMapModal;
+
+  private activeAircraftId: AircraftId = 'f22';
+  private maxDpr = 1.45;
+  private lastFrameMs = performance.now();
+  private elapsedSec = 0;
+
+  constructor() {
+    this.simCanvas = document.getElementById('sim-canvas') as HTMLCanvasElement;
+    const hudCanvas = document.getElementById('hud-canvas') as HTMLCanvasElement;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, this.maxDpr);
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: this.simCanvas,
+      powerPreference: 'high-performance',
+      depth: false,
+      stencil: false,
+      antialias: false,
+    });
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.toneMapping = THREE.NoToneMapping;
+    this.renderer.toneMappingExposure = 10;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    this.scene = new THREE.Scene();
+    this.cameraRig = new FlightCameraRig(window.innerWidth / window.innerHeight);
+
+    this.world = new TheaterWorld(this.scene, this.cameraRig.camera, this.renderer);
+    this.flight = new F22FlightModel();
+    this.aircraftMesh = new F22Model();
+    this.scene.add(this.aircraftMesh.root, this.aircraftMesh.vortexSceneGroup);
+
+    this.inputs = new InputController(this.simCanvas);
+    this.sound = new JetSoundEngine();
+    this.combat = new TacticalDirector(this.scene);
+    this.hud = new HudRenderer(hudCanvas);
+    this.tacticalModal = new TacticalMapModal();
+
+    // Merged 3-Pass High-FPS HDR Pipeline
+    this.composer = new EffectComposer(this.renderer, {
+      frameBufferType: THREE.HalfFloatType,
+      multisampling: 0,
+    });
+    this.composer.addPass(new RenderPass(this.scene, this.cameraRig.camera));
+    this.composer.addPass(
+      new EffectPass(this.cameraRig.camera, this.world.cloudsEffect, this.world.aerialPerspective)
+    );
+
+    this.canopyEffect = new CanopyPostEffect();
+    const bloom = new BloomEffect({
+      intensity: 0.48,
+      luminanceThreshold: 0.96,
+      mipmapBlur: true,
+    });
+    this.bloomPass = new EffectPass(this.cameraRig.camera, bloom);
+    this.composer.addPass(this.bloomPass);
+
+    this.composer.addPass(
+      new EffectPass(
+        this.cameraRig.camera,
+        new LensFlareEffect(),
+        this.canopyEffect,
+        new ToneMappingEffect({ mode: ToneMappingMode.AGX }),
+        new DitheringEffect()
+      )
+    );
+
+    this.smaaPass = new EffectPass(
+      this.cameraRig.camera,
+      new SMAAEffect({ preset: SMAAPreset.HIGH })
+    );
+    this.composer.addPass(this.smaaPass);
+
+    this.wireCallbacksAndUi();
+    this.connectOptionalNodeC2Backend();
+    this.selectPlayableAircraft('f22');
+    this.loadTheaterAndSortie('alpine', 'alpine_cap');
+
+    window.addEventListener('resize', () => this.onResize());
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyG' && !e.repeat && !this.tacticalModal.isOpen()) {
+        const down = this.aircraftMesh.toggleGear();
+        this.sound.playAvionicsBeep(down ? 440 : 580, 0.1);
+        this.combat.pushRadio(
+          'HYDRAULICS',
+          down ? '<< Landing gear extended. >>' : '<< Gear retracted and locked. >>',
+          'info'
+        );
+      }
+    });
+
+    requestAnimationFrame((t) => this.tick(t));
+  }
+
+  private selectPlayableAircraft(id: AircraftId): void {
+    this.activeAircraftId = id;
+    const spec = this.aircraftMesh.setAircraft(id);
+    this.flight.applyAircraftSpec(id);
+    this.combat.applyAircraftLoadout(id);
+    this.sound.setGunFrequency(spec.gunFreqHz);
+    this.tacticalModal.buildHangarUi(
+      this.activeAircraftId,
+      this.world.currentTheater.id,
+      this.combat.activeScenario.id,
+      this.combat.customLoadout
+    );
+  }
+
+  private applyGraphicsQuality(tier: QualityTier): void {
+    this.world.applyQualityTier(tier);
+    this.maxDpr = tier === 'fast' ? 1.0 : tier === 'balanced' ? 1.45 : 2.0;
+    this.bloomPass.enabled = tier !== 'fast';
+    this.smaaPass.enabled = tier !== 'fast';
+    this.onResize();
+  }
+
+  private connectOptionalNodeC2Backend(): void {
+    try {
+      fetch('http://127.0.0.1:8787/api/status')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!data) return;
+          const es = new EventSource('http://127.0.0.1:8787/api/stream');
+          es.addEventListener('inject_vector', (ev) => {
+            try {
+              const v = JSON.parse((ev as MessageEvent).data);
+              const rad = THREE.MathUtils.degToRad(v.bearingDeg || 0);
+              const pos = new THREE.Vector3(
+                this.flight.state.position.x + Math.sin(rad) * (v.rangeM || 8000),
+                v.altitudeM || 2400,
+                this.flight.state.position.z - Math.cos(rad) * (v.rangeM || 8000)
+              );
+              this.combat.spawnVector({
+                callsign: v.callsign,
+                typeLabel: v.typeLabel,
+                faction: v.faction,
+                kind: v.kind,
+                position: pos,
+                headingDeg: ((v.bearingDeg || 0) + 180) % 360,
+                speedMps: 245,
+              });
+              this.combat.pushRadio('AWACS SKY EYE', `<< New C2 datalink contact: ${v.callsign}! >>`, 'alert');
+            } catch {
+              // ignore malformed event
+            }
+          });
+        })
+        .catch(() => {});
+    } catch {
+      // Standalone mode
+    }
+  }
+
+  private loadTheaterAndSortie(theaterId: TheaterId, scenarioId: string): void {
+    const cfg = this.world.applyTheater(theaterId);
+    const spawnPos = new THREE.Vector3(...cfg.spawnPos);
+    const ground = Math.max(cfg.waterLevelM, this.world.sampleHeight(spawnPos.x, spawnPos.z));
+    spawnPos.y = Math.max(spawnPos.y, ground + 680);
+
+    this.flight.resetSortie(spawnPos, cfg.spawnHeadingDeg, cfg.spawnSpeedMps);
+    this.aircraftMesh.clearTrails();
+    this.inputs.syncAimToHeading(cfg.spawnHeadingDeg, 2);
+
+    this.combat.startScenario(
+      scenarioId,
+      this.flight.state.position,
+      cfg.spawnHeadingDeg,
+      this.world.sampleHeight,
+      cfg.waterLevelM
+    );
+
+    this.tacticalModal.buildHangarUi(
+      this.activeAircraftId,
+      theaterId,
+      scenarioId,
+      this.combat.customLoadout
+    );
+  }
+
+  private wireCallbacksAndUi(): void {
+    this.combat.onMissileLaunched = () => this.sound.triggerMissileLaunch();
+    this.combat.onFlareDeployed = () => this.sound.triggerFlarePop();
+    this.combat.onExplosion = (distM) => this.sound.triggerExplosion(distM);
+
+    this.inputs.onUserGestureAudio = () => this.sound.ensureStarted();
+
+    this.inputs.onToggleCamera = () => {
+      const mode = this.cameraRig.cycleMode();
+      const sel = document.getElementById('select-camera-mode') as HTMLSelectElement | null;
+      if (sel && mode !== 'missile' && mode !== 'hangar') sel.value = mode;
+    };
+
+    this.inputs.onToggleMissileCam = () => {
+      this.cameraRig.toggleMissileCam();
+    };
+
+    this.inputs.onToggleRadarZoom = () => {
+      this.hud.cycleRadarZoom();
+      this.sound.playAvionicsBeep(680, 0.04, 0.03);
+    };
+
+    this.inputs.onToggleBattlespaceMap = () => {
+      const open = this.combat.toggleFullBattlespaceMap();
+      this.sound.playAvionicsBeep(open ? 780 : 540, 0.06, 0.035);
+    };
+
+    this.inputs.onCycleEwMode = () => {
+      const mode = this.combat.cycleEwMode();
+      this.sound.playAvionicsBeep(mode === 'ECM_JAM' ? 860 : mode === 'ECCM_BURN' ? 720 : 480, 0.08, 0.045);
+      const btn = document.getElementById('btn-ew-mode');
+      if (btn) btn.textContent = `[J] EW: ${mode}`;
+    };
+
+    this.inputs.onAwacsCommand = (cmd) => {
+      this.combat.triggerAwacsRadioCommand(this.flight.state, cmd);
+      this.sound.playAvionicsBeep(790, 0.07, 0.04);
+    };
+
+    this.inputs.onToggleNcwLinks = () => {
+      const on = this.combat.toggle3dNcwLinks();
+      this.sound.playAvionicsBeep(on ? 760 : 520, 0.06, 0.035);
+      this.combat.pushRadio(
+        'LINK-16',
+        on ? '<< 3D C4ISR & EW tactical beams enabled. >>' : '<< 3D datalink lines hidden. >>',
+        'info'
+      );
+    };
+
+    this.inputs.onToggleFcc = () => {
+      if (!this.aircraftMesh.currentSpec.hasThrustVectoring) {
+        this.combat.pushRadio(
+          'FCS',
+          `<< ${this.aircraftMesh.currentSpec.shortName} is non-thrust-vectoring — standard FBW active. >>`,
+          'warn'
+        );
+        return;
+      }
+      const mode = this.flight.toggleFccMode();
+      this.sound.playAvionicsBeep(mode === 'PSM' ? 740 : 520, 0.12);
+      this.combat.pushRadio(
+        'FCS',
+        mode === 'PSM'
+          ? '<< Post-Stall Thrust Vectoring engaged! AoA limiter disengaged. >>'
+          : '<< Fly-By-Wire G/AoA limiter restored. >>',
+        mode === 'PSM' ? 'warn' : 'info'
+      );
+    };
+
+    this.inputs.onToggleAudio = () => {
+      const muted = this.sound.toggleMute();
+      const btn = document.getElementById('btn-audio');
+      if (btn) btn.textContent = muted ? 'AUDIO: OFF' : 'AUDIO: ON';
+    };
+
+    this.inputs.onToggleHelp = () => {
+      document.getElementById('controls-card')?.classList.toggle('collapsed');
+    };
+
+    this.inputs.onSelectWeapon = (slot) => {
+      this.combat.setMasterModeSlot(slot);
+      this.sound.playAvionicsBeep(540 + slot * 110, 0.06, 0.04);
+    };
+
+    this.inputs.onResetSortie = () => {
+      this.combat.rearmPlayer();
+      this.flight.state.hp = this.flight.state.maxHp;
+      this.flight.state.fuelKg = 8200;
+      this.combat.pushRadio('AWACS SKY EYE', '<< Custom loadout, EW capacitor, countermeasures & hull restored! >>', 'info');
+    };
+
+    const toggleMapModal = () => {
+      const nextOpen = !this.tacticalModal.isOpen();
+      this.tacticalModal.setOpen(nextOpen);
+      this.inputs.isModalOpen = nextOpen;
+      const hint = document.getElementById('flight-hint');
+      if (nextOpen) {
+        this.inputs.releaseFlightLock();
+        hint?.classList.add('hidden');
+      } else {
+        this.sound.ensureStarted();
+        hint?.classList.toggle('hidden', this.inputs.isPointerLocked);
+      }
+    };
+
+    this.inputs.onToggleMap = toggleMapModal;
+
+    document.getElementById('btn-open-hangar')?.addEventListener('click', toggleMapModal);
+    document.getElementById('btn-open-c2')?.addEventListener('click', () => this.inputs.onToggleBattlespaceMap?.());
+    document.getElementById('btn-awacs-order')?.addEventListener('click', () => this.inputs.onAwacsCommand?.());
+    document.getElementById('btn-ew-mode')?.addEventListener('click', () => this.inputs.onCycleEwMode?.());
+    document.getElementById('btn-audio')?.addEventListener('click', () => this.inputs.onToggleAudio?.());
+    document.getElementById('btn-toggle-help')?.addEventListener('click', () => this.inputs.onToggleHelp?.());
+
+    this.tacticalModal.onSelectAircraft = (id) => {
+      this.selectPlayableAircraft(id);
+      this.sound.playAvionicsBeep(660, 0.05, 0.03);
+    };
+
+    this.tacticalModal.onSelectLoadoutSlot = (slot, code) => {
+      this.combat.setWeaponForSlot(slot, code);
+      this.sound.playAvionicsBeep(710, 0.05, 0.03);
+    };
+
+    this.tacticalModal.onApplyLoadoutPreset = (selection) => {
+      this.combat.applyAircraftLoadout(this.activeAircraftId, selection);
+      this.sound.playAvionicsBeep(760, 0.06, 0.035);
+    };
+
+    this.tacticalModal.onSelectOpforPreset = (preset) => {
+      this.combat.opforPreset = preset;
+      this.loadTheaterAndSortie(this.world.currentTheater.id, this.combat.activeScenario.id);
+      this.sound.playAvionicsBeep(640, 0.05, 0.03);
+    };
+
+    this.tacticalModal.onToggleVoiceRadio = (enabled) => {
+      this.combat.voiceRadioEnabled = enabled;
+    };
+
+    this.tacticalModal.onSelectTheater = (id) => {
+      this.loadTheaterAndSortie(id, this.combat.activeScenario.id);
+    };
+
+    this.tacticalModal.onSelectScenario = (scenarioId) => {
+      this.loadTheaterAndSortie(this.world.currentTheater.id, scenarioId);
+    };
+
+    this.tacticalModal.onSelectSunElevation = (deg) => {
+      this.world.setSunElevation(deg);
+    };
+
+    this.tacticalModal.onSelectQuality = (tier) => {
+      this.applyGraphicsQuality(tier);
+    };
+
+    this.tacticalModal.onTeleportToWorldXZ = (wx, wz) => {
+      const cfg = this.world.currentTheater;
+      const gy = Math.max(cfg.waterLevelM, this.world.sampleHeight(wx, wz));
+      const newPos = new THREE.Vector3(wx, Math.max(this.flight.state.position.y, gy + 750), wz);
+      this.flight.state.position.copy(newPos);
+      this.aircraftMesh.clearTrails();
+      this.world.updateTerrainFollow(newPos);
+    };
+
+    this.tacticalModal.onResumeSortie = () => {
+      this.tacticalModal.setOpen(false);
+      this.inputs.isModalOpen = false;
+      this.sound.ensureStarted();
+      this.sound.setGunFrequency(this.aircraftMesh.currentSpec.gunFreqHz);
+      if (this.inputs.mouseMode !== 'off') {
+        this.simCanvas.requestPointerLock?.();
+      }
+      document.getElementById('flight-hint')?.classList.toggle('hidden', this.inputs.isPointerLocked);
+    };
+
+    document.getElementById('select-mouse-mode')?.addEventListener('change', (e) => {
+      this.inputs.mouseMode = (e.target as HTMLSelectElement).value as MouseControlMode;
+    });
+
+    document.getElementById('select-camera-mode')?.addEventListener('change', (e) => {
+      this.cameraRig.setMode((e.target as HTMLSelectElement).value as CameraMode);
+    });
+  }
+
+  private onResize(): void {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, this.maxDpr);
+
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(w, h);
+    this.composer.setSize(w, h);
+    this.cameraRig.resize(w / h);
+    this.hud.resize();
+  }
+
+  private tick(nowMs: number): void {
+    const dt = Math.min((nowMs - this.lastFrameMs) / 1000, 0.05);
+    this.lastFrameMs = nowMs;
+    this.elapsedSec += dt;
+
+    const inHangar = this.tacticalModal.isOpen();
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.flight.state.quaternion);
+    const ctrl = this.inputs.poll(dt, fwd);
+
+    const activeCtrl = inHangar
+      ? {
+          ...ctrl,
+          pitch: THREE.MathUtils.clamp(-this.flight.state.pitchDeg * 0.03, -0.25, 0.25),
+          roll: THREE.MathUtils.clamp((12 - this.flight.state.rollDeg) * 0.015, -0.25, 0.25),
+          yaw: 0,
+          throttleDirect: 0.86,
+          fireGun: false,
+          launchMissilePressed: false,
+          deployCountermeasurePressed: false,
+          mouseActive: false,
+        }
+      : ctrl;
+
+    this.flight.step(
+      dt,
+      activeCtrl,
+      this.world.sampleHeight,
+      this.world.currentTheater.waterLevelM
+    );
+
+    if (!inHangar) {
+      this.combat.step(
+        dt,
+        this.flight.state,
+        activeCtrl.fireGun,
+        activeCtrl.launchMissilePressed,
+        activeCtrl.deployCountermeasurePressed,
+        activeCtrl.cycleTargetPressed,
+        () => this.flight.pulseWeaponBayDoors(),
+        this.world.sampleHeight,
+        this.world.currentTheater.waterLevelM
+      );
+    }
+
+    const isCockpit = !inHangar && this.cameraRig.mode === 'cockpit';
+    const isHood = !inHangar && this.cameraRig.mode === 'hood';
+    this.aircraftMesh.update(
+      dt,
+      this.flight.state,
+      this.elapsedSec,
+      isCockpit,
+      isHood,
+      activeCtrl,
+      this.combat
+    );
+    this.cameraRig.update(
+      dt,
+      this.flight.state,
+      activeCtrl.freeLookYaw,
+      activeCtrl.freeLookPitch,
+      this.elapsedSec,
+      this.combat.getActivePlayerMissile(),
+      this.combat.getLockedTarget(),
+      this.aircraftMesh.currentSpec,
+      inHangar
+    );
+
+    this.world.update(
+      this.cameraRig.camera.position,
+      this.flight.state.position,
+      this.elapsedSec
+    );
+
+    const firingGunNow = !inHangar && activeCtrl.fireGun && this.combat.vulcanAmmo > 0;
+    const solidLock = this.combat.radarLockProgress >= 0.65 && this.combat.getLockedTarget() !== null;
+    const incomingThreat = this.combat.getIncomingMissilesOnPlayer().length > 0;
+    this.sound.update(
+      dt,
+      this.flight.state,
+      isCockpit || isHood ? 'cockpit' : 'chase',
+      firingGunNow,
+      this.combat.selectedWeapon === 'AIM9X' ? 'AIM9X' : 'AIM120',
+      solidLock,
+      incomingThreat
+    );
+
+    const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.cameraRig.camera.quaternion);
+    const sunDot = Math.max(0, camFwd.dot(this.world.sunDirection));
+    const cloudAlt = THEATERS[this.world.currentTheater.id].cloudAltitudeM;
+    const cloudProximity =
+      this.world.cloudCoverage > 0.08
+        ? Math.exp(-Math.pow((this.flight.state.altitudeM - cloudAlt) / 420, 2))
+        : 0;
+
+    const u = this.canopyEffect.uniforms;
+    u.get('uTime')!.value = this.elapsedSec;
+    u.get('uCockpitMode')!.value = isCockpit ? 1.0 : 0.0;
+    u.get('uSunGlare')!.value = Math.pow(sunDot, 3.2);
+    u.get('uCloudWetness')!.value = cloudProximity;
+    u.get('uGLoad')!.value = this.flight.state.gLoad;
+    u.get('uSpeedMach')!.value = this.flight.state.mach;
+
+    this.composer.render(dt);
+
+    this.hud.render(
+      dt,
+      this.flight.state,
+      activeCtrl,
+      this.combat,
+      this.cameraRig.camera,
+      this.cameraRig.mode,
+      this.aircraftMesh.currentSpec,
+      inHangar
+    );
+    this.tacticalModal.render(this.world.currentTheater.id, this.flight.state, this.combat);
+
+    requestAnimationFrame((t) => this.tick(t));
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  try {
+    new AlpineRaptorEngine();
+  } catch (err) {
+    console.error('[ENGINE BOOT ERROR]', err);
+    const banner = document.createElement('pre');
+    banner.style.cssText =
+      'position:fixed;top:60px;left:20px;right:20px;z-index:9999;background:rgba(40,6,10,0.95);color:#ff8090;border:1px solid #ff3b52;padding:14px;font:12px monospace;white-space:pre-wrap;';
+    banner.textContent = `ENGINE ERROR:\n${err instanceof Error ? err.stack || err.message : String(err)}`;
+    document.body.appendChild(banner);
+  }
+});

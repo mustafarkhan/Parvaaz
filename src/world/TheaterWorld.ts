@@ -1,0 +1,722 @@
+import * as THREE from 'three';
+import {
+  AerialPerspectiveEffect,
+  PrecomputedTexturesGenerator,
+  SkyLightProbe,
+  SkyMaterial,
+  SunDirectionalLight,
+} from '@takram/three-atmosphere';
+import {
+  CloudShape,
+  CloudShapeDetail,
+  CloudsEffect,
+  LocalWeather,
+  Turbulence,
+  type CloudsEffectChangeEvent,
+} from '@takram/three-clouds';
+import { Ellipsoid, Geodetic, radians } from '@takram/three-geospatial';
+import { QualityTier, TheaterConfig, TheaterId } from '../types/sim';
+import {
+  createPbrTerrainMaterial,
+  createPbrWaterMaterial,
+  TerrainUniforms,
+} from '../shaders/SimShaders';
+
+export const THEATERS: Record<TheaterId, TheaterConfig> = {
+  alpine: {
+    id: 'alpine',
+    name: 'ALPINE VIPER // SWISS HIGH ALPS',
+    subtitle: 'Lauterbrunnen Glacial Gorge & 3,100m granite peaks',
+    tag: 'BVR + CANYON MASKING',
+    description:
+      'High-relief eroded Alpine crests, deep radar-masking river gorge, SA-10 SAM defense battery, and multi-layer volumetric cumulus clouds.',
+    latitudeDeg: 46.58,
+    longitudeDeg: 8.0,
+    worldSizeM: 64000,
+    waterLevelM: 220,
+    cloudAltitudeM: 2350,
+    cloudCoverage: 0.42,
+    fogDensity: 0.000028,
+    sunElevationDeg: 24,
+    sunAzimuthDeg: 132,
+    skyZenith: [0.06, 0.21, 0.52],
+    skyHorizon: [0.54, 0.72, 0.90],
+    hazeColor: [0.62, 0.76, 0.90],
+    spawnPos: [0, 2050, 4600],
+    spawnHeadingDeg: 0,
+    spawnSpeedMps: 260,
+  },
+  canyon: {
+    id: 'canyon',
+    name: 'NELLIS RED ROCK // MACH CANYON',
+    subtitle: 'Red Flag Navajo sandstone trenches & SAM range',
+    tag: 'SEAD & LOW-LEVEL MACH',
+    description:
+      'Carved desert gorges and terraced sandstone mesas built for terrain-masked SEAD strikes against SA-10 radars and WVR merge dogfights.',
+    latitudeDeg: 36.24,
+    longitudeDeg: -115.05,
+    worldSizeM: 64000,
+    waterLevelM: 95,
+    cloudAltitudeM: 3100,
+    cloudCoverage: 0.28,
+    fogDensity: 0.000025,
+    sunElevationDeg: 15,
+    sunAzimuthDeg: 242,
+    skyZenith: [0.11, 0.27, 0.55],
+    skyHorizon: [0.85, 0.64, 0.45],
+    hazeColor: [0.82, 0.65, 0.50],
+    spawnPos: [0, 1020, 5200],
+    spawnHeadingDeg: 0,
+    spawnSpeedMps: 275,
+  },
+  pacific: {
+    id: 'pacific',
+    name: 'MARIANA STRIKE // CARRIER GROUP',
+    subtitle: 'Volcanic archipelago & CVN-78 Carrier Battle Group',
+    tag: 'MARITIME FLEET DEF',
+    description:
+      'PBR Gerstner ocean swells, volcanic island chain with hostile coastal SAM battery, and friendly CVN-78 Carrier Strike Group.',
+    latitudeDeg: 15.2,
+    longitudeDeg: 145.75,
+    worldSizeM: 64000,
+    waterLevelM: 120,
+    cloudAltitudeM: 1750,
+    cloudCoverage: 0.48,
+    fogDensity: 0.000022,
+    sunElevationDeg: 29,
+    sunAzimuthDeg: 112,
+    skyZenith: [0.05, 0.25, 0.60],
+    skyHorizon: [0.52, 0.77, 0.92],
+    hazeColor: [0.58, 0.79, 0.92],
+    spawnPos: [600, 1180, 5800],
+    spawnHeadingDeg: 350,
+    spawnSpeedMps: 250,
+  },
+};
+
+// CPU Height Matcher (Identical to GLSL quintic noised + Swiss ridgedMacro)
+function hash12(ix: number, iz: number): number {
+  const n = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453123;
+  return n - Math.floor(n);
+}
+
+function noised2D(x: number, z: number): [number, number, number] {
+  const ix = Math.floor(x);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fz = z - iz;
+  const ux = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
+  const uz = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
+  const dux = 30 * fx * fx * (fx * (fx - 2) + 1);
+  const duz = 30 * fz * fz * (fz * (fz - 2) + 1);
+
+  const a = hash12(ix, iz);
+  const b = hash12(ix + 1, iz);
+  const c = hash12(ix, iz + 1);
+  const d = hash12(ix + 1, iz + 1);
+
+  const k0 = a;
+  const k1 = b - a;
+  const k2 = c - a;
+  const k4 = a - b - c + d;
+
+  return [
+    k0 + k1 * ux + k2 * uz + k4 * ux * uz,
+    dux * (k1 + k4 * uz),
+    duz * (k2 + k4 * ux),
+  ];
+}
+
+function ridgedMacroCpu(px: number, pz: number, octaves: number): number {
+  let sum = 0;
+  let amp = 0.52;
+  let freq = 1.0;
+  let dx = 0;
+  let dz = 0;
+
+  for (let i = 0; i < octaves; i++) {
+    const [val, gx, gz] = noised2D(px * freq, pz * freq);
+    dx += gx * amp;
+    dz += gz * amp;
+    const ridge = 1.0 - Math.abs(val * 2.0 - 1.0);
+    const erosion = 1.0 / (1.0 + (dx * dx + dz * dz) * 0.88);
+    sum += ridge * ridge * amp * erosion;
+
+    const rx = 0.8 * px - 0.6 * pz;
+    const rz = 0.6 * px + 0.8 * pz;
+    px = rx;
+    pz = rz;
+    freq *= 2.06;
+    amp *= 0.49;
+  }
+  return sum;
+}
+
+export function sampleTheaterTerrainHeight(theaterId: TheaterId, x: number, z: number): number {
+  if (theaterId === 'alpine') {
+    const s = 0.00018;
+    const ridge = ridgedMacroCpu(x * s + 3.1, z * s - 1.7, 5);
+    const gorgeCenter = Math.sin(z * 0.00024) * 2100 + Math.cos(z * 0.00009) * 1400;
+    const gorgeCut = THREE.MathUtils.smoothstep(Math.abs(x - gorgeCenter), 320, 2900);
+    return 185 + ridge * 2850 * (0.13 + 0.87 * gorgeCut);
+  }
+
+  if (theaterId === 'canyon') {
+    const s = 0.00022;
+    const raw = ridgedMacroCpu(x * s - 4.4, z * s + 2.3, 5);
+    const riverX = Math.sin(z * 0.00032) * 1650 + Math.sin(z * 0.00011) * 1200;
+    const canyonMask = THREE.MathUtils.smoothstep(Math.abs(x - riverX), 260, 1650);
+    const steps = raw * 6.0;
+    const fract = steps - Math.floor(steps);
+    const terrace = (Math.floor(steps) + THREE.MathUtils.smoothstep(fract, 0.35, 0.85)) / 6.0;
+    const plateau = raw * 0.45 + terrace * 0.55;
+    return 80 + plateau * 1620 * canyonMask;
+  }
+
+  const s = 0.00019;
+  const r1 = Math.hypot(x + 2800, z + 3500);
+  const r2 = Math.hypot(x - 4500, z - 1800);
+  const r3 = Math.hypot(x - 1200, z + 7800);
+  const islandMask = Math.max(
+    0,
+    1.0 - r1 / 5200,
+    (1.0 - r2 / 4100) * 0.85,
+    (1.0 - r3 / 3600) * 0.75
+  );
+  const ridge = ridgedMacroCpu(x * s + 7.2, z * s + 5.1, 5);
+  return 40 + Math.pow(islandMask, 1.35) * (340 + ridge * 1480);
+}
+
+function createProceduralStbn3DTexture(): THREE.Data3DTexture {
+  // 64x64x16 Golden-Ratio Spatiotemporal Blue-Noise-like Halton jitter texture for smooth raymarching
+  const w = 64, h = 64, d = 16;
+  const data = new Uint8Array(w * h * d);
+  let i = 0;
+  for (let z = 0; z < d; z++) {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        // Interleaved gradient noise + golden ratio temporal slice offset
+        const ign = (52.9829189 * ((0.06711056 * x + 0.00583715 * y) % 1.0)) % 1.0;
+        const val = (ign + z * 0.61803398875) % 1.0;
+        data[i++] = Math.floor(val * 255);
+      }
+    }
+  }
+  const tex = new THREE.Data3DTexture(data, w, h, d);
+  tex.format = THREE.RedFormat;
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.wrapR = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export class TheaterWorld {
+  public currentTheater: TheaterConfig = THEATERS.alpine;
+  public readonly group = new THREE.Group();
+  public sunDirection = new THREE.Vector3(0.4, 0.42, -0.75).normalize();
+  public sunElevationDeg = 24;
+  public cloudCoverage = 0.42;
+
+  // Takram Geospatial Bruneton Atmosphere & Volumetric Cloud Effects
+  public readonly sunLight: SunDirectionalLight;
+  public readonly skyLight: SkyLightProbe;
+  public readonly aerialPerspective: AerialPerspectiveEffect;
+  public readonly cloudsEffect: CloudsEffect;
+  public readonly worldToECEFMatrix = new THREE.Matrix4();
+  public readonly sunDirectionECEF = new THREE.Vector3();
+
+  private readonly scene: THREE.Scene;
+  private readonly camera: THREE.PerspectiveCamera;
+  private readonly renderer: THREE.WebGLRenderer | null;
+  private pmremGenerator: THREE.PMREMGenerator | null = null;
+  private currentEnvRT: THREE.WebGLRenderTarget | null = null;
+  private envSkyMat: SkyMaterial;
+
+  private readonly terrainUniforms: TerrainUniforms;
+  private readonly uWaterTime = { value: 0 };
+  private terrainMesh: THREE.Mesh;
+  private waterMesh: THREE.Mesh;
+  private landmarksGroup = new THREE.Group();
+
+  constructor(
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    renderer: THREE.WebGLRenderer | null = null
+  ) {
+    this.scene = scene;
+    this.camera = camera;
+    this.renderer = renderer;
+
+    // 1. Takram Bruneton SunDirectionalLight + SkyLightProbe
+    this.sunLight = new SunDirectionalLight({ distance: 160 });
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.camera.near = 8;
+    this.sunLight.shadow.camera.far = 320;
+    const sb = 32;
+    this.sunLight.shadow.camera.left = -sb;
+    this.sunLight.shadow.camera.right = sb;
+    this.sunLight.shadow.camera.top = sb;
+    this.sunLight.shadow.camera.bottom = -sb;
+    this.sunLight.shadow.bias = -0.0008;
+    this.sunLight.shadow.normalBias = 0.025;
+
+    this.skyLight = new SkyLightProbe();
+    scene.add(this.sunLight, this.sunLight.target, this.skyLight);
+
+    // 2. Takram AerialPerspectiveEffect (renders physical Bruneton sky + solar disc + Rayleigh/Mie terrain scatter!)
+    this.aerialPerspective = new AerialPerspectiveEffect(camera, {
+      sky: true,
+      sun: true,
+      moon: false,
+    });
+
+    // 3. Takram Volumetric CloudsEffect (default 'medium' temporal-upscaled = 60-95+ FPS on MacBooks!)
+    this.cloudsEffect = new CloudsEffect(camera);
+    this.cloudsEffect.qualityPreset = 'medium';
+    this.cloudsEffect.coverage = this.cloudCoverage;
+    this.cloudsEffect.lightShafts = false;
+    this.cloudsEffect.localWeatherVelocity.set(0.00035, 0.00018);
+
+    // Procedural GPU Perlin-Worley 3D cloud shape & weather generators!
+    this.cloudsEffect.localWeatherTexture = new LocalWeather();
+    this.cloudsEffect.shapeTexture = new CloudShape();
+    this.cloudsEffect.shapeDetailTexture = new CloudShapeDetail();
+    this.cloudsEffect.turbulenceTexture = new Turbulence();
+
+    const stbn = createProceduralStbn3DTexture();
+    this.cloudsEffect.stbnTexture = stbn;
+    this.aerialPerspective.stbnTexture = stbn;
+
+    this.cloudsEffect.events.addEventListener('change', (event: CloudsEffectChangeEvent) => {
+      switch (event.property) {
+        case 'atmosphereOverlay':
+          this.aerialPerspective.overlay = this.cloudsEffect.atmosphereOverlay;
+          break;
+        case 'atmosphereShadow':
+          this.aerialPerspective.shadow = this.cloudsEffect.atmosphereShadow;
+          break;
+        case 'atmosphereShadowLength':
+          this.aerialPerspective.shadowLength = this.cloudsEffect.atmosphereShadowLength;
+          break;
+      }
+    });
+
+    this.envSkyMat = new SkyMaterial();
+
+    // Generate Precomputed Bruneton Atmospheric Scattering LUTs on WebGL2 GPU!
+    if (renderer) {
+      this.pmremGenerator = new THREE.PMREMGenerator(renderer);
+      this.pmremGenerator.compileCubemapShader();
+
+      const lutGen = new PrecomputedTexturesGenerator(renderer);
+      // Bind pre-allocated render-target textures synchronously before Frame 1 (per Takram Atmosphere-Vanilla)
+      const { textures } = lutGen;
+      Object.assign(this.aerialPerspective, textures);
+      Object.assign(this.cloudsEffect, textures);
+      Object.assign(this.envSkyMat, textures);
+      this.sunLight.transmittanceTexture = textures.transmittanceTexture;
+      this.skyLight.irradianceTexture = textures.irradianceTexture;
+
+      lutGen
+        .update()
+        .then(() => {
+          Object.assign(this.aerialPerspective, lutGen.textures);
+          Object.assign(this.cloudsEffect, lutGen.textures);
+          this.sunLight.transmittanceTexture = lutGen.textures.transmittanceTexture;
+          this.skyLight.irradianceTexture = lutGen.textures.irradianceTexture;
+          this.bakeHdrBrunetonEnvironment();
+        })
+        .catch((err) => console.error('Bruneton LUT error:', err));
+    }
+
+    // 4. Seamless Radial-Warped Hardware-Texture-Mapped PBR GPU Terrain (220x220 = 96,800 tris, 60-120 FPS!)
+    this.terrainUniforms = {
+      uCenterXZ: { value: new THREE.Vector2(0, 0) },
+      uBiome: { value: 0 },
+      uWaterLevel: { value: this.currentTheater.waterLevelM },
+      uSunDir: { value: this.sunDirection.clone() },
+      uViewMatrix: { value: camera.matrixWorldInverse.clone() },
+    };
+
+    const terrainMat = createPbrTerrainMaterial(this.terrainUniforms);
+    if (typeof window !== 'undefined') {
+      const tLoader = new THREE.TextureLoader();
+      const loadTiled = (url: string, srgb: boolean, slot: 'tRock' | 'tForest' | 'tSand' | 'tNormal') => {
+        tLoader.load(url, (tex) => {
+          tex.wrapS = THREE.RepeatWrapping;
+          tex.wrapT = THREE.RepeatWrapping;
+          tex.anisotropy = 16;
+          if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+          tex.needsUpdate = true;
+          this.terrainUniforms[slot]!.value = tex;
+        });
+      };
+      loadTiled('/textures/terrain_rock.png', true, 'tRock');
+      loadTiled('/textures/terrain_forest.png', true, 'tForest');
+      loadTiled('/textures/terrain_sandstone.png', true, 'tSand');
+      loadTiled('/textures/terrain_normal.png', false, 'tNormal');
+    }
+
+    const normGeo = new THREE.PlaneGeometry(2, 2, 300, 300);
+    normGeo.rotateX(-Math.PI / 2);
+    this.terrainMesh = new THREE.Mesh(normGeo, terrainMat);
+    this.terrainMesh.frustumCulled = false;
+    this.terrainMesh.receiveShadow = true;
+    this.group.add(this.terrainMesh);
+
+    // 5. PBR Gerstner Ocean / Glacial Lake Surface
+    const waterMat = createPbrWaterMaterial(this.uWaterTime, this.terrainUniforms.uViewMatrix);
+    const waterGeo = new THREE.PlaneGeometry(88000, 88000, 110, 110);
+    waterGeo.rotateX(-Math.PI / 2);
+    this.waterMesh = new THREE.Mesh(waterGeo, waterMat);
+    this.waterMesh.frustumCulled = false;
+    this.group.add(this.waterMesh);
+
+    this.group.add(this.landmarksGroup);
+    this.applyTheater('alpine');
+    scene.add(this.group);
+  }
+
+  public sampleHeight = (x: number, z: number): number => {
+    return sampleTheaterTerrainHeight(this.currentTheater.id, x, z);
+  };
+
+  private updateGeospatialFrameAndSun(): void {
+    const cfg = this.currentTheater;
+
+    // Anchor WGS84 ellipsoid right below local (0, 0, 0) sea-level origin!
+    // Map Three.js (X = East, Y = Up, Z = South = -North) into WGS84 ECEF (right-handed, det=+1)
+    const geodetic = new Geodetic(radians(cfg.longitudeDeg), radians(cfg.latitudeDeg), 0);
+    const ecefOrigin = geodetic.toECEF(new THREE.Vector3());
+    const enu = Ellipsoid.WGS84.getEastNorthUpFrame(ecefOrigin, new THREE.Matrix4());
+    const east = new THREE.Vector3();
+    const north = new THREE.Vector3();
+    const up = new THREE.Vector3();
+    enu.extractBasis(east, north, up);
+    const south = north.clone().negate();
+
+    this.worldToECEFMatrix.makeBasis(east, up, south);
+    this.worldToECEFMatrix.setPosition(ecefOrigin);
+
+    // Local sun direction -> ECEF sun direction
+    const el = THREE.MathUtils.degToRad(this.sunElevationDeg);
+    const az = THREE.MathUtils.degToRad(cfg.sunAzimuthDeg);
+    this.sunDirection
+      .set(Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az))
+      .normalize();
+
+    const rot3 = new THREE.Matrix3().setFromMatrix4(this.worldToECEFMatrix);
+    this.sunDirectionECEF.copy(this.sunDirection).applyMatrix3(rot3).normalize();
+
+    this.terrainUniforms.uSunDir.value.copy(this.sunDirection);
+
+    // Push matrices & sun directions into all Takram Bruneton passes
+    this.aerialPerspective.worldToECEFMatrix.copy(this.worldToECEFMatrix);
+    this.aerialPerspective.sunDirection.copy(this.sunDirectionECEF);
+
+    this.cloudsEffect.worldToECEFMatrix.copy(this.worldToECEFMatrix);
+    this.cloudsEffect.sunDirection.copy(this.sunDirectionECEF);
+
+    this.sunLight.worldToECEFMatrix.copy(this.worldToECEFMatrix);
+    this.sunLight.sunDirection.copy(this.sunDirectionECEF);
+
+    this.skyLight.worldToECEFMatrix.copy(this.worldToECEFMatrix);
+    this.skyLight.sunDirection.copy(this.sunDirectionECEF);
+  }
+
+  private bakeHdrBrunetonEnvironment(): void {
+    if (!this.pmremGenerator || !this.renderer) return;
+    // Build a clean physical gradient sky dome matching current sun elevation for metallic PBR reflections
+    const sunY = THREE.MathUtils.clamp(this.sunDirection.y, 0.02, 1.0);
+    const golden = Math.pow(1.0 - sunY, 3.0);
+    const zenith = new THREE.Color().setRGB(
+      THREE.MathUtils.lerp(0.06, 0.14, golden),
+      THREE.MathUtils.lerp(0.22, 0.14, golden),
+      THREE.MathUtils.lerp(0.56, 0.34, golden)
+    );
+    const horizon = new THREE.Color().setRGB(
+      THREE.MathUtils.lerp(0.58, 1.25, golden),
+      THREE.MathUtils.lerp(0.74, 0.62, golden),
+      THREE.MathUtils.lerp(0.92, 0.32, golden)
+    );
+
+    const envScene = new THREE.Scene();
+    const domeMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      uniforms: {
+        uZenith: { value: zenith },
+        uHorizon: { value: horizon },
+        uSun: { value: this.sunDirection.clone() },
+      },
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vDir;
+        uniform vec3 uZenith;
+        uniform vec3 uHorizon;
+        uniform vec3 uSun;
+        void main() {
+          vec3 d = normalize(vDir);
+          float h = pow(1.0 - clamp(abs(d.y), 0.0, 1.0), 2.5);
+          vec3 groundBounce = mix(vec3(0.18, 0.22, 0.26), uHorizon * 0.45, 0.5);
+          vec3 col = mix(d.y >= 0.0 ? uZenith * 1.45 : groundBounce, uHorizon, h);
+          float sc = max(dot(d, normalize(uSun)), 0.0);
+          col += vec3(1.4, 1.1, 0.8) * pow(sc, 28.0) * 0.75;
+          // Matched to Takram physical exposure=10 so metallic PBR jets gleam brightly!
+          gl_FragColor = vec4(col * 0.52, 1.0);
+        }
+      `,
+    });
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(200, 24, 16), domeMat);
+    envScene.add(dome);
+
+    if (this.currentEnvRT) this.currentEnvRT.dispose();
+    this.currentEnvRT = this.pmremGenerator.fromScene(envScene, 0.03);
+    this.scene.environment = this.currentEnvRT.texture;
+
+    dome.geometry.dispose();
+    domeMat.dispose();
+  }
+
+  public applyQualityTier(tier: QualityTier): void {
+    if (tier === 'fast') {
+      this.cloudsEffect.qualityPreset = 'low';
+      this.cloudsEffect.lightShafts = false;
+      this.sunLight.castShadow = false;
+    } else if (tier === 'balanced') {
+      this.cloudsEffect.qualityPreset = 'medium';
+      this.cloudsEffect.lightShafts = false;
+      this.sunLight.castShadow = true;
+    } else {
+      this.cloudsEffect.qualityPreset = 'high';
+      this.cloudsEffect.lightShafts = true;
+      this.sunLight.castShadow = true;
+    }
+  }
+
+  public setSunElevation(deg: number): void {
+    this.sunElevationDeg = THREE.MathUtils.clamp(deg, 1.5, 75);
+    this.updateGeospatialFrameAndSun();
+    this.bakeHdrBrunetonEnvironment();
+  }
+
+  public setCloudCoverage(coverage01: number): void {
+    this.cloudCoverage = THREE.MathUtils.clamp(coverage01, 0, 0.92);
+    this.cloudsEffect.coverage = this.cloudCoverage;
+  }
+
+  public applyTheater(id: TheaterId): TheaterConfig {
+    this.currentTheater = THEATERS[id];
+    const cfg = this.currentTheater;
+
+    this.sunElevationDeg = cfg.sunElevationDeg;
+    this.cloudCoverage = cfg.cloudCoverage;
+    this.cloudsEffect.coverage = cfg.cloudCoverage;
+
+    // Configure Takram Volumetric Cloud Layers to match theater altitude!
+    this.cloudsEffect.cloudLayers[0].altitude = cfg.cloudAltitudeM - 300;
+    this.cloudsEffect.cloudLayers[0].height = 950;
+    this.cloudsEffect.cloudLayers[1].altitude = cfg.cloudAltitudeM + 900;
+    this.cloudsEffect.cloudLayers[1].height = 1400;
+
+    const biomeIndex = id === 'alpine' ? 0 : id === 'canyon' ? 1 : 2;
+    this.terrainUniforms.uBiome.value = biomeIndex;
+    this.terrainUniforms.uWaterLevel.value = cfg.waterLevelM;
+    this.waterMesh.position.y = cfg.waterLevelM;
+
+    this.updateGeospatialFrameAndSun();
+    this.bakeHdrBrunetonEnvironment();
+    this.buildTheaterLandmarks(id);
+    this.updateTerrainFollow(new THREE.Vector3(...cfg.spawnPos));
+
+    return cfg;
+  }
+
+  private buildTheaterLandmarks(id: TheaterId): void {
+    this.landmarksGroup.clear();
+    const wl = this.currentTheater.waterLevelM;
+
+    if (id === 'pacific') {
+      const carrier = this.createCarrierMesh();
+      carrier.position.set(450, wl + 1, 1200);
+      this.landmarksGroup.add(carrier);
+
+      const escortMat = new THREE.MeshStandardMaterial({
+        color: 0x6a7582,
+        metalness: 0.45,
+        roughness: 0.48,
+      });
+      for (const [ox, oz] of [
+        [-950, 400],
+        [1650, 350],
+      ]) {
+        const ddg = new THREE.Mesh(new THREE.BoxGeometry(22, 16, 155), escortMat);
+        ddg.position.set(ox, wl + 7, oz);
+        this.landmarksGroup.add(ddg);
+      }
+    } else {
+      // Allied Forward Operating Airbase blended smoothly onto valley floor!
+      this.landmarksGroup.add(this.createForwardAirbaseComplex(id));
+    }
+  }
+
+  private createForwardAirbaseComplex(id: TheaterId): THREE.Group {
+    const g = new THREE.Group();
+    const wl = this.currentTheater.waterLevelM;
+    let bestX = 0;
+    let bestZ = 3400;
+    let bestY = sampleTheaterTerrainHeight(id, bestX, bestZ);
+    for (let k = 0; k < 24; k++) {
+      const tx = Math.cos(k * 0.8) * (600 + k * 90);
+      const tz = 3200 + Math.sin(k * 0.8) * (600 + k * 90);
+      const ty = sampleTheaterTerrainHeight(id, tx, tz);
+      if (ty > wl + 12 && ty < bestY) {
+        bestX = tx;
+        bestZ = tz;
+        bestY = ty;
+      }
+    }
+    const baseElev = Math.max(wl + 14, bestY + 4);
+    g.position.set(bestX, baseElev, bestZ);
+
+    const earthColor = id === 'canyon' ? 0x6e442f : 0x3b4839;
+    const berm = new THREE.Mesh(
+      new THREE.CylinderGeometry(320, 440, 26, 20),
+      new THREE.MeshStandardMaterial({ color: earthColor, roughness: 0.94, metalness: 0.02 })
+    );
+    berm.scale.set(0.45, 1.0, 3.3);
+    berm.position.y = -13;
+    berm.receiveShadow = true;
+
+    const runway = new THREE.Mesh(
+      new THREE.BoxGeometry(58, 1.4, 1950),
+      new THREE.MeshStandardMaterial({ color: 0x23272d, roughness: 0.82, metalness: 0.05 })
+    );
+    runway.receiveShadow = true;
+
+    const stripeMat = new THREE.MeshBasicMaterial({ color: 0xe9eef4 });
+    const centerStripe = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1820), stripeMat);
+    centerStripe.rotation.x = -Math.PI / 2;
+    centerStripe.position.y = 0.82;
+
+    const shelterMat = new THREE.MeshStandardMaterial({ color: 0x4f565d, roughness: 0.72, metalness: 0.25 });
+    for (let i = -2; i <= 1; i++) {
+      const has = new THREE.Mesh(new THREE.CylinderGeometry(16, 16, 36, 12, 1, false, 0, Math.PI), shelterMat);
+      has.rotation.z = Math.PI / 2;
+      has.rotation.y = Math.PI / 2;
+      has.position.set(68, 0, i * 160);
+      has.castShadow = true;
+      g.add(has);
+    }
+
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(12, 34, 12), shelterMat);
+    tower.position.set(-56, 17, -120);
+    const cab = new THREE.Mesh(
+      new THREE.CylinderGeometry(9, 7, 7, 12),
+      new THREE.MeshStandardMaterial({ color: 0x7cb8d4, roughness: 0.2, metalness: 0.6 })
+    );
+    cab.position.set(-56, 36, -120);
+
+    g.add(berm, runway, centerStripe, tower, cab);
+    return g;
+  }
+
+  private createInstancedBiomeProps(id: TheaterId): THREE.InstancedMesh {
+    const count = 420;
+    const wl = this.currentTheater.waterLevelM;
+    const geo =
+      id === 'canyon'
+        ? new THREE.DodecahedronGeometry(6.5, 0)
+        : new THREE.ConeGeometry(4.8, 17.5, 6);
+    if (id !== 'canyon') geo.translate(0, 8.75, 0);
+
+    const col = id === 'alpine' ? 0x1d3b27 : id === 'canyon' ? 0x8b4c32 : 0x25522c;
+    const mat = new THREE.MeshStandardMaterial({
+      color: col,
+      roughness: 0.88,
+      metalness: 0.03,
+    });
+
+    const inst = new THREE.InstancedMesh(geo, mat, count);
+    inst.frustumCulled = false;
+    const dummy = new THREE.Object3D();
+    let placed = 0;
+    let seed = 1337;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+
+    for (let attempt = 0; attempt < count * 5 && placed < count; attempt++) {
+      const rx = (rand() - 0.5) * 22000;
+      const rz = (rand() - 0.5) * 22000;
+      const h = sampleTheaterTerrainHeight(id, rx, rz);
+      const maxTreeLine = id === 'alpine' ? 1480 : 1200;
+      if (h > wl + 18 && h < maxTreeLine) {
+        dummy.position.set(rx, h - 0.6, rz);
+        const sc = 0.75 + rand() * 1.15;
+        dummy.scale.set(sc, sc * (0.85 + rand() * 0.5), sc);
+        dummy.rotation.y = rand() * Math.PI * 2;
+        dummy.updateMatrix();
+        inst.setMatrixAt(placed++, dummy.matrix);
+      }
+    }
+    inst.count = placed;
+    inst.instanceMatrix.needsUpdate = true;
+    return inst;
+  }
+
+  private createCarrierMesh(): THREE.Group {
+    const g = new THREE.Group();
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0x454f5b, metalness: 0.45, roughness: 0.52 });
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0x262b32, roughness: 0.75 });
+    const lineMat = new THREE.MeshStandardMaterial({ color: 0xf2e8cf, roughness: 0.6 });
+
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(42, 22, 325), hullMat);
+    hull.position.y = 10;
+    const flightDeck = new THREE.Mesh(new THREE.BoxGeometry(76, 3, 335), deckMat);
+    flightDeck.position.y = 22;
+    const island = new THREE.Mesh(new THREE.BoxGeometry(12, 24, 38), hullMat);
+    island.position.set(27, 34, 35);
+    const runwayStripe = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 290), lineMat);
+    runwayStripe.rotation.x = -Math.PI / 2;
+    runwayStripe.rotation.z = 0.09;
+    runwayStripe.position.set(-8, 23.7, 0);
+
+    g.add(hull, flightDeck, island, runwayStripe);
+    return g;
+  }
+
+  public updateTerrainFollow(focusPos: THREE.Vector3): void {
+    const snap = 16.0;
+    this.terrainUniforms.uCenterXZ.value.set(
+      Math.round(focusPos.x / snap) * snap,
+      Math.round(focusPos.z / snap) * snap
+    );
+  }
+
+  public update(cameraPos: THREE.Vector3, playerPos: THREE.Vector3, timeSec: number): void {
+    this.camera.updateMatrixWorld();
+    this.terrainUniforms.uViewMatrix.value.copy(this.camera.matrixWorldInverse);
+    this.waterMesh.position.x = cameraPos.x;
+    this.waterMesh.position.z = cameraPos.z;
+    this.uWaterTime.value = timeSec;
+
+    // Update Takram Bruneton SunDirectionalLight & SkyLightProbe around player aircraft
+    this.sunLight.target.position.copy(playerPos);
+    this.sunLight.update();
+    this.skyLight.position.copy(playerPos);
+    this.skyLight.update();
+
+    this.updateTerrainFollow(playerPos);
+  }
+}

@@ -1,0 +1,63 @@
+# Parvaaz — WebGL2 Multinational Air, EW & Network-Centric Combat Simulator
+
+A browser flight-combat sim on **Three.js / WebGL2**: a custom 6-DoF flight model, custom GLSL shaders,
+live-synthesised WebAudio jet sound, and a network-centric battlespace (AWACS, Link-16, IADS, electronic warfare).
+
+## Quick start
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm run c2         # optional Node tactical C2 server on :8787
+npm run build      # type-check + production bundle in dist/
+npm test           # engine verification suite
+```
+
+## Features
+
+- **13 playable aircraft**: F-22A, F-35A, F-15EX, F-16V, A-10C, J-20A, J-35A, J-10C, JF-17C Block III,
+  Rafale F4, Eurofighter Typhoon T4, Su-57, Su-35S. Each has its own flight tuning, radar/EW suite and gun.
+- **Artist-modelled PBR `.glb` airframes** with real 3D cockpits. Cockpit view (`C`) puts you inside the textured
+  cockpit with live 3D MFDs (Link-16 TSD, SMS/EW spectrum, AESA B-scope), a HUD combiner, warning lights and an
+  animated HOTAS.
+- **Armory**: 25 munitions with per-airframe compatibility (PL-15/17, Meteor, MICA, IRIS-T, AIM-120D/260, R-77M/R-37M,
+  CM-400AKG, YJ-91, LD-10, AGM-88G, SPEAR-EW, Brimstone 3, AASM Hammer and more).
+- **Electronic warfare**: `J` cycles STBY / ECM jamming / ECCM burn-through, with home-on-jam against Krasukha-4,
+  JN-1101 and Scorpius-G jammers.
+- **IADS & ground forces**: S-400, HQ-9B, Patriot PAC-3, Buk-M3 and Pantsir/SHORAD sites, C2 radars, EW trucks and
+  armour, all rendered from real 3D unit meshes.
+- **AWACS "SKY EYE"**: BRAA tasking and radio orders (`T`, `Alt+1..4`), plus a north-up Link-16 battlespace display (`N`).
+- **Theatres**: Swiss Alps, Nellis Red Rock, Mariana carrier group. PBR terrain, physically based atmosphere and
+  volumetric clouds, SMAA, bloom.
+
+## Controls (summary)
+
+| Key | Action | Key | Action |
+|---|---|---|---|
+| Mouse / W S A D Q E | Stick / pitch, roll, yaw | Shift / Ctrl | Throttle & afterburner |
+| C | Cockpit / chase camera | V | Post-stall TVC mode |
+| Tab | Cycle radar lock | 1–4 | Weapon slot / master mode |
+| Space / LMB | Gun | F / Enter / RMB | Launch selected weapon |
+| X | Flares / chaff | J (or Y) | EW mode |
+| T, Alt+1..4 | AWACS commands | N / M | Battlespace display / tactical map |
+| L | 3D Link-16 lines | Z / K | Radar zoom / missile camera |
+| B | Airbrake | G | Gear |
+| R | Reset sortie | H / U | Help overlay / audio |
+
+## Project layout
+
+- `src/physics/` — ISA atmosphere and 6-DoF flight model (FBW / PSM flight-control modes, thrust vectoring)
+- `src/aircraft/` — aircraft registry, `.glb` model loader, 3D cockpit avionics rig
+- `src/combat/TacticalDirector.ts` — entities, missions, IADS, EW, AWACS, missile guidance
+- `src/weapons/WeaponRegistry.ts` — munition specs and compatibility
+- `src/shaders/`, `src/world/` — terrain, water, afterburner and post-processing shaders
+- `src/audio/` — real-time jet / weapon / RWR sound synthesis
+- `server/` — optional Node tactical C2 server
+- `tools/` — asset download, packing and QA scripts
+- `public/models/` — aircraft and unit `.glb` assets (see [ATTRIBUTION.md](public/models/ATTRIBUTION.md))
+
+## Asset licensing
+
+Some 3D models are third-party works, including CC BY-NC-SA 4.0 (non-commercial) assets and community models
+with no stated license. See [public/models/ATTRIBUTION.md](public/models/ATTRIBUTION.md) before redistributing
+or using this project commercially.
