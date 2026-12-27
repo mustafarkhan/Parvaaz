@@ -234,12 +234,13 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     compatibleWeapons: {
       slot1: ['PL-15'],
       slot2: ['PL-10'],
-      slot3: ['LS-6', 'CM-400AKG'],
+      slot3: ['LS-6', 'CM-400AKG', 'YJ-83K'],
       slot4: ['LD-10', 'YJ-91'],
     },
     presets: [
       { name: 'STEALTH MULTI', selection: { slot1: 'PL-15', slot2: 'PL-10', slot3: 'LS-6', slot4: 'LD-10' } },
       { name: 'MARITIME/IADS', selection: { slot1: 'PL-15', slot2: 'PL-10', slot3: 'CM-400AKG', slot4: 'YJ-91' } },
+      { name: 'MARITIME STRIKE', selection: { slot1: 'PL-15', slot2: 'PL-10', slot3: 'YJ-83K', slot4: 'LD-10' } },
     ],
     stats: { speed: 91, mobility: 91, stealth: 97, airToAir: 94, airToGnd: 92, ew: 95 },
     hudPlanform: [
@@ -287,12 +288,13 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     compatibleWeapons: {
       slot1: ['PL-15'],
       slot2: ['PL-10'],
-      slot3: ['LS-6', 'CM-400AKG'],
+      slot3: ['LS-6', 'CM-400AKG', 'YJ-83K'],
       slot4: ['YJ-91', 'LD-10'],
     },
     presets: [
       { name: 'AIR SUPERIORITY', selection: { slot1: 'PL-15', slot2: 'PL-10', slot3: 'LS-6', slot4: 'LD-10' }, countMult: [1.5, 2, 0.5, 1] },
       { name: 'KG600 SEAD HUNTER', selection: { slot1: 'PL-15', slot2: 'PL-10', slot3: 'CM-400AKG', slot4: 'YJ-91' }, countMult: [1, 1, 1, 1.5] },
+      { name: 'MARITIME STRIKE', selection: { slot1: 'PL-15', slot2: 'PL-10', slot3: 'YJ-83K', slot4: 'YJ-91' } },
     ],
     stats: { speed: 90, mobility: 97, stealth: 64, airToAir: 93, airToGnd: 86, ew: 95 },
     hudPlanform: [
@@ -340,12 +342,13 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     compatibleWeapons: {
       slot1: ['PL-15'],
       slot2: ['PL-10'],
-      slot3: ['CM-400AKG', 'LS-6'],
+      slot3: ['CM-400AKG', 'LS-6', 'C-802AK'],
       slot4: ['LD-10'],
     },
     presets: [
       { name: 'THUNDER S-400 BUSTER', selection: { slot1: 'PL-15', slot2: 'PL-10', slot3: 'CM-400AKG', slot4: 'LD-10' } },
       { name: 'BLOCK III CAP', selection: { slot1: 'PL-15', slot2: 'PL-10', slot3: 'LS-6', slot4: 'LD-10' }, countMult: [1.5, 1, 1, 1] },
+      { name: 'MARITIME STRIKE', selection: { slot1: 'PL-15', slot2: 'PL-10', slot3: 'C-802AK', slot4: 'LD-10' } },
     ],
     stats: { speed: 85, mobility: 91, stealth: 58, airToAir: 90, airToGnd: 93, ew: 89 },
     hudPlanform: [
@@ -396,12 +399,13 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     compatibleWeapons: {
       slot1: ['METEOR', 'MICA-EM'],
       slot2: ['MICA-IR'],
-      slot3: ['AASM-HAMMER', 'BRIMSTONE-3'],
+      slot3: ['AASM-HAMMER', 'BRIMSTONE-3', 'EXOCET-AM39'],
       slot4: ['SPEAR-EW'],
     },
     presets: [
       { name: 'OMNIROLE F4', selection: { slot1: 'METEOR', slot2: 'MICA-IR', slot3: 'AASM-HAMMER', slot4: 'SPEAR-EW' } },
       { name: 'METEOR CAP', selection: { slot1: 'METEOR', slot2: 'MICA-IR', slot3: 'AASM-HAMMER', slot4: 'SPEAR-EW' }, countMult: [1.34, 1.5, 0.5, 1] },
+      { name: 'MARITIME STRIKE', selection: { slot1: 'METEOR', slot2: 'MICA-IR', slot3: 'EXOCET-AM39', slot4: 'SPEAR-EW' } },
     ],
     stats: { speed: 90, mobility: 97, stealth: 74, airToAir: 97, airToGnd: 96, ew: 100 },
     hudPlanform: [
@@ -452,12 +456,13 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     compatibleWeapons: {
       slot1: ['METEOR', 'AIM-120D'],
       slot2: ['IRIS-T', 'AIM-9X'],
-      slot3: ['BRIMSTONE-3', 'AASM-HAMMER'],
+      slot3: ['BRIMSTONE-3', 'AASM-HAMMER', 'MARTE-ER'],
       slot4: ['SPEAR-EW', 'AGM-88G'],
     },
     presets: [
       { name: 'METEOR QRA', selection: { slot1: 'METEOR', slot2: 'IRIS-T', slot3: 'BRIMSTONE-3', slot4: 'SPEAR-EW' } },
       { name: 'ECR SEAD', selection: { slot1: 'METEOR', slot2: 'IRIS-T', slot3: 'BRIMSTONE-3', slot4: 'AGM-88G' }, countMult: [1, 1, 1, 1.5] },
+      { name: 'MARITIME STRIKE', selection: { slot1: 'METEOR', slot2: 'IRIS-T', slot3: 'MARTE-ER', slot4: 'SPEAR-EW' } },
     ],
     stats: { speed: 97, mobility: 96, stealth: 65, airToAir: 98, airToGnd: 91, ew: 97 },
     hudPlanform: [
@@ -504,12 +509,13 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     compatibleWeapons: {
       slot1: ['AIM-120D', 'AIM-260', 'METEOR'],
       slot2: ['AIM-9X'],
-      slot3: ['GBU-39', 'AGM-65G'],
+      slot3: ['GBU-39', 'AGM-65G', 'AGM-158C'],
       slot4: ['AGM-88G', 'SPEAR-EW'],
     },
     presets: [
       { name: 'BLOCK 4 DEAD', selection: { slot1: 'AIM-120D', slot2: 'AIM-9X', slot3: 'GBU-39', slot4: 'AGM-88G' } },
       { name: 'BEAST MODE', selection: { slot1: 'AIM-260', slot2: 'AIM-9X', slot3: 'AGM-65G', slot4: 'AGM-88G' }, countMult: [1.5, 1, 1.34, 1.5] },
+      { name: 'MARITIME STRIKE', selection: { slot1: 'AIM-120D', slot2: 'AIM-9X', slot3: 'AGM-158C', slot4: 'AGM-88G' } },
     ],
     stats: { speed: 84, mobility: 85, stealth: 98, airToAir: 91, airToGnd: 98, ew: 99 },
     hudPlanform: [
@@ -559,12 +565,13 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     compatibleWeapons: {
       slot1: ['R-77M', 'R-37M'],
       slot2: ['R-74M2'],
-      slot3: ['KH-38MLE'],
+      slot3: ['KH-38MLE', 'KH-35U'],
       slot4: ['KH-31PD'],
     },
     presets: [
       { name: 'FELON MULTI', selection: { slot1: 'R-77M', slot2: 'R-74M2', slot3: 'KH-38MLE', slot4: 'KH-31PD' } },
       { name: 'AXEHEAD BVR', selection: { slot1: 'R-37M', slot2: 'R-74M2', slot3: 'KH-38MLE', slot4: 'KH-31PD' } },
+      { name: 'MARITIME STRIKE', selection: { slot1: 'R-77M', slot2: 'R-74M2', slot3: 'KH-35U', slot4: 'KH-31PD' } },
     ],
     stats: { speed: 95, mobility: 100, stealth: 88, airToAir: 96, airToGnd: 86, ew: 93 },
     hudPlanform: [
@@ -615,12 +622,13 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     compatibleWeapons: {
       slot1: ['R-77M', 'R-37M'],
       slot2: ['R-74M2'],
-      slot3: ['KH-38MLE'],
+      slot3: ['KH-38MLE', 'KH-35U'],
       slot4: ['KH-31PD'],
     },
     presets: [
       { name: 'FLANKER CAP', selection: { slot1: 'R-77M', slot2: 'R-74M2', slot3: 'KH-38MLE', slot4: 'KH-31PD' } },
       { name: 'LONG-RANGE R-37M', selection: { slot1: 'R-37M', slot2: 'R-74M2', slot3: 'KH-38MLE', slot4: 'KH-31PD' } },
+      { name: 'MARITIME STRIKE', selection: { slot1: 'R-77M', slot2: 'R-74M2', slot3: 'KH-35U', slot4: 'KH-31PD' } },
     ],
     stats: { speed: 94, mobility: 100, stealth: 48, airToAir: 94, airToGnd: 84, ew: 90 },
     hudPlanform: [
@@ -671,12 +679,13 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     compatibleWeapons: {
       slot1: ['AIM-120D', 'AIM-260'],
       slot2: ['AIM-9X'],
-      slot3: ['GBU-39', 'AGM-65G'],
+      slot3: ['GBU-39', 'AGM-65G', 'AGM-158C'],
       slot4: ['AGM-88G'],
     },
     presets: [
       { name: 'AMBER RACK 14x AAM', selection: { slot1: 'AIM-260', slot2: 'AIM-9X', slot3: 'GBU-39', slot4: 'AGM-88G' }, countMult: [1.4, 1, 0.5, 1] },
       { name: 'STRIKE EAGLE II', selection: { slot1: 'AIM-120D', slot2: 'AIM-9X', slot3: 'AGM-65G', slot4: 'AGM-88G' } },
+      { name: 'MARITIME STRIKE', selection: { slot1: 'AIM-120D', slot2: 'AIM-9X', slot3: 'AGM-158C', slot4: 'AGM-88G' } },
     ],
     stats: { speed: 100, mobility: 86, stealth: 42, airToAir: 97, airToGnd: 94, ew: 96 },
     hudPlanform: [
@@ -724,12 +733,13 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     compatibleWeapons: {
       slot1: ['AIM-120D'],
       slot2: ['AIM-9X', 'IRIS-T'],
-      slot3: ['AGM-65G', 'GBU-39'],
+      slot3: ['AGM-65G', 'GBU-39', 'AGM-158C'],
       slot4: ['AGM-88G'],
     },
     presets: [
       { name: 'WILD WEASEL SEAD', selection: { slot1: 'AIM-120D', slot2: 'AIM-9X', slot3: 'GBU-39', slot4: 'AGM-88G' }, countMult: [1, 1, 1, 1.5] },
       { name: 'VIPER MULTIROLE', selection: { slot1: 'AIM-120D', slot2: 'AIM-9X', slot3: 'AGM-65G', slot4: 'AGM-88G' } },
+      { name: 'MARITIME STRIKE', selection: { slot1: 'AIM-120D', slot2: 'AIM-9X', slot3: 'AGM-158C', slot4: 'AGM-88G' } },
     ],
     stats: { speed: 88, mobility: 95, stealth: 54, airToAir: 88, airToGnd: 88, ew: 89 },
     hudPlanform: [

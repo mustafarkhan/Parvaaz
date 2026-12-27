@@ -1,0 +1,269 @@
+import * as THREE from 'three';
+
+const MAX_PARTICLES = 2400;
+
+/** Blend 0 = pure additive light (fire, sparks), 1 = opaque smoke. */
+interface Particle {
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  age: number;
+  life: number;
+  size0: number;
+  size1: number;
+  r: number;
+  g: number;
+  b: number;
+  alpha: number;
+  smoke: number;
+  drag: number;
+  rise: number;
+  spin: number;
+}
+
+const VERT = /* glsl */ `
+  attribute vec4 aPosSize;
+  attribute vec4 aColor;
+  attribute vec2 aSmokeRot;
+  varying vec2 vUv2;
+  varying vec4 vColor;
+  varying float vSmoke;
+  varying float vSeed;
+  void main() {
+    vUv2 = position.xy * 2.0;
+    vColor = aColor;
+    vSmoke = aSmokeRot.x;
+    vSeed = aSmokeRot.y;
+    float c = cos(aSmokeRot.y);
+    float s = sin(aSmokeRot.y);
+    vec2 q = mat2(c, s, -s, c) * position.xy * aPosSize.w;
+    vec4 mv = viewMatrix * vec4(aPosSize.xyz, 1.0);
+    mv.xy += q;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+
+// Billows come from two octaves of value noise in the particle's own space, lit from above so smoke has form.
+const FRAG = /* glsl */ `
+  varying vec2 vUv2;
+  varying vec4 vColor;
+  varying float vSmoke;
+  varying float vSeed;
+  float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+  float n(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y);
+  }
+  void main() {
+    float d = length(vUv2);
+    if (d > 1.0) discard;
+    float puff = n(vUv2 * 2.6 + vSeed * 7.0) * 0.65 + n(vUv2 * 6.1 - vSeed * 3.0) * 0.35;
+    float body = smoothstep(1.0, 0.15, d + (puff - 0.5) * 0.75 * vSmoke);
+    float lit = mix(1.0, 0.62 + 0.55 * puff + 0.22 * vUv2.y, vSmoke);
+    float a = body * vColor.a;
+    gl_FragColor = vec4(vColor.rgb * lit * a, a * vSmoke);
+  }
+`;
+
+/** Every explosion, smoke trail and flare glow in one instanced draw call. */
+export class EffectsSystem {
+  public readonly mesh: THREE.Mesh;
+  private readonly particles: Particle[] = [];
+  private readonly geo: THREE.InstancedBufferGeometry;
+  private readonly posSize = new Float32Array(MAX_PARTICLES * 4);
+  private readonly color = new Float32Array(MAX_PARTICLES * 4);
+  private readonly smokeRot = new Float32Array(MAX_PARTICLES * 2);
+
+  constructor() {
+    this.geo = new THREE.InstancedBufferGeometry();
+    const quad = new THREE.PlaneGeometry(1, 1);
+    this.geo.setIndex(quad.getIndex());
+    this.geo.setAttribute('position', quad.getAttribute('position'));
+    const dyn = (arr: Float32Array, n: number) => {
+      const a = new THREE.InstancedBufferAttribute(arr, n);
+      a.setUsage(THREE.DynamicDrawUsage);
+      return a;
+    };
+    this.geo.setAttribute('aPosSize', dyn(this.posSize, 4));
+    this.geo.setAttribute('aColor', dyn(this.color, 4));
+    this.geo.setAttribute('aSmokeRot', dyn(this.smokeRot, 2));
+    this.geo.instanceCount = 0;
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: VERT,
+      fragmentShader: FRAG,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendEquation: THREE.AddEquation,
+    });
+    this.mesh = new THREE.Mesh(this.geo, mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 5;
+  }
+
+  public get count(): number {
+    return this.particles.length;
+  }
+
+  public clear(): void {
+    this.particles.length = 0;
+    this.geo.instanceCount = 0;
+  }
+
+  private add(p: Partial<Particle> & { pos: THREE.Vector3; life: number; size0: number }): void {
+    if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
+    this.particles.push({
+      vel: new THREE.Vector3(),
+      age: 0,
+      size1: p.size0,
+      r: 0.05,
+      g: 0.05,
+      b: 0.05,
+      alpha: 0.5,
+      smoke: 1,
+      drag: 1.2,
+      rise: 0,
+      spin: Math.random() * 6.28,
+      ...p,
+    });
+  }
+
+  /** Bright, short-lived exhaust core followed by a long white trail that spreads and thins. */
+  public missileTrail(from: THREE.Vector3, to: THREE.Vector3, scale: number, motorOn: boolean): void {
+    if (!motorOn) return;
+    const len = from.distanceTo(to);
+    const n = Math.min(2, Math.max(1, Math.ceil(len / (22 * scale))));
+    for (let i = 0; i < n; i++) {
+      const pos = from.clone().lerp(to, (i + Math.random()) / n);
+      this.add({ pos, life: 5.5, size0: 2.2 * scale, size1: 15 * scale, r: 0.085, g: 0.088, b: 0.095, alpha: 0.42 });
+    }
+    this.add({ pos: to.clone(), life: 0.07, size0: 5 * scale, r: 1.1, g: 0.62, b: 0.25, alpha: 0.9, smoke: 0 });
+  }
+
+  public flareGlow(pos: THREE.Vector3): void {
+    this.add({ pos: pos.clone(), life: 0.09, size0: 9, r: 1.6, g: 1.05, b: 0.5, alpha: 1, smoke: 0 });
+    this.add({ pos: pos.clone(), life: 2.4, size0: 1.4, size1: 7, r: 0.08, g: 0.08, b: 0.085, alpha: 0.3 });
+  }
+
+  public damageSmoke(pos: THREE.Vector3, scale: number): void {
+    this.add({
+      pos: pos.clone(),
+      life: 5,
+      size0: 4 * scale,
+      size1: 26 * scale,
+      r: 0.012,
+      g: 0.012,
+      b: 0.013,
+      alpha: 0.5,
+      rise: 5,
+    });
+  }
+
+  public waterSplash(pos: THREE.Vector3, radius: number): void {
+    for (let i = 0; i < 14; i++) {
+      const a = Math.random() * 6.28;
+      const out = Math.random() * radius * 0.5;
+      this.add({
+        pos: pos.clone(),
+        vel: new THREE.Vector3(Math.cos(a) * out, radius * (0.9 + Math.random()), Math.sin(a) * out),
+        life: 1.9,
+        size0: radius * 0.35,
+        size1: radius,
+        r: 0.1,
+        g: 0.11,
+        b: 0.12,
+        alpha: 0.5,
+        drag: 1.1,
+        rise: -radius * 0.6,
+      });
+    }
+  }
+
+  public explosion(pos: THREE.Vector3, radius: number): void {
+    this.add({ pos: pos.clone(), life: 0.16, size0: radius * 3.4, r: 2.2, g: 1.7, b: 1.0, alpha: 1, smoke: 0 });
+    const rnd = () => new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.35, Math.random() - 0.5);
+    for (let i = 0; i < 12; i++) {
+      this.add({
+        pos: pos.clone().addScaledVector(rnd(), radius * 0.4),
+        vel: rnd().multiplyScalar(radius * 2.4),
+        life: 0.45 + Math.random() * 0.4,
+        size0: radius * 0.6,
+        size1: radius * 1.35,
+        r: 1.5,
+        g: 0.5,
+        b: 0.1,
+        alpha: 0.85,
+        smoke: 0.15,
+        drag: 3,
+      });
+    }
+    for (let i = 0; i < 12; i++) {
+      const tone = 0.014 + Math.random() * 0.02;
+      this.add({
+        pos: pos.clone().addScaledVector(rnd(), radius * 0.5),
+        vel: rnd().multiplyScalar(radius * 1.5),
+        life: 2.6 + Math.random() * 2.4,
+        size0: radius * 0.5,
+        size1: radius * 2.3,
+        r: tone,
+        g: tone,
+        b: tone * 1.05,
+        alpha: 0.72,
+        drag: 2,
+        rise: radius * 0.16,
+      });
+    }
+    for (let i = 0; i < 10; i++) {
+      this.add({
+        pos: pos.clone(),
+        vel: rnd().multiplyScalar(radius * 7),
+        life: 0.5 + Math.random() * 0.6,
+        size0: Math.max(0.8, radius * 0.07),
+        size1: 0.3,
+        r: 1.8,
+        g: 0.9,
+        b: 0.3,
+        alpha: 1,
+        smoke: 0,
+        drag: 0.9,
+        rise: -20,
+      });
+    }
+  }
+
+  public update(dt: number): void {
+    let w = 0;
+    for (const p of this.particles) {
+      p.age += dt;
+      if (p.age >= p.life) continue;
+      p.vel.multiplyScalar(Math.exp(-p.drag * dt));
+      p.vel.y += p.rise * dt;
+      p.pos.addScaledVector(p.vel, dt);
+      this.particles[w++] = p;
+    }
+    this.particles.length = w;
+
+    for (let i = 0; i < w; i++) {
+      const p = this.particles[i];
+      const t = p.age / p.life;
+      const ease = 1 - (1 - t) * (1 - t);
+      this.posSize[i * 4] = p.pos.x;
+      this.posSize[i * 4 + 1] = p.pos.y;
+      this.posSize[i * 4 + 2] = p.pos.z;
+      this.posSize[i * 4 + 3] = p.size0 + (p.size1 - p.size0) * ease;
+      this.color[i * 4] = p.r;
+      this.color[i * 4 + 1] = p.g;
+      this.color[i * 4 + 2] = p.b;
+      this.color[i * 4 + 3] = p.alpha * (1 - t) * (p.life > 1 ? Math.min(1, p.age * 12) : 1);
+      this.smokeRot[i * 2] = p.smoke;
+      this.smokeRot[i * 2 + 1] = p.spin;
+    }
+    this.geo.instanceCount = w;
+    for (const k of ['aPosSize', 'aColor', 'aSmokeRot']) {
+      (this.geo.getAttribute(k) as THREE.InstancedBufferAttribute).needsUpdate = true;
+    }
+  }
+}

@@ -1,0 +1,203 @@
+import * as THREE from 'three';
+import { EwMode, FlightState, VectorEntity } from '../types/sim';
+
+/** RWS: search, TWS: search with tracks, STT: single target, ACM: dogfight auto-lock, GMTI: ground, SEA: ships. */
+export type RadarMode = 'RWS' | 'TWS' | 'STT' | 'ACM' | 'GMTI' | 'SEA';
+export const RADAR_MODES: RadarMode[] = ['TWS', 'RWS', 'STT', 'ACM', 'GMTI', 'SEA'];
+
+export type TrackSource = 'radar' | 'datalink' | 'esm' | 'space';
+
+export interface RadarTrack {
+  id: string;
+  /** Last measured position; it is extrapolated from there, not read from the live entity. */
+  position: THREE.Vector3;
+  velocity: THREE.Vector3;
+  source: TrackSource;
+  /** 0..1, builds with repeated hits and decays when the target is lost. */
+  quality: number;
+  ageSec: number;
+  /** ESM gives a bearing but no usable range. */
+  bearingOnly: boolean;
+}
+
+export interface RadarEnvironment {
+  ewMode: EwMode;
+  /** Radar performance multiplier from the airframe (1 = reference fighter AESA). */
+  power: number;
+  jammers: Array<{ position: THREE.Vector3; radiusM: number }>;
+  awacsOnline: boolean;
+  jtac: VectorEntity | null;
+  sampleTerrain: (x: number, z: number) => number;
+  waterLevelM: number;
+}
+
+/** Detection range in metres against a 1 m² target, head-on and unjammed, scaled to the game's arena. */
+const REFERENCE_RANGE_M = 27000;
+const NOTCH_MPS = 38;
+const TRACK_MEMORY_SEC = 7;
+
+interface ScanVolume {
+  azHalfDeg: number;
+  elHalfDeg: number;
+  rangeScale: number;
+  hitsPerSec: number;
+}
+
+const VOLUMES: Record<RadarMode, ScanVolume> = {
+  RWS: { azHalfDeg: 60, elHalfDeg: 30, rangeScale: 1.1, hitsPerSec: 0.9 },
+  TWS: { azHalfDeg: 60, elHalfDeg: 25, rangeScale: 1.0, hitsPerSec: 1.6 },
+  STT: { azHalfDeg: 65, elHalfDeg: 60, rangeScale: 1.25, hitsPerSec: 6 },
+  ACM: { azHalfDeg: 20, elHalfDeg: 30, rangeScale: 0.55, hitsPerSec: 8 },
+  GMTI: { azHalfDeg: 50, elHalfDeg: 60, rangeScale: 0.95, hitsPerSec: 1.4 },
+  SEA: { azHalfDeg: 60, elHalfDeg: 60, rangeScale: 1.5, hitsPerSec: 1.4 },
+};
+
+export class RadarSystem {
+  public mode: RadarMode = 'TWS';
+  public tracks = new Map<string, RadarTrack>();
+  /** Current beam azimuth in degrees off the nose, for display. */
+  public sweepAzDeg = 0;
+
+  private sweepPhase = 0;
+  private readonly rel = new THREE.Vector3();
+  private readonly inv = new THREE.Quaternion();
+
+  public cycleMode(): RadarMode {
+    this.mode = RADAR_MODES[(RADAR_MODES.indexOf(this.mode) + 1) % RADAR_MODES.length];
+    return this.mode;
+  }
+
+  public get volume(): ScanVolume {
+    return VOLUMES[this.mode];
+  }
+
+  public reset(): void {
+    this.tracks.clear();
+  }
+
+  public getTrack(id: string | null): RadarTrack | null {
+    return id ? this.tracks.get(id) ?? null : null;
+  }
+
+  /**
+   * Radar-equation detection range: R ∝ RCS^(1/4), reduced by jamming.
+   * Exposed so tests and the displays use the same number as the sensor.
+   */
+  public detectionRangeM(rcs: number, jamLevel: number, env: Pick<RadarEnvironment, 'power' | 'ewMode'>): number {
+    const eccm = env.ewMode === 'ECCM_BURN' ? 0.35 : 1;
+    const clean = REFERENCE_RANGE_M * env.power * this.volume.rangeScale * Math.pow(Math.max(rcs, 1e-4), 0.25);
+    return clean * (1 - 0.72 * THREE.MathUtils.clamp(jamLevel * eccm, 0, 1));
+  }
+
+  /** Noise jamming enters through the antenna pattern, so it is strongest when the target lies near the jammer. */
+  public jamLevelToward(player: FlightState, targetPos: THREE.Vector3, env: RadarEnvironment): number {
+    let level = 0;
+    const toTarget = targetPos.clone().sub(player.position).normalize();
+    for (const j of env.jammers) {
+      const toJam = j.position.clone().sub(player.position);
+      const d = toJam.length();
+      if (d > j.radiusM || d < 1) continue;
+      const strength = THREE.MathUtils.clamp(1.15 - d / j.radiusM, 0, 1);
+      const offAxis = Math.acos(THREE.MathUtils.clamp(toJam.divideScalar(d).dot(toTarget), -1, 1));
+      const sidelobe = offAxis < 0.14 ? 1 : 0.3 * Math.exp(-(offAxis - 0.14) * 1.6);
+      level = Math.max(level, strength * sidelobe);
+    }
+    return level;
+  }
+
+  /** True when the target's closing speed disappears into the ground return behind it. */
+  public isNotched(player: FlightState, v: VectorEntity): boolean {
+    if (v.isGround || v.isNaval) return false;
+    const los = v.position.clone().sub(player.position);
+    const lookingDown = los.y < -120;
+    if (!lookingDown) return false;
+    const radial = Math.abs(v.velocity.dot(los.normalize()));
+    return radial < NOTCH_MPS;
+  }
+
+  private modeSees(v: VectorEntity): boolean {
+    if (this.mode === 'GMTI') return v.isGround;
+    if (this.mode === 'SEA') return Boolean(v.isNaval);
+    return !v.isGround && !v.isNaval;
+  }
+
+  public canDetect(player: FlightState, v: VectorEntity, env: RadarEnvironment): boolean {
+    if (!v.alive || v.terrainMaskedFromPlayer || !this.modeSees(v)) return false;
+    this.rel.copy(v.position).sub(player.position);
+    const dist = this.rel.length();
+    this.inv.copy(player.quaternion).invert();
+    this.rel.applyQuaternion(this.inv);
+    const az = THREE.MathUtils.radToDeg(Math.atan2(this.rel.x, -this.rel.z));
+    const el = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(this.rel.y / Math.max(dist, 1), -1, 1)));
+    if (Math.abs(az) > this.volume.azHalfDeg || Math.abs(el) > this.volume.elHalfDeg) return false;
+    if (this.isNotched(player, v)) return false;
+    return dist < this.detectionRangeM(v.rcs, this.jamLevelToward(player, v.position, env), env);
+  }
+
+  public update(
+    dt: number,
+    player: FlightState,
+    vectors: VectorEntity[],
+    lockedId: string | null,
+    env: RadarEnvironment
+  ): void {
+    this.sweepPhase += dt * (this.mode === 'ACM' ? 5 : 1.7);
+    this.sweepAzDeg = Math.sin(this.sweepPhase) * this.volume.azHalfDeg;
+
+    for (const t of this.tracks.values()) {
+      t.ageSec += dt;
+      t.position.addScaledVector(t.velocity, dt);
+      t.quality = Math.max(0, t.quality - dt / TRACK_MEMORY_SEC);
+    }
+
+    for (const v of vectors) {
+      if (!v.alive || v.faction !== 'hostile') {
+        this.tracks.delete(v.id);
+        continue;
+      }
+      // STT puts all energy on one target, so nothing else is refreshed by the radar.
+      const illuminated = this.mode !== 'STT' || !lockedId || v.id === lockedId;
+      if (illuminated && this.canDetect(player, v, env)) {
+        this.report(v, 'radar', dt * this.volume.hitsPerSec, false);
+        continue;
+      }
+      const viaAwacs = env.awacsOnline && !v.isGround && v.datalinkVisible;
+      const viaJtac = v.isGround && env.jtac !== null && env.jtac.position.distanceTo(v.position) < 15000;
+      if (viaAwacs || viaJtac) {
+        this.report(v, 'datalink', dt * 0.8, false);
+      } else if ((v.radarEmitting || v.ewJammingActive) && !v.terrainMaskedFromPlayer) {
+        // Passive receivers hear an emitter well beyond the range at which the radar could see it.
+        const existing = this.tracks.get(v.id);
+        if (!existing || existing.source === 'esm' || existing.quality < 0.15) this.report(v, 'esm', dt * 0.7, true);
+      }
+    }
+
+    const live = new Set(vectors.filter((v) => v.alive).map((v) => v.id));
+    for (const [id, t] of this.tracks) {
+      if (t.quality <= 0 || !live.has(id)) this.tracks.delete(id);
+    }
+  }
+
+  /** Records a measurement. Also used by the space layer to drop reconnaissance fixes into the picture. */
+  public report(v: VectorEntity, source: TrackSource, gain: number, bearingOnly: boolean): void {
+    const t = this.tracks.get(v.id);
+    if (!t) {
+      this.tracks.set(v.id, {
+        id: v.id,
+        position: v.position.clone(),
+        velocity: v.velocity.clone(),
+        source,
+        quality: Math.min(1, 0.12 + gain),
+        ageSec: 0,
+        bearingOnly,
+      });
+      return;
+    }
+    t.position.copy(v.position);
+    t.velocity.copy(v.velocity);
+    t.source = source;
+    t.bearingOnly = bearingOnly;
+    t.ageSec = 0;
+    t.quality = Math.min(1, t.quality + gain + 0.02);
+  }
+}

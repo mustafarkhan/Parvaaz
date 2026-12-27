@@ -53,6 +53,13 @@ export type MunitionCode =
   | 'CM-400AKG'
   | 'LS-6'
   | 'KH-38MLE'
+  // Slot 3: Anti-Ship
+  | 'AGM-158C'
+  | 'YJ-83K'
+  | 'C-802AK'
+  | 'EXOCET-AM39'
+  | 'KH-35U'
+  | 'MARTE-ER'
   // Slot 4: SEAD / Anti-Radiation / Home-On-Jam
   | 'AGM-88G'
   | 'LD-10'
@@ -164,7 +171,9 @@ export type VectorKind =
   | 'sam'
   | 'shorad'
   | 'tank'
-  | 'bunker';
+  | 'bunker'
+  | 'ship'
+  | 'decoy';
 
 export interface VectorEntity {
   id: string;
@@ -174,6 +183,18 @@ export interface VectorEntity {
   faction: VectorFaction;
   kind: VectorKind;
   isGround: boolean;
+  /** Surface combatant: found by the SEA radar mode and defended by its own SAMs and CIWS. */
+  isNaval?: boolean;
+  /** Missiles left on the rails or in the cells. Undefined means the unit carries none. */
+  roundsLeft?: number;
+  /** Decoy programmes left (fighters). */
+  flaresLeft?: number;
+  /** Emission control: seconds the radar stays switched off to survive an anti-radiation missile. */
+  radarSilentSec?: number;
+  /** Seconds until this unit can engage another inbound weapon. */
+  pointDefenceCooldown?: number;
+  /** Seconds left of flying off-axis after a launch while the missile is supported. */
+  crankSec?: number;
   ncwNodeRole?: 'awacs' | 'jtac' | 'iads_c2' | 'ew_node' | 'friendly_sam' | 'surface_force';
   aircraftGlbKey?: AircraftId;
   adsBaseRangeM?: number;
@@ -220,6 +241,16 @@ export interface MunitionEntity {
   homeOnJam?: boolean;
   pitbull: boolean;
   datalinkSupported: boolean;
+  /** Position the weapon steers to when its seeker has no target (datalink, INS or last known). */
+  aimPoint?: THREE.Vector3;
+  /** Guidance error in metres added to the aim point (satellite jamming, emitter switched off). */
+  aimError?: THREE.Vector3;
+  /** Decoys this seeker has already looked at, so each one is judged once. */
+  judgedDecoys?: Set<string>;
+  closestM?: number;
+  /** Set once the seeker has lost the target for good; the weapon then flies out ballistically. */
+  missed?: boolean;
+  trailFrom?: THREE.Vector3;
   maxSpeedMps?: number;
   maxGLoad?: number;
   damage?: number;
@@ -243,6 +274,10 @@ export interface MissionScenario {
   hasEwJammer?: boolean;
   friendlyCapCount?: number;
   respawnWaves: boolean;
+  /** Mission only makes sense in this theatre, so selecting it switches there. */
+  theater?: TheaterId;
+  /** Hostile surface combatants. */
+  initialShips?: number;
 }
 
 export interface RadioCommsMessage {

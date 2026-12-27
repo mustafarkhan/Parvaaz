@@ -257,7 +257,7 @@ export const MUNITION_REGISTRY: Record<MunitionCode, MunitionSpec> = {
     maxRangeKm: 24,
     noEscapeKm: 14,
     maxSpeedMps: 690,
-    motorBurnSec: 9.5,
+    motorBurnSec: 0,
     maxG: 22,
     damage: 215,
     hojCapable: false,
@@ -321,7 +321,7 @@ export const MUNITION_REGISTRY: Record<MunitionCode, MunitionSpec> = {
     maxRangeKm: 24,
     noEscapeKm: 14,
     maxSpeedMps: 740,
-    motorBurnSec: 9.0,
+    motorBurnSec: 0,
     maxG: 22,
     damage: 245,
     hojCapable: false,
@@ -342,6 +342,104 @@ export const MUNITION_REGISTRY: Record<MunitionCode, MunitionSpec> = {
     damage: 270,
     hojCapable: false,
     brevityCall: 'Rifle! Kh-38MLE',
+  },
+
+  // ======================== SLOT 3: ANTI-SHIP ========================
+  'AGM-158C': {
+    code: 'AGM-158C',
+    name: 'AGM-158C LRASM',
+    shortHud: 'LRASM',
+    slotType: 'AGM65',
+    originTag: 'USA',
+    seekerDesc: 'Passive RF + IIR, low-observable sea skimmer',
+    maxRangeKm: 40,
+    noEscapeKm: 24,
+    maxSpeedMps: 300,
+    motorBurnSec: 130,
+    maxG: 14,
+    damage: 420,
+    hojCapable: false,
+    brevityCall: 'Bruiser! LRASM',
+  },
+  'YJ-83K': {
+    code: 'YJ-83K',
+    name: 'YJ-83K Anti-Ship Missile',
+    shortHud: 'YJ-83K',
+    slotType: 'AGM65',
+    originTag: 'CHN',
+    seekerDesc: 'Active radar sea skimmer',
+    maxRangeKm: 32,
+    noEscapeKm: 20,
+    maxSpeedMps: 320,
+    motorBurnSec: 100,
+    maxG: 16,
+    damage: 360,
+    hojCapable: false,
+    brevityCall: 'Bruiser! YJ-83K',
+  },
+  'C-802AK': {
+    code: 'C-802AK',
+    name: 'C-802AK Anti-Ship Missile',
+    shortHud: 'C-802AK',
+    slotType: 'AGM65',
+    originTag: 'PAK/CHN',
+    seekerDesc: 'Active radar sea skimmer',
+    maxRangeKm: 30,
+    noEscapeKm: 18,
+    maxSpeedMps: 310,
+    motorBurnSec: 96,
+    maxG: 15,
+    damage: 350,
+    hojCapable: false,
+    brevityCall: 'Bruiser! C-802AK',
+  },
+  'EXOCET-AM39': {
+    code: 'EXOCET-AM39',
+    name: 'AM39 Exocet Block 2',
+    shortHud: 'EXOCET',
+    slotType: 'AGM65',
+    originTag: 'FRA',
+    seekerDesc: 'Active radar sea skimmer',
+    maxRangeKm: 28,
+    noEscapeKm: 17,
+    maxSpeedMps: 315,
+    motorBurnSec: 90,
+    maxG: 16,
+    damage: 350,
+    hojCapable: false,
+    brevityCall: 'Bruiser! Exocet',
+  },
+  'KH-35U': {
+    code: 'KH-35U',
+    name: 'Kh-35U Uran',
+    shortHud: 'KH-35U',
+    slotType: 'AGM65',
+    originTag: 'RUS',
+    seekerDesc: 'Active/passive radar sea skimmer',
+    maxRangeKm: 34,
+    noEscapeKm: 20,
+    maxSpeedMps: 300,
+    motorBurnSec: 115,
+    maxG: 15,
+    damage: 340,
+    hojCapable: false,
+    brevityCall: 'Bruiser! Kh-35U',
+  },
+  'MARTE-ER': {
+    code: 'MARTE-ER',
+    name: 'Marte ER',
+    shortHud: 'MARTE-ER',
+    slotType: 'AGM65',
+    originTag: 'EUR',
+    seekerDesc: 'Active radar sea skimmer',
+    maxRangeKm: 28,
+    noEscapeKm: 17,
+    maxSpeedMps: 305,
+    motorBurnSec: 92,
+    maxG: 18,
+    damage: 300,
+    hojCapable: false,
+    brevityCall: 'Bruiser! Marte ER',
   },
 
   // ======================== SLOT 4: SEAD / ANTI-RADIATION & HOJ ========================
@@ -426,3 +524,34 @@ export const MUNITION_REGISTRY: Record<MunitionCode, MunitionSpec> = {
     brevityCall: 'Magnum! Kh-31PD Krypton',
   },
 };
+
+export type FlightProfile = 'direct' | 'loft' | 'glide' | 'seaskim';
+export type GuidanceKind = 'arh' | 'ir' | 'arm' | 'gnss' | 'eo' | 'asm';
+
+export interface MunitionBehavior {
+  profile: FlightProfile;
+  guidance: GuidanceKind;
+  /** Unpowered weapon, so range comes only from release height and speed. */
+  isBomb: boolean;
+  antiShip: boolean;
+}
+
+const BOMBS: MunitionCode[] = ['GBU-39', 'LS-6'];
+const ANTI_SHIP: MunitionCode[] = ['AGM-158C', 'YJ-83K', 'C-802AK', 'EXOCET-AM39', 'KH-35U', 'MARTE-ER'];
+const SATELLITE_GUIDED: MunitionCode[] = ['GBU-39', 'LS-6', 'AASM-HAMMER', 'CM-400AKG'];
+
+export function getMunitionBehavior(code: MunitionCode): MunitionBehavior {
+  const slot = MUNITION_REGISTRY[code].slotType;
+  const antiShip = ANTI_SHIP.includes(code);
+  const isBomb = BOMBS.includes(code);
+  if (slot === 'AIM120') return { profile: 'loft', guidance: 'arh', isBomb, antiShip };
+  if (slot === 'AIM9X') return { profile: 'direct', guidance: 'ir', isBomb, antiShip };
+  if (slot === 'AGM88') return { profile: 'loft', guidance: 'arm', isBomb, antiShip };
+  if (antiShip) return { profile: 'seaskim', guidance: 'asm', isBomb, antiShip };
+  return {
+    profile: isBomb ? 'glide' : code === 'CM-400AKG' || code === 'AASM-HAMMER' ? 'loft' : 'direct',
+    guidance: SATELLITE_GUIDED.includes(code) ? 'gnss' : 'eo',
+    isBomb,
+    antiShip,
+  };
+}
