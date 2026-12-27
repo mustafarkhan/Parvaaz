@@ -18,7 +18,7 @@ import { FlightCameraRig } from './camera/FlightCameraRig';
 import { TacticalDirector } from './combat/TacticalDirector';
 import { InputController } from './controls/InputController';
 import { F22FlightModel } from './physics/F22FlightModel';
-import { CANOPY_POST_FRAGMENT_SHADER } from './shaders/SimShaders';
+import { CANOPY_POST_FRAGMENT_SHADER, SANITIZE_FRAGMENT_SHADER } from './shaders/SimShaders';
 import { AircraftId, CameraMode, MouseControlMode, QualityTier, TheaterId } from './types/sim';
 import { HudRenderer } from './ui/HudRenderer';
 import { TacticalMapModal } from './ui/TacticalMapModal';
@@ -36,6 +36,12 @@ class CanopyPostEffect extends Effect {
         ['uSpeedMach', new THREE.Uniform(0.7)],
       ]),
     });
+  }
+}
+
+class SanitizeEffect extends Effect {
+  constructor() {
+    super('SanitizeEffect', SANITIZE_FRAGMENT_SHADER);
   }
 }
 
@@ -104,7 +110,12 @@ class AlpineRaptorEngine {
     });
     this.composer.addPass(new RenderPass(this.scene, this.cameraRig.camera));
     this.composer.addPass(
-      new EffectPass(this.cameraRig.camera, this.world.cloudsEffect, this.world.aerialPerspective)
+      new EffectPass(
+        this.cameraRig.camera,
+        this.world.cloudsEffect,
+        this.world.aerialPerspective,
+        new SanitizeEffect()
+      )
     );
 
     this.canopyEffect = new CanopyPostEffect();
@@ -133,7 +144,8 @@ class AlpineRaptorEngine {
     this.composer.addPass(this.smaaPass);
 
     this.wireCallbacksAndUi();
-    this.connectOptionalNodeC2Backend();
+    // The tactical C2 server is a local developer tool: never probe the visitor's own machine in production.
+    if (import.meta.env.DEV) this.connectOptionalNodeC2Backend();
     this.selectPlayableAircraft('f22');
     this.loadTheaterAndSortie('alpine', 'alpine_cap');
 
@@ -556,7 +568,9 @@ class AlpineRaptorEngine {
 
 window.addEventListener('DOMContentLoaded', () => {
   try {
-    new AlpineRaptorEngine();
+    const engine = new AlpineRaptorEngine();
+    // Dev-only handle for automated visual checks; stripped from production builds.
+    if (import.meta.env.DEV) (window as unknown as { __sim: unknown }).__sim = engine;
   } catch (err) {
     console.error('[ENGINE BOOT ERROR]', err);
     const banner = document.createElement('pre');

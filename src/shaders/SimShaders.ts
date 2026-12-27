@@ -431,10 +431,15 @@ export const CANOPY_POST_FRAGMENT_SHADER = /* glsl */ `
       float fineScratch = smoothstep(0.965, 1.0, ringScratch) * (0.35 + 0.65 * canopyHash(floor(uv * 240.0)));
       col += vec3(1.0, 0.92, 0.76) * fineScratch * uSunGlare * 0.22;
 
+      // Rain streaks: thin, short-lived beads that run back along the canopy glass.
       if (uCloudWetness > 0.01) {
-        vec2 streakUv = vec2(uv.x * 52.0, uv.y * 16.0 - uTime * 4.5);
-        float drop = smoothstep(0.92, 0.995, canopyHash(floor(streakUv)));
-        col += vec3(0.85, 0.93, 1.0) * drop * uCloudWetness * 0.18;
+        vec2 cell = vec2(uv.x * 90.0, uv.y * 14.0 + uTime * (2.5 + 3.0 * uSpeedMach));
+        vec2 id = floor(cell);
+        vec2 f = fract(cell) - 0.5;
+        float seed = canopyHash(id);
+        f.x += (seed - 0.5) * 0.6;
+        float bead = smoothstep(0.10, 0.0, abs(f.x)) * smoothstep(0.5, 0.1, abs(f.y));
+        col *= 1.0 + 0.22 * bead * step(0.90, seed) * uCloudWetness;
       }
     }
 
@@ -449,6 +454,22 @@ export const CANOPY_POST_FRAGMENT_SHADER = /* glsl */ `
     }
 
     outputColor = vec4(col, inputColor.a);
+  }
+`;
+
+/**
+ * Zeroes NaN/Inf pixels and caps extreme highlights before bloom. One invalid pixel is otherwise
+ * spread by the bloom mip chain until the whole frame is black. The exponent is tested on the raw bits
+ * because fast-math shader compilers may optimise away isnan() and x != x.
+ */
+export const SANITIZE_FRAGMENT_SHADER = /* glsl */ `
+  bool badFloat(float v) {
+    return (floatBitsToUint(v) & 0x7f800000u) == 0x7f800000u;
+  }
+  void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+    vec3 c = inputColor.rgb;
+    if (badFloat(c.r) || badFloat(c.g) || badFloat(c.b)) c = vec3(0.0);
+    outputColor = vec4(clamp(c, 0.0, 64.0), 1.0);
   }
 `;
 

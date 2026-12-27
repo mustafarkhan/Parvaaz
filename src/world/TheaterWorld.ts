@@ -7,14 +7,19 @@ import {
   SunDirectionalLight,
 } from '@takram/three-atmosphere';
 import {
-  CloudShape,
-  CloudShapeDetail,
+  CLOUD_SHAPE_DETAIL_TEXTURE_SIZE,
+  CLOUD_SHAPE_TEXTURE_SIZE,
   CloudsEffect,
-  LocalWeather,
-  Turbulence,
   type CloudsEffectChangeEvent,
 } from '@takram/three-clouds';
-import { Ellipsoid, Geodetic, radians } from '@takram/three-geospatial';
+import {
+  Ellipsoid,
+  Geodetic,
+  radians,
+  STBN_TEXTURE_DEPTH,
+  STBN_TEXTURE_HEIGHT,
+  STBN_TEXTURE_WIDTH,
+} from '@takram/three-geospatial';
 import { QualityTier, TheaterConfig, TheaterId } from '../types/sim';
 import {
   createPbrTerrainMaterial,
@@ -187,30 +192,43 @@ export function sampleTheaterTerrainHeight(theaterId: TheaterId, x: number, z: n
   return 40 + Math.pow(islandMask, 1.35) * (340 + ridge * 1480);
 }
 
-function createProceduralStbn3DTexture(): THREE.Data3DTexture {
-  // 64x64x16 Golden-Ratio Spatiotemporal Blue-Noise-like Halton jitter texture for smooth raymarching
-  const w = 64, h = 64, d = 16;
-  const data = new Uint8Array(w * h * d);
-  let i = 0;
-  for (let z = 0; z < d; z++) {
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        // Interleaved gradient noise + golden ratio temporal slice offset
-        const ign = (52.9829189 * ((0.06711056 * x + 0.00583715 * y) % 1.0)) % 1.0;
-        const val = (ign + z * 0.61803398875) % 1.0;
-        data[i++] = Math.floor(val * 255);
-      }
-    }
-  }
-  const tex = new THREE.Data3DTexture(data, w, h, d);
+function configureTiled3D(tex: THREE.Data3DTexture, filter: THREE.MagnificationTextureFilter): THREE.Data3DTexture {
   tex.format = THREE.RedFormat;
-  tex.minFilter = THREE.NearestFilter;
-  tex.magFilter = THREE.NearestFilter;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.wrapR = THREE.RepeatWrapping;
+  tex.type = THREE.UnsignedByteType;
+  tex.minFilter = filter;
+  tex.magFilter = filter;
+  tex.wrapS = tex.wrapT = tex.wrapR = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.unpackAlignment = 1;
   tex.needsUpdate = true;
   return tex;
+}
+
+/**
+ * Spatiotemporal jitter volume for ray marching. The shaders address it with fixed 128x128x64
+ * dimensions, so any other size shows up on screen as blocky, crawling dither.
+ * Each slice offsets one blue-noise rank map by the golden ratio, which keeps samples evenly spread over time.
+ */
+export function createStbnTexture(blueNoise: Uint8Array): THREE.Data3DTexture {
+  const sliceSize = STBN_TEXTURE_WIDTH * STBN_TEXTURE_HEIGHT;
+  if (blueNoise.length !== sliceSize) {
+    throw new Error(`Blue noise must hold ${sliceSize} bytes, got ${blueNoise.length}`);
+  }
+  const data = new Uint8Array(sliceSize * STBN_TEXTURE_DEPTH);
+  for (let z = 0; z < STBN_TEXTURE_DEPTH; z++) {
+    const offset = ((z * 0.61803398875) % 1) * 256;
+    for (let i = 0; i < sliceSize; i++) data[z * sliceSize + i] = (blueNoise[i] + offset) & 255;
+  }
+  return configureTiled3D(
+    new THREE.Data3DTexture(data, STBN_TEXTURE_WIDTH, STBN_TEXTURE_HEIGHT, STBN_TEXTURE_DEPTH),
+    THREE.NearestFilter
+  );
+}
+
+async function fetchBytes(url: string): Promise<Uint8Array<ArrayBuffer>> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  return new Uint8Array(await res.arrayBuffer());
 }
 
 export class TheaterWorld {
@@ -281,15 +299,7 @@ export class TheaterWorld {
     this.cloudsEffect.lightShafts = false;
     this.cloudsEffect.localWeatherVelocity.set(0.00035, 0.00018);
 
-    // Procedural GPU Perlin-Worley 3D cloud shape & weather generators!
-    this.cloudsEffect.localWeatherTexture = new LocalWeather();
-    this.cloudsEffect.shapeTexture = new CloudShape();
-    this.cloudsEffect.shapeDetailTexture = new CloudShapeDetail();
-    this.cloudsEffect.turbulenceTexture = new Turbulence();
-
-    const stbn = createProceduralStbn3DTexture();
-    this.cloudsEffect.stbnTexture = stbn;
-    this.aerialPerspective.stbnTexture = stbn;
+    if (typeof window !== 'undefined') void this.loadCloudAssets();
 
     this.cloudsEffect.events.addEventListener('change', (event: CloudsEffectChangeEvent) => {
       switch (event.property) {
@@ -379,6 +389,39 @@ export class TheaterWorld {
     this.group.add(this.landmarksGroup);
     this.applyTheater('alpine');
     scene.add(this.group);
+  }
+
+  /** Loads the authored cloud volumes that ship with @takram/three-clouds (MIT), served from public/clouds. */
+  private async loadCloudAssets(): Promise<void> {
+    try {
+      const loader = new THREE.TextureLoader();
+      const [shape, detail, blueNoise, weather, turbulence] = await Promise.all([
+        fetchBytes('/clouds/shape.bin'),
+        fetchBytes('/clouds/shape_detail.bin'),
+        fetchBytes('/clouds/blue_noise_128.bin'),
+        loader.loadAsync('/clouds/local_weather.png'),
+        loader.loadAsync('/clouds/turbulence.png'),
+      ]);
+      for (const tex of [weather, turbulence]) {
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.minFilter = THREE.LinearMipMapLinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.colorSpace = THREE.NoColorSpace;
+        tex.needsUpdate = true;
+      }
+      const cube = (data: Uint8Array<ArrayBuffer>, n: number) =>
+        configureTiled3D(new THREE.Data3DTexture(data, n, n, n), THREE.LinearFilter);
+
+      const stbn = createStbnTexture(blueNoise);
+      this.aerialPerspective.stbnTexture = stbn;
+      this.cloudsEffect.stbnTexture = stbn;
+      this.cloudsEffect.localWeatherTexture = weather;
+      this.cloudsEffect.turbulenceTexture = turbulence;
+      this.cloudsEffect.shapeDetailTexture = cube(detail, CLOUD_SHAPE_DETAIL_TEXTURE_SIZE);
+      this.cloudsEffect.shapeTexture = cube(shape, CLOUD_SHAPE_TEXTURE_SIZE);
+    } catch (err) {
+      console.error('Cloud assets failed to load; flying with a clear sky.', err);
+    }
   }
 
   public sampleHeight = (x: number, z: number): number => {
