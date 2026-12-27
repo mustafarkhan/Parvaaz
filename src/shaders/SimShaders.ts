@@ -463,13 +463,18 @@ export const CANOPY_POST_FRAGMENT_SHADER = /* glsl */ `
  * because fast-math shader compilers may optimise away isnan() and x != x.
  */
 export const SANITIZE_FRAGMENT_SHADER = /* glsl */ `
-  bool badFloat(float v) {
-    return (floatBitsToUint(v) & 0x7f800000u) == 0x7f800000u;
+  bool badPixel(const vec3 c) {
+    uvec3 e = floatBitsToUint(c) & uvec3(0x7f800000u);
+    return any(equal(e, uvec3(0x7f800000u)));
   }
-  void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-    vec3 c = inputColor.rgb;
-    if (badFloat(c.r) || badFloat(c.g) || badFloat(c.b)) c = vec3(0.0);
-    outputColor = vec4(clamp(c, 0.0, 64.0), 1.0);
+
+  void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
+    // Clouds are drawn at reduced resolution and bleed over nearby edges such as canopy frames and wings.
+    // Nothing within 40 m of the camera has visible haze, so keep the original pixel there.
+    vec4 scene = texture2D(inputBuffer, uv);
+    bool nearby = -getViewZ(depth) < 40.0;
+    vec3 c = nearby || badPixel(inputColor.rgb) ? scene.rgb : inputColor.rgb;
+    outputColor = vec4(badPixel(c) ? vec3(0.0) : clamp(c, vec3(0.0), vec3(64.0)), 1.0);
   }
 `;
 
@@ -500,4 +505,36 @@ export function createVaporMaterial(): THREE.ShaderMaterial {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
+}
+
+/**
+ * Inside a cloud the ray marcher can output NaN. The cloud pass reuses its last frame, so one bad pixel
+ * spreads until the whole sky is black. These edits stop bad values at both places they can enter.
+ * Bits are tested directly because Metal's fast-math may optimise isnan() away.
+ */
+export function guardCloudShader(fragmentShader: string, stage: 'march' | 'resolve'): string {
+  const helper = `
+bool cloudBad(const vec4 v) {
+  uvec4 e = floatBitsToUint(v) & uvec4(0x7f800000u);
+  return any(equal(e, uvec4(0x7f800000u)));
+}
+`;
+  const edits: Array<[string, string]> =
+    stage === 'march'
+      ? [['outputColor = color;', 'outputColor = cloudBad(color) ? vec4(0.0) : clamp(color, vec4(0.0), vec4(64.0));']]
+      : [
+          ['outputColor = clippedColor;', 'outputColor = cloudBad(clippedColor) ? currentColor : clippedColor;'],
+          [
+            'outputColor = mix(clippedColor, currentColor, temporalAlpha);',
+            'outputColor = cloudBad(clippedColor) ? currentColor : mix(clippedColor, currentColor, temporalAlpha);',
+          ],
+        ];
+  let out = fragmentShader;
+  for (const [from, to] of edits) {
+    if (!out.includes(from)) throw new Error(`Cloud shader changed: cannot guard "${from}"`);
+    out = out.replace(from, to);
+  }
+  // After the precision statements, before any function that uses it.
+  const at = out.indexOf('layout(location = 0) out');
+  return out.slice(0, at) + helper + out.slice(at);
 }

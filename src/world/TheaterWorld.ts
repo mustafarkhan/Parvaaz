@@ -23,6 +23,7 @@ import {
 import { QualityTier, TheaterConfig, TheaterId } from '../types/sim';
 import {
   createPbrTerrainMaterial,
+  guardCloudShader,
   createPbrWaterMaterial,
   TerrainUniforms,
 } from '../shaders/SimShaders';
@@ -295,8 +296,12 @@ export class TheaterWorld {
     // 3. Takram Volumetric CloudsEffect (default 'medium' temporal-upscaled = 60-95+ FPS on MacBooks!)
     this.cloudsEffect = new CloudsEffect(camera);
     this.cloudsEffect.qualityPreset = 'medium';
+    this.cloudsEffect.resolutionScale = 0.6;
     this.cloudsEffect.coverage = this.cloudCoverage;
     this.cloudsEffect.lightShafts = false;
+    const { currentMaterial, resolveMaterial } = this.cloudsEffect.cloudsPass;
+    currentMaterial.fragmentShader = guardCloudShader(currentMaterial.fragmentShader, 'march');
+    resolveMaterial.fragmentShader = guardCloudShader(resolveMaterial.fragmentShader, 'resolve');
     this.cloudsEffect.localWeatherVelocity.set(0.00035, 0.00018);
 
     if (typeof window !== 'undefined') void this.loadCloudAssets();
@@ -533,14 +538,17 @@ export class TheaterWorld {
   public applyQualityTier(tier: QualityTier): void {
     if (tier === 'fast') {
       this.cloudsEffect.qualityPreset = 'low';
+      this.cloudsEffect.resolutionScale = 0.5;
       this.cloudsEffect.lightShafts = false;
       this.sunLight.castShadow = false;
     } else if (tier === 'balanced') {
       this.cloudsEffect.qualityPreset = 'medium';
+      this.cloudsEffect.resolutionScale = 0.6;
       this.cloudsEffect.lightShafts = false;
       this.sunLight.castShadow = true;
     } else {
       this.cloudsEffect.qualityPreset = 'high';
+      this.cloudsEffect.resolutionScale = 1;
       this.cloudsEffect.lightShafts = true;
       this.sunLight.castShadow = true;
     }

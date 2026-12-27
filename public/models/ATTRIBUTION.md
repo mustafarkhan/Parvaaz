@@ -42,3 +42,9 @@ Repacked into glTF with crease-angle normals, PBR materials and (for fighters) a
 ## Rebuilding
 `node tools/fetch_authentic_assets.mjs` (downloads sources to `/tmp/parvaaz_raw`) then
 `python3 tools/pack_authentic_glbs.py` (packs every `.glb` above and writes a QA sheet).
+- Warship models (`src/combat/ShipModels.ts`), smoke and explosion effects, and `public/clouds/blue_noise_128.bin`
+  (`tools/bake_blue_noise.py`).
+
+## 5. Cloud volumes
+- `public/clouds/shape.bin`, `shape_detail.bin`, `local_weather.png` and `turbulence.png` come from
+  [`@takram/three-clouds`](https://github.com/takram-design-engineering/three-geospatial) (MIT).

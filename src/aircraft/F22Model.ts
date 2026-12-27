@@ -315,7 +315,7 @@ export class F22Model {
     this.root.quaternion.copy(state.quaternion);
 
     // Keep real artist-textured GLB cockpit, canopy frame, nose cone, canards & wings visible in 1st-person Cockpit View!
-    this.airframeHolder.visible = !hoodView;
+    this.airframeHolder.visible = !hoodView && !(cockpitView && this.currentSpec.builtCockpit);
     this.nozzlesHolder.visible = !cockpitView && !hoodView;
 
     if (this.activeEntry) {
@@ -351,6 +351,8 @@ export class F22Model {
       0.65 * coreHeat + abLevel * 0.35,
       1.25 * coreHeat
     );
+    // The scene is exposed for daylight, where raw 0..1 colour burns out to a flat white disc.
+    this.engineCoreMat.color.multiplyScalar(0.12);
     this.abPointLight.intensity = abLevel * 2.2;
 
     const strobeOn = (timeSec % 1.2) < 0.06;

@@ -29,6 +29,10 @@ export class InputController {
   public onToggleBattlespaceMap?: () => void;
   public onToggleNcwLinks?: () => void;
   public onCycleEwMode?: () => void;
+  public onCycleRadarMode?: () => void;
+  public onLaunchDecoy?: () => void;
+  public onCounterspace?: () => void;
+  public onCycleMfd?: (tile: 0 | 1 | 2) => void;
   public onAwacsCommand?: (cmd?: 'bogey_dope' | 'wingman_engage' | 'ew_sead_fix' | 'sitrep') => void;
   public onToggleFcc?: () => void;
   public onToggleMap?: () => void;
@@ -85,6 +89,12 @@ export class InputController {
           'Tab',
           'KeyF',
           'KeyX',
+          'KeyI',
+          'KeyO',
+          'KeyP',
+          'BracketLeft',
+          'BracketRight',
+          'Backslash',
         ].includes(e.code)
       ) {
         return;
@@ -141,6 +151,24 @@ export class InputController {
           break;
         case 'KeyJ':
           this.onCycleEwMode?.();
+          break;
+        case 'KeyI':
+          this.onCycleRadarMode?.();
+          break;
+        case 'KeyO':
+          this.onLaunchDecoy?.();
+          break;
+        case 'KeyP':
+          this.onCounterspace?.();
+          break;
+        case 'BracketLeft':
+          this.onCycleMfd?.(0);
+          break;
+        case 'BracketRight':
+          this.onCycleMfd?.(1);
+          break;
+        case 'Backslash':
+          this.onCycleMfd?.(2);
           break;
         case 'KeyT':
           this.onAwacsCommand?.();

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import {
+  BlendFunction,
   BloomEffect,
   Effect,
+  EffectAttribute,
   EffectComposer,
   EffectPass,
   RenderPass,
@@ -15,7 +17,7 @@ import { DitheringEffect, LensFlareEffect } from '@takram/three-geospatial-effec
 import { F22Model } from './aircraft/F22Model';
 import { JetSoundEngine } from './audio/JetSoundEngine';
 import { FlightCameraRig } from './camera/FlightCameraRig';
-import { TacticalDirector } from './combat/TacticalDirector';
+import { MISSION_SCENARIOS, TacticalDirector } from './combat/TacticalDirector';
 import { InputController } from './controls/InputController';
 import { F22FlightModel } from './physics/F22FlightModel';
 import { CANOPY_POST_FRAGMENT_SHADER, SANITIZE_FRAGMENT_SHADER } from './shaders/SimShaders';
@@ -41,7 +43,12 @@ class CanopyPostEffect extends Effect {
 
 class SanitizeEffect extends Effect {
   constructor() {
-    super('SanitizeEffect', SANITIZE_FRAGMENT_SHADER);
+    // SRC replaces the input outright. The default blend mixes with it, and NaN * 0 is still NaN,
+    // which bloom then smears over the whole screen.
+    super('SanitizeEffect', SANITIZE_FRAGMENT_SHADER, {
+      blendFunction: BlendFunction.SRC,
+      attributes: EffectAttribute.DEPTH,
+    });
   }
 }
 
@@ -67,8 +74,11 @@ class AlpineRaptorEngine {
 
   private activeAircraftId: AircraftId = 'f22';
   private maxDpr = 1.45;
+  private slowFrames = { time: 0, count: 0 };
   private lastFrameMs = performance.now();
   private elapsedSec = 0;
+  /** Invalidates a pending respawn when a new sortie starts first. */
+  private sortieSeq = 0;
 
   constructor() {
     this.simCanvas = document.getElementById('sim-canvas') as HTMLCanvasElement;
@@ -225,6 +235,9 @@ class AlpineRaptorEngine {
   }
 
   private loadTheaterAndSortie(theaterId: TheaterId, scenarioId: string): void {
+    this.sortieSeq++;
+    const scenario = MISSION_SCENARIOS.find((m) => m.id === scenarioId);
+    if (scenario?.theater) theaterId = scenario.theater;
     const cfg = this.world.applyTheater(theaterId);
     const spawnPos = new THREE.Vector3(...cfg.spawnPos);
     const ground = Math.max(cfg.waterLevelM, this.world.sampleHeight(spawnPos.x, spawnPos.z));
@@ -248,6 +261,18 @@ class AlpineRaptorEngine {
       scenarioId,
       this.combat.customLoadout
     );
+  }
+
+  private respawnPlayer(): void {
+    const cfg = this.world.currentTheater;
+    const pos = new THREE.Vector3(...cfg.spawnPos);
+    pos.y = Math.max(pos.y, Math.max(cfg.waterLevelM, this.world.sampleHeight(pos.x, pos.z)) + 680);
+    this.flight.resetSortie(pos, cfg.spawnHeadingDeg, cfg.spawnSpeedMps);
+    this.flight.state.hp = this.flight.state.maxHp;
+    this.aircraftMesh.clearTrails();
+    this.inputs.syncAimToHeading(cfg.spawnHeadingDeg, 2);
+    this.combat.rearmPlayer();
+    this.combat.playerDown = false;
   }
 
   private wireCallbacksAndUi(): void {
@@ -282,6 +307,30 @@ class AlpineRaptorEngine {
       this.sound.playAvionicsBeep(mode === 'ECM_JAM' ? 860 : mode === 'ECCM_BURN' ? 720 : 480, 0.08, 0.045);
       const btn = document.getElementById('btn-ew-mode');
       if (btn) btn.textContent = `[J] EW: ${mode}`;
+    };
+
+    this.inputs.onCycleRadarMode = () => {
+      this.combat.cycleRadarMode();
+      this.sound.playAvionicsBeep(700, 0.05, 0.035);
+    };
+    this.inputs.onLaunchDecoy = () => {
+      const ok = this.combat.launchDecoy(this.flight.state);
+      this.sound.playAvionicsBeep(ok ? 620 : 300, 0.08, 0.04);
+    };
+    this.inputs.onCounterspace = () => {
+      const ok = this.combat.triggerCounterspace();
+      this.sound.playAvionicsBeep(ok ? 900 : 300, 0.1, 0.04);
+    };
+    this.inputs.onCycleMfd = (tile) => {
+      this.aircraftMesh.cockpitRig.cyclePage(tile);
+      this.sound.playAvionicsBeep(660, 0.04, 0.03);
+    };
+    // Shot down: hold on the wreck for a moment, then take the spare jet from the start point.
+    this.combat.onPlayerDestroyed = () => {
+      const sortie = ++this.sortieSeq;
+      setTimeout(() => {
+        if (sortie === this.sortieSeq) this.respawnPlayer();
+      }, 4000);
     };
 
     this.inputs.onAwacsCommand = (cmd) => {
@@ -335,6 +384,7 @@ class AlpineRaptorEngine {
     };
 
     this.inputs.onResetSortie = () => {
+      if (this.combat.playerDown) return;
       this.combat.rearmPlayer();
       this.flight.state.hp = this.flight.state.maxHp;
       this.flight.state.fuelKg = 8200;
@@ -446,10 +496,28 @@ class AlpineRaptorEngine {
     this.hud.resize();
   }
 
+  /** Trades sharpness for smoothness on slower machines. It only steps down, so it cannot oscillate. */
+  private lowerResolutionIfSlow(dt: number): void {
+    const s = this.slowFrames;
+    s.time += dt;
+    s.count++;
+    if (s.time < 4) return;
+    const fps = s.count / s.time;
+    s.time = 0;
+    s.count = 0;
+    const current = Math.min(window.devicePixelRatio || 1, this.maxDpr);
+    // Ignore the first seconds, when models and shaders are still loading, and throttled background tabs.
+    if (this.elapsedSec < 12 || document.hidden || fps > 42 || current <= 0.85) return;
+    this.maxDpr = Math.max(0.85, current - 0.15);
+    this.onResize();
+  }
+
   private tick(nowMs: number): void {
     const dt = Math.min((nowMs - this.lastFrameMs) / 1000, 0.05);
     this.lastFrameMs = nowMs;
     this.elapsedSec += dt;
+
+    this.lowerResolutionIfSlow(dt);
 
     const inHangar = this.tacticalModal.isOpen();
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.flight.state.quaternion);
@@ -548,6 +616,14 @@ class AlpineRaptorEngine {
     u.get('uGLoad')!.value = this.flight.state.gLoad;
     u.get('uSpeedMach')!.value = this.flight.state.mach;
 
+    this.aircraftMesh.cockpitRig.renderPod(
+      dt,
+      this.renderer,
+      this.scene,
+      this.aircraftMesh.root,
+      this.flight.state,
+      this.combat
+    );
     this.composer.render(dt);
 
     this.hud.render(

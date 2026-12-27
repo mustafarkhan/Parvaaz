@@ -38,6 +38,8 @@ export interface PlayableAircraftSpec {
   yOffset: number;
   wingspanHalfM: number;
   cockpitEye: [number, number, number];
+  /** The airframe model's own cockpit is unusable from the pilot's seat, so the built one is shown alone. */
+  builtCockpit?: boolean;
   chaseDistanceM: number;
   nozzles: NozzleOffset[];
   afterburnerEnabled: boolean;
@@ -154,6 +156,7 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     zOffset: 0,
     yOffset: 0,
     wingspanHalfM: 6.5,
+    builtCockpit: true,
     cockpitEye: [0, 1.04, -6.05],
     chaseDistanceM: 15.0,
     nozzles: [
@@ -269,6 +272,7 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     zOffset: 0,
     yOffset: 0,
     wingspanHalfM: 4.9,
+    builtCockpit: true,
     cockpitEye: [0, 0.85, -3.35],
     chaseDistanceM: 13.0,
     nozzles: [{ x: 0, y: 0.10, z: 7.15, radiusScale: 1.14 }],
@@ -323,6 +327,7 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     zOffset: 0,
     yOffset: 0,
     wingspanHalfM: 4.75,
+    builtCockpit: true,
     cockpitEye: [0, 0.86, -4.15],
     chaseDistanceM: 12.5,
     nozzles: [{ x: 0, y: 0.08, z: 6.62, radiusScale: 1.06 }],
@@ -490,6 +495,7 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     zOffset: 2.2,
     yOffset: -0.15,
     wingspanHalfM: 6.65,
+    builtCockpit: true,
     cockpitEye: [0, 0.74, -5.05],
     chaseDistanceM: 13.4,
     nozzles: [{ x: 0, y: -0.02, z: 7.15, radiusScale: 1.28 }],
@@ -546,8 +552,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 0.93, -5.35],
     chaseDistanceM: 14.5,
     nozzles: [
-      { x: -0.82, y: 0.04, z: 8.65, radiusScale: 1.05 },
-      { x: 0.82, y: 0.04, z: 8.65, radiusScale: 1.05 },
+      { x: -1.42, y: 0.04, z: 8.65, radiusScale: 1.05 },
+      { x: 1.42, y: 0.04, z: 8.65, radiusScale: 1.05 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: true,
@@ -767,6 +773,7 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     zOffset: 0.85,
     yOffset: -0.2,
     wingspanHalfM: 8.9,
+    builtCockpit: true,
     cockpitEye: [0, 1.30, -5.15],
     chaseDistanceM: 15.2,
     nozzles: [

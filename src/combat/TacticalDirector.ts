@@ -433,6 +433,12 @@ export class TacticalDirector {
     return this.showFullBattlespaceMap;
   }
 
+  private canEngage(weapon: WeaponType, v: VectorEntity): boolean {
+    const surface = v.isGround || Boolean(v.isNaval);
+    if (weapon === 'AIM120' || weapon === 'AIM9X') return !surface;
+    return weapon === 'AGM65' ? surface : true;
+  }
+
   public setMasterModeSlot(slot: 1 | 2 | 3 | 4): void {
     if (slot === 1) {
       this.masterMode = 'BVR';
@@ -471,6 +477,11 @@ export class TacticalDirector {
         this.lockedTargetId = emitter.id;
         this.radarLockProgress = 1.0;
       }
+    }
+    const held = this.getLockedTarget();
+    if (held && !this.canEngage(this.selectedWeapon, held)) {
+      this.lockedTargetId = null;
+      this.radarLockProgress = 0;
     }
   }
 
@@ -2089,6 +2100,13 @@ export class TacticalDirector {
     const slotNum = kind === 'AIM120' ? 1 : kind === 'AIM9X' ? 2 : kind === 'AGM65' ? 3 : 4;
     const mSpec = this.getActiveSlotMunitionSpec(slotNum);
 
+    const designated = this.radarLockProgress >= 0.65 ? this.getLockedTarget() : null;
+    if (designated && !this.canEngage(kind, designated)) {
+      this.missileCooldown = 0.4;
+      this.pushRadio('WEAPONS', `<< ${mSpec.shortHud} cannot engage ${designated.typeLabel}. Change weapon or press [Tab]. >>`, 'warn');
+      return;
+    }
+
     if (kind === 'AIM120') {
       this.aim120Count--;
       onOpenBayDoors();
@@ -2380,7 +2398,7 @@ export class TacticalDirector {
     );
     if (!inbound) return;
     v.pointDefenceCooldown = v.isNaval ? 1.7 : 2.3;
-    let pk = v.isNaval ? 0.4 : 0.3;
+    let pk = v.isNaval ? 0.26 : 0.3;
     if (inbound.velocity.length() > 750) pk *= 0.6;
     if (inbound.position.y - v.position.y < 45) pk *= 0.65;
     if (inbound.munitionCode === 'AGM-158C') pk *= 0.65;

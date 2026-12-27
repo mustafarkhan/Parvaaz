@@ -44,6 +44,17 @@ npm test           # engine verification suite
 | B | Airbrake | G | Gear |
 | R | Reset sortie | H / U | Help overlay / audio |
 
+### Sensors, countermeasures and cockpit displays
+
+| Key | Action |
+|---|---|
+| `I` | Radar mode: TWS, RWS, STT, ACM, GMTI (ground), SEA (ships) |
+| `O` | Launch a decoy (two per loadout) |
+| `P` | Dazzle the hostile reconnaissance satellite |
+| `[` `]` `\` | Change the left, centre and right cockpit display |
+
+Display pages: situation, radar, live targeting camera, threats/EW, stores, engine and space.
+
 ## Project layout
 
 - `src/physics/` — ISA atmosphere and 6-DoF flight model (FBW / PSM flight-control modes, thrust vectoring)

@@ -621,9 +621,24 @@ export class HudRenderer {
       this.drawDlzStaple(ctx, cx + 114, cy - 58, 116, state, locked, combat, green, amber, red, magenta);
     }
 
-    for (const v of combat.vectors) {
+    // Text is placed nearest-first and skipped where it would cover an earlier label.
+    const placed: Array<[number, number]> = [];
+    const labelFits = (x: number, y: number): boolean => {
+      if (placed.some(([px, py]) => Math.abs(px - x) < 105 && Math.abs(py - y) < 14)) return false;
+      placed.push([x, y]);
+      return true;
+    };
+    const ordered = [...combat.vectors].sort(
+      (a, b) =>
+        Number(b.id === locked?.id) - Number(a.id === locked?.id) ||
+        a.position.distanceToSquared(state.position) - b.position.distanceToSquared(state.position)
+    );
+    for (const v of ordered) {
       if (!v.alive) continue;
-      const p = this.projectWorld(v.position, camera);
+      const track = v.faction === 'hostile' ? combat.getTrackFor(v) : null;
+      // A hostile needs a sensor track, or to be close enough to see.
+      if (v.faction === 'hostile' && !track && (v.terrainMaskedFromPlayer || v.position.distanceTo(state.position) > 3000)) continue;
+      const p = this.projectWorld(track ? track.position : v.position, camera);
       const distM = v.position.distanceTo(state.position);
       const distLabel = distM >= 1000 ? `${(distM / 1000).toFixed(1)}KM` : `${Math.round(distM)}M`;
       const isLocked = locked?.id === v.id;
@@ -660,7 +675,7 @@ export class HudRenderer {
         ctx.stroke();
         ctx.fillStyle = cyan;
         ctx.font = '600 9px "JetBrains Mono", monospace';
-        ctx.fillText(`${v.callsign}`, p.x + 11, p.y + 3);
+        if (distM < 12000 && labelFits(p.x, p.y)) ctx.fillText(`${v.callsign}`, p.x + 11, p.y + 3);
       } else {
         const solidLock = isLocked && combat.radarLockProgress >= 0.65;
         const baseCol = solidLock ? red : v.ewJammingActive ? magenta : v.isGround ? amber : green;
@@ -710,6 +725,7 @@ export class HudRenderer {
 
         ctx.font = '700 9px "JetBrains Mono", monospace';
         if (isLocked) {
+          labelFits(p.x, p.y);
           const s = 18 - combat.radarLockProgress * 5;
           ctx.strokeStyle = baseCol;
           ctx.strokeRect(p.x - s, p.y - s, s * 2, s * 2);
@@ -727,7 +743,7 @@ export class HudRenderer {
                     ? ' [AWACS ORDER]'
                     : '';
           ctx.fillText(`${distLabel}${ncwBadge}`, p.x + 16, p.y + 8);
-        } else if (distM < 26000) {
+        } else if (distM < 26000 && labelFits(p.x, p.y)) {
           const shortTag = v.ewJammingActive
             ? 'EW JAM'
             : v.ncwNodeRole === 'iads_c2'
@@ -736,10 +752,12 @@ export class HudRenderer {
                 ? 'ADS'
                 : v.awacsPriorityTarget
                   ? 'ORDER'
-                  : v.isGround
+                  : v.isNaval
+                    ? 'SHIP'
+                    : v.isGround
                     ? 'GND'
                     : v.rwrCode;
-          ctx.fillText(`${shortTag} ${distLabel}`, p.x + 14, p.y + 3);
+          ctx.fillText(track?.bearingOnly ? shortTag : `${shortTag} ${distLabel}`, p.x + 14, p.y + 3);
         }
       }
       ctx.restore();
