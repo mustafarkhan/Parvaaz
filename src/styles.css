@@ -582,8 +582,11 @@ kbd {
 }
 
 .ac-sortie-btn {
+  /* Stays in reach on short windows, where the mission list scrolls beneath it. */
+  position: sticky;
+  bottom: 0;
   margin-top: auto;
-  background: linear-gradient(90deg, rgba(88, 235, 255, 0.24), rgba(61, 255, 155, 0.24));
+  background: linear-gradient(90deg, rgba(88, 235, 255, 0.24), rgba(61, 255, 155, 0.24)), #0b151d;
   border: 1px solid var(--ac-cyan);
   color: var(--text-bright);
   font-family: var(--font-mono);
@@ -596,7 +599,18 @@ kbd {
   transition: all 0.16s ease;
 }
 .ac-sortie-btn:hover {
-  background: linear-gradient(90deg, rgba(88, 235, 255, 0.38), rgba(61, 255, 155, 0.36));
+  background: linear-gradient(90deg, rgba(88, 235, 255, 0.38), rgba(61, 255, 155, 0.36)), #0b151d;
   box-shadow: 0 0 36px rgba(88, 235, 255, 0.42);
   transform: translateY(-1px);
+}
+
+.ac-sortie-btn:disabled {
+  color: var(--text-dim);
+  cursor: progress;
+}
+
+.ac-credits {
+  font-size: 11px;
+  color: inherit;
+  opacity: 0.7;
 }

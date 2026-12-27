@@ -53,6 +53,34 @@ export const GLSL_TERRAIN_HEIGHT_LIB = /* glsl */ `
     return sum;
   }
 
+  uniform highp sampler2D tHeight;
+  uniform bool uReal;
+
+  int mirrorTexel(int i) {
+    int p = i & 4095;
+    return p < 2048 ? p : 4095 - p;
+  }
+
+  vec4 splineWeights(float f) {
+    float f2 = f * f, f3 = f2 * f, g = 1.0 - f;
+    return vec4(g * g * g, 3.0 * f3 - 6.0 * f2 + 4.0, -3.0 * f3 + 3.0 * f2 + 3.0 * f + 1.0, f3);
+  }
+
+  // Measured elevation, cubic B-spline filtered. Must match sampleHeights in RealTerrain.ts.
+  float realElevation(vec2 xz) {
+    vec2 g = xz / 31.25 + 1023.5;
+    ivec2 i = ivec2(floor(g));
+    vec4 wx = splineWeights(g.x - floor(g.x)), wz = splineWeights(g.y - floor(g.y));
+    float sum = 0.0;
+    for (int j = 0; j < 4; j++) {
+      int z = mirrorTexel(i.y - 1 + j);
+      sum += wz[j] * dot(wx, vec4(
+        texelFetch(tHeight, ivec2(mirrorTexel(i.x - 1), z), 0).r, texelFetch(tHeight, ivec2(mirrorTexel(i.x), z), 0).r,
+        texelFetch(tHeight, ivec2(mirrorTexel(i.x + 1), z), 0).r, texelFetch(tHeight, ivec2(mirrorTexel(i.x + 2), z), 0).r));
+    }
+    return sum / 36.0;
+  }
+
   float sampleBiomeElevation(int biome, vec2 xz, int octaves) {
     if (biome == 0) {
       float s = 0.00018;
@@ -94,6 +122,11 @@ export interface TerrainUniforms {
   tForest?: { value: THREE.Texture | null };
   tSand?: { value: THREE.Texture | null };
   tNormal?: { value: THREE.Texture | null };
+  /** Measured elevation, normals and satellite colour; used while `uReal` is true. */
+  uReal: { value: boolean };
+  tHeight: { value: THREE.Texture | null };
+  tLand: { value: THREE.Texture | null };
+  tLandNormal: { value: THREE.Texture | null };
 }
 
 function makeFallbackDataTexture(r: number, g: number, b: number): THREE.DataTexture {
@@ -137,6 +170,10 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms): THREE.MeshS
     shader.uniforms.tForest = uniforms.tForest!;
     shader.uniforms.tSand = uniforms.tSand!;
     shader.uniforms.tNormal = uniforms.tNormal!;
+    shader.uniforms.uReal = uniforms.uReal;
+    shader.uniforms.tHeight = uniforms.tHeight;
+    shader.uniforms.tLand = uniforms.tLand;
+    shader.uniforms.tLandNormal = uniforms.tLandNormal;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -159,9 +196,14 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms): THREE.MeshS
 
         // Compute 6-octave macro height & crisp analytic normal in vertex shader
         float vEps = 8.0 + length(warped) * 0.0035;
-        float hC = sampleBiomeElevation(uBiome, worldXZ, 6);
-        float hX = sampleBiomeElevation(uBiome, worldXZ + vec2(vEps, 0.0), 6);
-        float hZ = sampleBiomeElevation(uBiome, worldXZ + vec2(0.0, vEps), 6);
+        float hC, hX, hZ;
+        if (uReal) {
+          hC = hX = hZ = realElevation(worldXZ);
+        } else {
+          hC = sampleBiomeElevation(uBiome, worldXZ, 6);
+          hX = sampleBiomeElevation(uBiome, worldXZ + vec2(vEps, 0.0), 6);
+          hZ = sampleBiomeElevation(uBiome, worldXZ + vec2(0.0, vEps), 6);
+        }
 
         vec3 transformed = vec3(worldXZ.x, hC, worldXZ.y);
         vTerrainWorldPos = transformed;
@@ -182,6 +224,9 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms): THREE.MeshS
         uniform sampler2D tForest;
         uniform sampler2D tSand;
         uniform sampler2D tNormal;
+        uniform sampler2D tLand;
+        uniform sampler2D tLandNormal;
+        uniform bool uReal;
         varying vec3 vTerrainWorldPos;
         varying vec3 vMacroWorldNormal;
         `
@@ -202,8 +247,14 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms): THREE.MeshS
         vec3 nMeso  = texture2D(tNormal, uvMeso).xyz * 2.0 - 1.0;
         vec3 nMicro = texture2D(tNormal, uvMicro).xyz * 2.0 - 1.0;
 
+        // Sea bed never shows, and at long range it would flicker through the water surface.
+        if (uReal && tHC < uWaterLevel - 0.6) discard;
+        vec2 uvLand = tXZ / 64000.0 + 0.5;
+        float tDist = distance(cameraPosition, vTerrainWorldPos);
+        vec3 landN = texture2D(tLandNormal, uvLand).xyz * 2.0 - 1.0;
+        float relief = uReal ? 0.55 * (1.0 - smoothstep(900.0, 7000.0, tDist)) : 1.0;
         vec3 tWorldNormal = normalize(
-          vMacroWorldNormal + vec3(
+          (uReal ? landN : vMacroWorldNormal) + relief * vec3(
             nMacro.x * 0.42 + nMeso.x * 0.36 + nMicro.x * 0.22,
             0.0,
             nMacro.y * 0.42 + nMeso.y * 0.36 + nMicro.y * 0.22
@@ -216,12 +267,15 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms): THREE.MeshS
           texture2D(tRock, uvMicro).rgb,
           0.28
         );
-        vec3 forestCol = mix(
+        // Each branch depends only on uniforms, so skipped lookups cost nothing.
+        vec3 forestCol = vec3(0.0);
+        if (!uReal || uBiome != 1) forestCol = mix(
           mix(texture2D(tForest, uvMacro).rgb, texture2D(tForest, uvMeso).rgb, 0.50),
           texture2D(tForest, uvMicro).rgb,
           0.24
         );
-        vec3 sandCol = mix(
+        vec3 sandCol = vec3(0.0);
+        if (!uReal) sandCol = mix(
           mix(texture2D(tSand, uvMacro).rgb, texture2D(tSand, uvMeso).rgb, 0.52),
           texture2D(tSand, uvMicro).rgb,
           0.26
@@ -263,6 +317,29 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms): THREE.MeshS
         float wetRim = 1.0 - smoothstep(uWaterLevel, uWaterLevel + 7.5, tHC);
         float surfFoam = (1.0 - smoothstep(uWaterLevel, uWaterLevel + 2.2, tHC)) * (0.55 + 0.45 * nMicro.z);
         vec3 baseLit = tAlbedo * mix(1.0, 0.52, wetRim) * gorgeAo * ridgeSun;
+        if (uReal) {
+          // Satellite colour carries the scene; close to the ground, tiled textures add the grain it lacks.
+          vec3 land = texture2D(tLand, uvLand).rgb;
+          float green = clamp((land.g - max(land.r, land.b)) * 14.0, 0.0, 1.0);
+          float snow = smoothstep(0.42, 0.72, min(land.r, min(land.g, land.b)));
+          // Cliffs are textured from the side so the pattern does not smear down them.
+          vec3 side = pow(abs(landN), vec3(4.0));
+          side /= side.x + side.y + side.z;
+          vec2 px = vTerrainWorldPos.zy, pz = vTerrainWorldPos.xy;
+          vec3 cliffX = 0.5 * (texture2D(tRock, px * 0.0029).rgb + texture2D(tRock, px * 0.013).rgb);
+          vec3 cliffZ = 0.5 * (texture2D(tRock, pz * 0.0029).rgb + texture2D(tRock, pz * 0.013).rgb);
+          if (uBiome == 1) green = 0.0;
+          vec3 grain = mix(rockCol, forestCol, green) * side.y + cliffX * side.x + cliffZ * side.z;
+          vec3 grainMean = mix(textureLod(tRock, uvMicro, 9.0).rgb, textureLod(tForest, uvMicro, 9.0).rgb, green * side.y);
+          float ratio = dot(grain, vec3(0.333)) / max(dot(grainMean, vec3(0.333)), 0.02);
+          float near = 1.0 - smoothstep(1500.0, 9000.0, tDist);
+          land *= mix(1.0, clamp(pow(ratio, 1.6), 0.4, 1.9), near * (1.0 - 0.6 * snow));
+          // The images show dark sea right up to the shore; a strip of beach hides the mismatch.
+          float shore = uBiome == 2 ? 1.0 - smoothstep(uWaterLevel + 1.0, uWaterLevel + 7.0, tHC) : 0.0;
+          land = mix(land, vec3(0.40, 0.35, 0.25) * mix(0.8, 1.15, rockCol.r), shore);
+          baseLit = land * 1.35 * mix(1.0, 0.75, wetRim);
+          tRough = mix(0.92, 0.45, snow);
+        }
         diffuseColor.rgb = mix(baseLit, vec3(0.88, 0.94, 0.98), clamp(surfFoam * 0.65, 0.0, 0.7));
         tRough = mix(tRough, 0.18, wetRim * 0.75);
         `
@@ -288,7 +365,8 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms): THREE.MeshS
 
 export function createPbrWaterMaterial(
   uTime: { value: number },
-  uViewMatrix: { value: THREE.Matrix4 }
+  uViewMatrix: { value: THREE.Matrix4 },
+  tNormal: { value: THREE.Texture | null }
 ): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(0.016, 0.072, 0.132),
@@ -300,6 +378,7 @@ export function createPbrWaterMaterial(
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = uTime;
     shader.uniforms.uViewMatrix = uViewMatrix;
+    shader.uniforms.tNormal = tNormal;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -327,6 +406,7 @@ export function createPbrWaterMaterial(
         #include <common>
         uniform float uTime;
         uniform mat4 uViewMatrix;
+        uniform sampler2D tNormal;
         varying vec3 vWaterWorldPos;
         `
       )
@@ -335,9 +415,13 @@ export function createPbrWaterMaterial(
         /* glsl */ `
         float faceDirection = gl_FrontFacing ? 1.0 : -1.0;
         vec2 wp = vWaterWorldPos.xz;
-        float wnx = cos(wp.x * 0.11 + uTime * 2.2) * 0.06 + cos((wp.x + wp.y) * 0.27 - uTime * 3.0) * 0.035;
-        float wnz = sin(wp.y * 0.10 + uTime * 1.9) * 0.06 + sin((wp.x - wp.y) * 0.25 + uTime * 2.6) * 0.035;
-        vec3 wNormal = normalize(vec3(wnx, 1.0, wnz));
+        // Scrolling mipmapped layers at unrelated scales and angles: no visible repeat, and calm at a distance.
+        mat2 turnA = mat2(0.80, 0.60, -0.60, 0.80), turnB = mat2(0.34, -0.94, 0.94, 0.34);
+        vec2 swell = texture2D(tNormal, wp * 0.0011 + uTime * vec2(0.0021, 0.0012)).xy - 0.5;
+        vec2 chop = texture2D(tNormal, turnA * wp * 0.0067 - uTime * vec2(0.0060, 0.0035)).xy - 0.5;
+        vec2 ripple = texture2D(tNormal, turnB * wp * 0.031 + uTime * vec2(0.013, 0.021)).xy - 0.5;
+        vec2 wSlope = swell * 0.10 + chop * 0.16 + ripple * 0.20;
+        vec3 wNormal = normalize(vec3(wSlope.x, 1.0, wSlope.y));
         vec3 normal = normalize((uViewMatrix * vec4(wNormal, 0.0)).xyz) * faceDirection;
         vec3 nonPerturbedNormal = normal;
         `
@@ -470,9 +554,9 @@ export const SANITIZE_FRAGMENT_SHADER = /* glsl */ `
 
   void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
     // Clouds are drawn at reduced resolution and bleed over nearby edges such as canopy frames and wings.
-    // Nothing within 40 m of the camera has visible haze, so keep the original pixel there.
+    // Nothing within 110 m of the camera has visible haze, so keep the original pixel there.
     vec4 scene = texture2D(inputBuffer, uv);
-    bool nearby = -getViewZ(depth) < 40.0;
+    bool nearby = -getViewZ(depth) < 110.0;
     vec3 c = nearby || badPixel(inputColor.rgb) ? scene.rgb : inputColor.rgb;
     outputColor = vec4(badPixel(c) ? vec3(0.0) : clamp(c, vec3(0.0), vec3(64.0)), 1.0);
   }

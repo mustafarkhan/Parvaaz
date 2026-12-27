@@ -21,6 +21,8 @@ import {
   STBN_TEXTURE_WIDTH,
 } from '@takram/three-geospatial';
 import { QualityTier, TheaterConfig, TheaterId } from '../types/sim';
+import { getRealTerrain, loadRealTerrain, sampleHeights } from './RealTerrain';
+import { createModelInstance } from './ModelLibrary';
 import {
   createPbrTerrainMaterial,
   guardCloudShader,
@@ -32,15 +34,15 @@ export const THEATERS: Record<TheaterId, TheaterConfig> = {
   alpine: {
     id: 'alpine',
     name: 'ALPINE VIPER // SWISS HIGH ALPS',
-    subtitle: 'Lauterbrunnen Glacial Gorge & 3,100m granite peaks',
+    subtitle: 'Jungfrau, Eiger & the Aletsch Glacier from measured elevation',
     tag: 'BVR + CANYON MASKING',
     description:
-      'High-relief eroded Alpine crests, deep radar-masking river gorge, SA-10 SAM defense battery, and multi-layer volumetric cumulus clouds.',
+      'High-relief eroded Alpine crests, deep radar-masking river gorge, SAM defense battery, and multi-layer volumetric cumulus clouds.',
     latitudeDeg: 46.58,
     longitudeDeg: 8.0,
     worldSizeM: 64000,
     waterLevelM: 220,
-    cloudAltitudeM: 2350,
+    cloudAltitudeM: 3700,
     cloudCoverage: 0.42,
     fogDensity: 0.000028,
     sunElevationDeg: 24,
@@ -48,19 +50,19 @@ export const THEATERS: Record<TheaterId, TheaterConfig> = {
     skyZenith: [0.06, 0.21, 0.52],
     skyHorizon: [0.54, 0.72, 0.90],
     hazeColor: [0.62, 0.76, 0.90],
-    spawnPos: [0, 2050, 4600],
+    spawnPos: [0, 3300, 4600],
     spawnHeadingDeg: 0,
     spawnSpeedMps: 260,
   },
   canyon: {
     id: 'canyon',
-    name: 'NELLIS RED ROCK // MACH CANYON',
-    subtitle: 'Red Flag Navajo sandstone trenches & SAM range',
+    name: 'ZION RED ROCK // MACH CANYON',
+    subtitle: 'Zion canyon country: Navajo sandstone trenches & SAM range',
     tag: 'SEAD & LOW-LEVEL MACH',
     description:
       'Carved desert gorges and terraced sandstone mesas built for terrain-masked SEAD strikes against SA-10 radars and WVR merge dogfights.',
-    latitudeDeg: 36.24,
-    longitudeDeg: -115.05,
+    latitudeDeg: 37.25,
+    longitudeDeg: -112.97,
     worldSizeM: 64000,
     waterLevelM: 95,
     cloudAltitudeM: 3100,
@@ -71,19 +73,19 @@ export const THEATERS: Record<TheaterId, TheaterConfig> = {
     skyZenith: [0.11, 0.27, 0.55],
     skyHorizon: [0.85, 0.64, 0.45],
     hazeColor: [0.82, 0.65, 0.50],
-    spawnPos: [0, 1020, 5200],
+    spawnPos: [0, 1900, 5200],
     spawnHeadingDeg: 0,
     spawnSpeedMps: 275,
   },
   pacific: {
     id: 'pacific',
     name: 'MARIANA STRIKE // CARRIER GROUP',
-    subtitle: 'Volcanic archipelago & CVN-78 Carrier Battle Group',
+    subtitle: 'Saipan, Tinian & CVN-78 Carrier Battle Group',
     tag: 'MARITIME FLEET DEF',
     description:
       'PBR Gerstner ocean swells, volcanic island chain with hostile coastal SAM battery, and friendly CVN-78 Carrier Strike Group.',
-    latitudeDeg: 15.2,
-    longitudeDeg: 145.75,
+    latitudeDeg: 15.15,
+    longitudeDeg: 145.816,
     worldSizeM: 64000,
     waterLevelM: 120,
     cloudAltitudeM: 1750,
@@ -159,6 +161,8 @@ function ridgedMacroCpu(px: number, pz: number, octaves: number): number {
 }
 
 export function sampleTheaterTerrainHeight(theaterId: TheaterId, x: number, z: number): number {
+  const real = getRealTerrain(theaterId);
+  if (real) return sampleHeights(real.heights, x, z);
   if (theaterId === 'alpine') {
     const s = 0.00018;
     const ridge = ridgedMacroCpu(x * s + 3.1, z * s - 1.7, 5);
@@ -355,6 +359,10 @@ export class TheaterWorld {
       uWaterLevel: { value: this.currentTheater.waterLevelM },
       uSunDir: { value: this.sunDirection.clone() },
       uViewMatrix: { value: camera.matrixWorldInverse.clone() },
+      uReal: { value: false },
+      tHeight: { value: null },
+      tLand: { value: null },
+      tLandNormal: { value: null },
     };
 
     const terrainMat = createPbrTerrainMaterial(this.terrainUniforms);
@@ -364,7 +372,7 @@ export class TheaterWorld {
         tLoader.load(url, (tex) => {
           tex.wrapS = THREE.RepeatWrapping;
           tex.wrapT = THREE.RepeatWrapping;
-          tex.anisotropy = 16;
+          tex.anisotropy = 4;
           if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
           tex.needsUpdate = true;
           this.terrainUniforms[slot]!.value = tex;
@@ -376,7 +384,7 @@ export class TheaterWorld {
       loadTiled('/textures/terrain_normal.png', false, 'tNormal');
     }
 
-    const normGeo = new THREE.PlaneGeometry(2, 2, 300, 300);
+    const normGeo = new THREE.PlaneGeometry(2, 2, 420, 420);
     normGeo.rotateX(-Math.PI / 2);
     this.terrainMesh = new THREE.Mesh(normGeo, terrainMat);
     this.terrainMesh.frustumCulled = false;
@@ -384,7 +392,7 @@ export class TheaterWorld {
     this.group.add(this.terrainMesh);
 
     // 5. PBR Gerstner Ocean / Glacial Lake Surface
-    const waterMat = createPbrWaterMaterial(this.uWaterTime, this.terrainUniforms.uViewMatrix);
+    const waterMat = createPbrWaterMaterial(this.uWaterTime, this.terrainUniforms.uViewMatrix, this.terrainUniforms.tNormal!);
     const waterGeo = new THREE.PlaneGeometry(88000, 88000, 110, 110);
     waterGeo.rotateX(-Math.PI / 2);
     this.waterMesh = new THREE.Mesh(waterGeo, waterMat);
@@ -432,6 +440,18 @@ export class TheaterWorld {
   public sampleHeight = (x: number, z: number): number => {
     return sampleTheaterTerrainHeight(this.currentTheater.id, x, z);
   };
+
+  /** Resolves true when measured terrain arrived that was not there before, so the sortie should be set up again. */
+  public async prepareTheater(id: TheaterId): Promise<boolean> {
+    if (typeof window === 'undefined' || getRealTerrain(id)) return false;
+    try {
+      await loadRealTerrain(id);
+      return true;
+    } catch (err) {
+      console.error('Measured terrain failed to load; using the generated landscape.', err);
+      return false;
+    }
+  }
 
   private updateGeospatialFrameAndSun(): void {
     const cfg = this.currentTheater;
@@ -581,6 +601,11 @@ export class TheaterWorld {
 
     const biomeIndex = id === 'alpine' ? 0 : id === 'canyon' ? 1 : 2;
     this.terrainUniforms.uBiome.value = biomeIndex;
+    const real = getRealTerrain(id);
+    this.terrainUniforms.uReal.value = Boolean(real);
+    this.terrainUniforms.tHeight.value = real?.heightTexture ?? null;
+    this.terrainUniforms.tLand.value = real?.landTexture ?? null;
+    this.terrainUniforms.tLandNormal.value = real?.normalTexture ?? null;
     this.terrainUniforms.uWaterLevel.value = cfg.waterLevelM;
     this.waterMesh.position.y = cfg.waterLevelM;
 
@@ -601,17 +626,12 @@ export class TheaterWorld {
       carrier.position.set(450, wl + 1, 1200);
       this.landmarksGroup.add(carrier);
 
-      const escortMat = new THREE.MeshStandardMaterial({
-        color: 0x6a7582,
-        metalness: 0.45,
-        roughness: 0.48,
-      });
       for (const [ox, oz] of [
         [-950, 400],
         [1650, 350],
       ]) {
-        const ddg = new THREE.Mesh(new THREE.BoxGeometry(22, 16, 155), escortMat);
-        ddg.position.set(ox, wl + 7, oz);
+        const ddg = createModelInstance('units/burke');
+        ddg.position.set(ox, wl, oz);
         this.landmarksGroup.add(ddg);
       }
     } else {
@@ -626,17 +646,28 @@ export class TheaterWorld {
     let bestX = 0;
     let bestZ = 3400;
     let bestY = sampleTheaterTerrainHeight(id, bestX, bestZ);
-    for (let k = 0; k < 24; k++) {
-      const tx = Math.cos(k * 0.8) * (600 + k * 90);
-      const tz = 3200 + Math.sin(k * 0.8) * (600 + k * 90);
-      const ty = sampleTheaterTerrainHeight(id, tx, tz);
-      if (ty > wl + 12 && ty < bestY) {
+    // The runway needs the flattest strip around, not just the lowest point.
+    let bestSpread = Infinity;
+    for (let k = 0; k < 140; k++) {
+      const tx = Math.cos(k * 0.8) * (600 + k * 70);
+      const tz = 3200 + Math.sin(k * 0.8) * (600 + k * 70);
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let s = -1000; s <= 1000; s += 250) {
+        for (const side of [-90, 90]) {
+          const ty = sampleTheaterTerrainHeight(id, tx + side, tz + s);
+          lo = Math.min(lo, ty);
+          hi = Math.max(hi, ty);
+        }
+      }
+      if (lo > wl + 4 && hi - lo < bestSpread) {
+        bestSpread = hi - lo;
         bestX = tx;
         bestZ = tz;
-        bestY = ty;
+        bestY = hi;
       }
     }
-    const baseElev = Math.max(wl + 14, bestY + 4);
+    const baseElev = Math.max(wl + 14, bestY + 2);
     g.position.set(bestX, baseElev, bestZ);
 
     const earthColor = id === 'canyon' ? 0x6e442f : 0x3b4839;

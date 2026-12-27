@@ -6,3 +6,4 @@ tools/__pycache__/
 *.pyc
 .env
 .env.*
+assets-src.nosync/

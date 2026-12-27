@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { decodeHeights, sampleHeights } from '../src/world/RealTerrain';
 import * as THREE from 'three';
 import { TacticalDirector } from '../src/combat/TacticalDirector';
 import { AircraftId, FlightState, MunitionCode, VectorKind } from '../src/types/sim';
@@ -207,6 +210,54 @@ const rate = (n: number, trial: () => boolean) => {
   const ships = c.vectors.filter((v) => v.isNaval);
   const afloat = ships.every((v) => sample(v.position.x, v.position.z) < cfg.waterLevelM);
   check(ships.length === 4 && afloat, 'Maritime mission puts four warships on open water', `${ships.length} ships`);
+}
+
+{
+  // The whole formation defends, as in the maritime mission.
+  // Missiles strike whichever hull they meet first, so damage counts across all four ships.
+  const strike = (shots: number) => {
+    let damage = 0;
+    for (let i = 0; i < 8; i++) {
+      const { c, p } = setup('tu22m', 900);
+      const lead = target(c, 'ship', [0, 0, -9000]);
+      for (const [x, z] of [[-1150, -7500], [1150, -7500], [0, -7200]]) target(c, 'ship', [x, 0, z]);
+      const ships = [...c.vectors];
+      for (const v of ships) v.fireCooldown = 999;
+      c.setMasterModeSlot(3);
+      let fired = 0;
+      for (let t = 0; t < 45; t += DT) {
+        if (fired < shots) {
+          c.lockedTargetId = lead.id;
+          c.radarLockProgress = 1;
+        }
+        const before = c.munitions.length;
+        c.step(DT, p, false, fired < shots, false, false, () => {}, flat, 0);
+        if (c.munitions.length > before) fired++;
+      }
+      damage += ships.reduce((sum, v) => sum + v.maxHp - Math.max(0, v.hp), 0) / lead.maxHp;
+    }
+    return damage / 8;
+  };
+  const one = strike(1);
+  const six = strike(6);
+  check(one < 0.6 && six > 1, 'A six-missile salvo gets through a four-ship formation', `damage in ships' worth: one missile ${one.toFixed(2)}, six ${six.toFixed(2)}`);
+}
+
+for (const id of ['alpine', 'canyon', 'pacific'] as const) {
+  const packed = new Uint8Array(gunzipSync(readFileSync(`public/terrain/${id}.height`)));
+  const h = decodeHeights(packed);
+  const { spawnPos, waterLevelM } = THEATERS[id];
+  let lo = Infinity, hi = -Infinity, step = 0;
+  for (let x = -34000; x <= 34000; x += 400) {
+    for (let z = -34000; z <= 34000; z += 400) {
+      const y = sampleHeights(h, x, z);
+      lo = Math.min(lo, y);
+      hi = Math.max(hi, y);
+      step = Math.max(step, Math.abs(sampleHeights(h, x + 1, z) - y));
+    }
+  }
+  const ok = hi - lo > 500 && hi < 4200 && step < 8 && sampleHeights(h, spawnPos[0], spawnPos[2]) < spawnPos[1] + 680;
+  check(ok, `Measured terrain for ${id} decodes and is continuous`, `${lo.toFixed(0)} to ${hi.toFixed(0)} m, water ${waterLevelM} m, steepest ${step.toFixed(1)} m per m`);
 }
 
 console.log(`\nCOMBAT SUMMARY: ${passed} PASSED, ${failed} FAILED\n`);

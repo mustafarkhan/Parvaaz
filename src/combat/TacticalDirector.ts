@@ -28,6 +28,7 @@ import {
 } from './MissileKinematics';
 import { RadarEnvironment, RadarMode, RadarSystem, RadarTrack } from './RadarSystem';
 import { createShipModel, ShipClass } from './ShipModels';
+import { createMissileModel, missileModelFor } from './MissileModels';
 import { SpaceLayer } from './SpaceLayer';
 
 export const MISSION_SCENARIOS: MissionScenario[] = [
@@ -132,6 +133,10 @@ export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
     fighters: [
       { glb: 'su57', label: 'SU-57 FELON', rwr: '57', hasEscortEw: true },
       { glb: 'su35', label: 'SU-35S FLANKER-E', rwr: '35', hasEscortEw: true },
+      { glb: 'mig31', label: 'MIG-31BM FOXHOUND', rwr: '31', hasEscortEw: true },
+      { glb: 'su27', label: 'SU-27SM3 FLANKER', rwr: '27' },
+      { glb: 'mig29', label: 'MIG-29S FULCRUM', rwr: '29' },
+      { glb: 'su34', label: 'SU-34 FULLBACK', rwr: '34', hasEscortEw: true },
     ],
     c2Label: '91N6E BIG-BIRD C2',
     ewLabel: '1L267 KRASUKHA-4 EW',
@@ -168,6 +173,8 @@ export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
     fighters: [
       { glb: 'eurofighter', label: 'TYPHOON TRANCHE 4', rwr: 'EF', hasEscortEw: true },
       { glb: 'rafale', label: 'RAFALE F4 SPECTRA', rwr: 'RF', hasEscortEw: true },
+      { glb: 'gripen', label: 'JAS 39C GRIPEN', rwr: '39', hasEscortEw: true },
+      { glb: 'mirage2000', label: 'MIRAGE 2000-5F', rwr: 'M2' },
       { glb: 'f35', label: 'F-35A BLOCK 4', rwr: '35' },
       { glb: 'f16', label: 'F-16V BLOCK 70', rwr: '16' },
     ],
@@ -190,6 +197,9 @@ export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
       { glb: 'su57', label: 'SU-57 FELON', rwr: '57', hasEscortEw: true },
       { glb: 'rafale', label: 'RAFALE F4 OMNIROLE', rwr: 'RF', hasEscortEw: true },
       { glb: 'su35', label: 'SU-35S FLANKER-E', rwr: '35' },
+      { glb: 'mig29', label: 'MIG-29S FULCRUM', rwr: '29' },
+      { glb: 'gripen', label: 'JAS 39C GRIPEN', rwr: '39', hasEscortEw: true },
+      { glb: 'mig31', label: 'MIG-31BM FOXHOUND', rwr: '31' },
     ],
     c2Label: '91N6E / JY-27 JOINT C2',
     ewLabel: 'KRASUKHA-4 STRATEGIC EW',
@@ -218,6 +228,15 @@ const FIGHTER_RCS: Partial<Record<AircraftId, number>> = {
   su35: 4.5,
   f15: 7,
   a10: 9,
+  b2: 0.05,
+  gripen: 0.9,
+  mirage2000: 2.2,
+  mig29: 4,
+  su34: 5.5,
+  su25: 7,
+  su27: 8,
+  mig31: 12,
+  tu22m: 22,
 };
 
 const PROXIMITY_FUZE_M = 18;
@@ -322,16 +341,13 @@ export class TacticalDirector {
   private readonly hostileLinkBuf = new Float32Array(256 * 3);
   private readonly ewJamLinkBuf = new Float32Array(128 * 3);
 
-  private readonly missileGeo = new THREE.CylinderGeometry(0.11, 0.14, 3.7, 8);
   private readonly bulletGeo = new THREE.BoxGeometry(0.16, 0.16, 6.5);
   private readonly flareGeo = new THREE.SphereGeometry(0.45, 8, 8);
 
-  private readonly missileMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.5, roughness: 0.35 });
   private readonly bulletMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 0.9, 0.25) });
   private readonly aaaMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 1.6, 0.55) });
   private readonly flareMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.35, 0.55) });
   constructor(scene: THREE.Scene) {
-    this.missileGeo.rotateX(Math.PI / 2);
 
     const makeSegs = (buf: Float32Array, color: number, opacity: number) => {
       const geo = new THREE.BufferGeometry();
@@ -541,7 +557,7 @@ export class TacticalDirector {
                 });
               } else if (std && std.isMeshStandardMaterial) {
                 std.envMapIntensity = 2.0;
-                std.side = THREE.FrontSide;
+                if (!/^(skin|glass)_/.test(std.name || '')) std.side = THREE.FrontSide;
               }
             }
           });
@@ -768,7 +784,7 @@ export class TacticalDirector {
     const mesh = isNaval
       ? createShipModel(opts.shipClass ?? 'destroyer')
       : opts.kind === 'decoy'
-        ? new THREE.Group().add(new THREE.Mesh(this.missileGeo, this.missileMat))
+        ? createMissileModel('strake')
         : this.createVectorMesh(opts.faction, opts.kind, opts.typeLabel, opts.aircraftGlbKey);
     mesh.position.copy(opts.position);
     mesh.quaternion.copy(q);
@@ -920,6 +936,16 @@ export class TacticalDirector {
         bestY = ty;
       }
     }
+    // Out at sea: look further for the nearest island rather than parking vehicles on the water.
+    if (bestY <= waterLevelM + 10) {
+      for (let k = 0; k < 400; k++) {
+        const r = 3800 + k * 45;
+        const tx = baseX + Math.cos(k * 2.4) * r;
+        const tz = baseZ + Math.sin(k * 2.4) * r;
+        const ty = sampleTerrain(tx, tz);
+        if (ty > waterLevelM + 12) return new THREE.Vector3(tx, ty, tz);
+      }
+    }
     return new THREE.Vector3(bestX, Math.max(bestY, waterLevelM + 6), bestZ);
   }
 
@@ -939,6 +965,8 @@ export class TacticalDirector {
     const fwdRad = THREE.MathUtils.degToRad(playerHeadingDeg);
     const fwdX = Math.sin(fwdRad);
     const fwdZ = -Math.cos(fwdRad);
+    // Start anywhere in the roster so every type turns up over a few sorties.
+    const rosterStart = Math.floor(Math.random() * pkg.fighters.length);
 
     for (let i = 0; i < numFighters; i++) {
       const dist = 9200 + i * 2400;
@@ -947,7 +975,7 @@ export class TacticalDirector {
       const sz = playerPos.z - Math.cos(spreadAngle) * dist;
       const ground = Math.max(waterLevelM, sampleTerrain(sx, sz));
       const sy = Math.max(ground + 950, playerPos.y + (i % 2 === 0 ? 380 : -140));
-      const ft = pkg.fighters[i % pkg.fighters.length];
+      const ft = pkg.fighters[(i + rosterStart) % pkg.fighters.length];
 
       this.spawnVector({
         callsign: `CRIMSON ${this.waveNumber}-${i + 1}`,
@@ -979,7 +1007,7 @@ export class TacticalDirector {
         rwrCode: 'UC',
         faction: 'hostile',
         kind: 'drone',
-        aircraftGlbKey: 'j35',
+        aircraftGlbKey: 'b2',
         position: new THREE.Vector3(sx, sy, sz),
         headingDeg: (playerHeadingDeg + 85 * (i + 1)) % 360,
         speedMps: 192,
@@ -1395,7 +1423,7 @@ export class TacticalDirector {
     const key = aircraftGlbKey ?? this.inferGlbKeyFromLabel(kind, typeLabel);
     if (key && this.glbCache.has(key)) {
       const clone = this.glbCache.get(key)!.clone(true);
-      if (kind === 'drone' || kind === 'uav') clone.scale.setScalar(0.68);
+      if (kind === 'drone' || kind === 'uav') clone.scale.setScalar(key === 'b2' ? 0.36 : 0.68);
       g.add(clone);
       return g;
     }
@@ -1437,7 +1465,8 @@ export class TacticalDirector {
     if (kind === 'awacs' || kind === 'uav') return null;
     const t = typeLabel.toUpperCase();
     if (t.includes('J-20')) return 'j20';
-    if (t.includes('J-35') || t.includes('UCAV')) return 'j35';
+    if (t.includes('UCAV')) return 'b2';
+    if (t.includes('J-35')) return 'j35';
     if (t.includes('J-10')) return 'j10c';
     if (t.includes('JF-17')) return 'jf17';
     if (t.includes('RAFALE')) return 'rafale';
@@ -2143,7 +2172,7 @@ export class TacticalDirector {
     const eject = new THREE.Vector3(0, loftUp, 0).applyQuaternion(player.quaternion);
     const initVel = player.velocity.clone().add(eject).addScaledVector(fwd, behavior.isBomb ? 0 : 64);
 
-    const mesh = new THREE.Mesh(this.missileGeo, this.missileMat);
+    const mesh = createMissileModel(missileModelFor(mSpec.code));
     mesh.position.copy(spawnPos);
     mesh.quaternion.copy(player.quaternion);
     this.group.add(mesh);
@@ -2188,7 +2217,7 @@ export class TacticalDirector {
   private launchFriendlySupportMissile(shooter: VectorEntity, target: VectorEntity): void {
     const spawnPos = shooter.position.clone().add(new THREE.Vector3(0, -1.0, 0));
     const fwd = target.position.clone().sub(shooter.position).normalize();
-    const mesh = new THREE.Mesh(this.missileGeo, this.missileMat);
+    const mesh = createMissileModel(missileModelFor(this.customLoadout.slot1));
     mesh.position.copy(spawnPos);
     this.group.add(mesh);
 
@@ -2394,15 +2423,17 @@ export class TacticalDirector {
         (m.faction === 'player' || m.faction === 'friendly') &&
         (m.kind === 'AGM65' || m.kind === 'AGM88') &&
         m.age > 1 &&
-        m.position.distanceTo(v.position) < reach
+        // Ships cover their neighbours with guns only; otherwise a formation stops every salvo.
+        m.position.distanceTo(v.position) < (v.isNaval && m.targetId !== v.id ? 1200 : reach)
     );
     if (!inbound) return;
-    v.pointDefenceCooldown = v.isNaval ? 1.7 : 2.3;
+    v.pointDefenceCooldown = 2.3;
     let pk = v.isNaval ? 0.26 : 0.3;
     if (inbound.velocity.length() > 750) pk *= 0.6;
     if (inbound.position.y - v.position.y < 45) pk *= 0.65;
     if (inbound.munitionCode === 'AGM-158C') pk *= 0.65;
     if (this.ewMode === 'ECM_JAM') pk *= 0.7;
+    if (v.isNaval && inbound.targetId !== v.id) pk *= 0.5;
     this.spawnTracerBurst(v, inbound.position.clone().addScaledVector(inbound.velocity, 0.4));
     if (Math.random() < pk) {
       this.effects.explosion(inbound.position, 9);
@@ -2762,7 +2793,7 @@ export class TacticalDirector {
 
   private launchSam(sam: VectorEntity, targetId: string): void {
     const spawnPos = sam.position.clone().add(new THREE.Vector3(0, 14, 0));
-    const mesh = new THREE.Mesh(this.missileGeo, this.missileMat);
+    const mesh = createMissileModel('long');
     mesh.scale.setScalar(1.4);
     mesh.position.copy(spawnPos);
     this.group.add(mesh);
@@ -2804,7 +2835,7 @@ export class TacticalDirector {
     const bvr = distM > 6500;
     const spawnPos = shooter.position.clone().add(new THREE.Vector3(0, -1.2, 0));
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(shooter.quaternion);
-    const mesh = new THREE.Mesh(this.missileGeo, this.missileMat);
+    const mesh = createMissileModel(bvr ? 'medium' : 'short');
     mesh.position.copy(spawnPos);
     mesh.quaternion.copy(shooter.quaternion);
     this.group.add(mesh);

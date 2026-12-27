@@ -18,7 +18,16 @@ export type AircraftId =
   | 'su35'
   | 'f15'
   | 'f16'
-  | 'a10';
+  | 'a10'
+  | 'su27'
+  | 'su34'
+  | 'su25'
+  | 'mig29'
+  | 'mig31'
+  | 'tu22m'
+  | 'gripen'
+  | 'mirage2000'
+  | 'b2';
 
 export type CoalitionId = 'us_nato' | 'eastern_dragon' | 'euro_canard' | 'russian_vks';
 export type OpforPresetId = 'russian_iads' | 'eastern_a2ad' | 'euro_nato' | 'red_flag_mixed';

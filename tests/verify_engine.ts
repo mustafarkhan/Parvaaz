@@ -78,7 +78,7 @@ const iasHigh = tasToIasKnots(300, strat.densityKgM3);
 const iasLow = tasToIasKnots(300, sea.densityKgM3);
 assert(iasHigh < iasLow * 0.6, 'IAS knots scales properly with sqrt(density ratio)', `12km=${iasHigh.toFixed(0)}kt vs SL=${iasLow.toFixed(0)}kt`);
 
-console.log('\n=== 2. 13-AIRCRAFT MULTINATIONAL FLEET, GLB ASSETS & 3D COCKPIT RIG ===');
+console.log('\n=== 2. 22-AIRCRAFT MULTINATIONAL FLEET, GLB ASSETS & 3D COCKPIT RIG ===');
 const aircraftIds: AircraftId[] = [
   'f22',
   'j20',
@@ -93,11 +93,20 @@ const aircraftIds: AircraftId[] = [
   'f15',
   'f16',
   'a10',
+  'su27',
+  'su34',
+  'su25',
+  'mig29',
+  'mig31',
+  'tu22m',
+  'gripen',
+  'mirage2000',
+  'b2',
 ];
 assert(
-  aircraftIds.length === 13 &&
+  aircraftIds.length === Object.keys(PLAYABLE_AIRCRAFT).length &&
     aircraftIds.every((id) => PLAYABLE_AIRCRAFT[id] && PLAYABLE_AIRCRAFT[id].hudPlanform.length >= 6),
-  'All 13 playable multinational fighters registered (F-22, J-20, J-35, J-10C, JF-17C, Rafale, Typhoon, F-35, Su-57, Su-35S, F-15EX, F-16V, A-10C)',
+  'All 22 playable aircraft registered',
   aircraftIds.map((id) => PLAYABLE_AIRCRAFT[id].shortName).join(', ')
 );
 
@@ -113,7 +122,7 @@ const allGlbsValid = aircraftIds.every((id) => {
   fs.closeSync(fd);
   return hdr.toString('ascii') === 'glTF';
 });
-assert(allGlbsValid, 'All 13 aircraft PBR .glb files exist in public/models/ with valid binary glTF 2.0 headers');
+assert(allGlbsValid, 'All 22 aircraft .glb files exist in public/models/ with valid binary glTF 2.0 headers');
 
 const unitGlbKeys = ['awacs', 'reaper', 'sam_radar', 'sam_launcher', 'tel_truck', 'shorad', 'tank_m1', 'tank_t90'];
 const allUnitGlbsValid = unitGlbKeys.every((k) => {

@@ -1,0 +1,128 @@
+<body style="margin:0;background:#889"><script type="module">
+// Turns a third-party model into a game-ready one: nose to -Z, real length in metres, gear and ground
+// equipment removed, and parts merged by material. Driven by tools/bake/bake_models.mjs.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+const chain = (o) => { let s = ''; for (; o; o = o.parent) s += ' ' + (o.name || ''); return s; };
+
+/** Angle whose axis best mirrors the plan view, searched around a rough nose heading. */
+function refineHeading(pts, rough) {
+  let best = [Infinity, rough];
+  for (let d = -16; d <= 16; d += 0.25) {
+    const a = rough + (d * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    const bins = new Map();
+    for (const [x, z] of pts) {
+      const u = Math.round((x * s + z * c) * 3), v = x * c - z * s;
+      const b = bins.get(u) ?? [Infinity, -Infinity];
+      b[0] = Math.min(b[0], v); b[1] = Math.max(b[1], v); bins.set(u, b);
+    }
+    const mids = [...bins.values()].filter((b) => b[1] - b[0] > 0.8).map((b) => (b[0] + b[1]) / 2);
+    const sorted = [...mids].sort((p, q) => p - q), med = sorted[sorted.length >> 1];
+    const err = mids.reduce((t, m) => t + Math.min(Math.abs(m - med), 1), 0) / mids.length;
+    if (err < best[0]) best = [err, a];
+  }
+  return best;
+}
+
+function tint(img, fn) {
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height);
+  for (let i = 0; i < d.data.length; i += 4) {
+    const o = fn(d.data[i] / 255, d.data[i + 1] / 255, d.data[i + 2] / 255);
+    d.data[i] = o[0] * 255; d.data[i + 1] = o[1] * 255; d.data[i + 2] = o[2] * 255;
+  }
+  g.putImageData(d, 0, 0); return c;
+}
+const grade = ({ sat = 1, gain = 1, mix = [0, 0, 0], amount = 0 }) => (r, g, b) => {
+  const l = 0.3 * r + 0.59 * g + 0.11 * b;
+  return [r, g, b].map((v, i) => Math.min(1, ((l + (v - l) * sat) * (1 - amount) + mix[i] * l * 2 * amount) * gain));
+};
+
+window.bake = async (url, cfg) => {
+  const { scene } = await new GLTFLoader().loadAsync(url);
+  scene.updateMatrixWorld(true);
+  const drop = cfg.drop ? new RegExp(cfg.drop, 'i') : null;
+  let meshes = [];
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    if (o.matrixWorld.determinant() < 0 && g.index) { const a = g.index.array; for (let i = 0; i < a.length; i += 3) [a[i], a[i + 1]] = [a[i + 1], a[i]]; }
+    g.computeBoundingBox();
+    meshes.push({ name: chain(o), g, m: o.material });
+  });
+  const pts = [];
+  for (const { g } of meshes) { const p = g.attributes.position; for (let i = 0; i < p.count; i += 3) pts.push([p.getX(i), p.getZ(i)]); }
+  const [err, a] = cfg.exact ? [0, Math.atan2(...cfg.nose)] : refineHeading(pts, Math.atan2(...cfg.nose));
+  // Jets are stored nose to +X like the rest of public/models; ships and missiles nose to -Z.
+  const turn = new THREE.Matrix4().makeRotationY(Math.PI - a);
+  for (const k of meshes) { k.g.applyMatrix4(turn); k.g.computeBoundingBox(); }
+  if (cfg.shut) {
+    const lid = meshes.filter((k) => new RegExp(cfg.shut.match, 'i').test(k.name)), b = new THREE.Box3();
+    for (const k of lid) b.union(k.g.boundingBox);
+    const { deg, hingeY } = cfg.shut, t = new THREE.Matrix4().makeTranslation(0, hingeY, b.max.z);
+    t.multiply(new THREE.Matrix4().makeRotationX((deg * Math.PI) / 180)).multiply(new THREE.Matrix4().makeTranslation(0, -hingeY, -b.max.z));
+    console.log('lid', lid.length, JSON.stringify(b));
+    for (const k of lid) { k.g.applyMatrix4(t); k.g.computeBoundingBox(); }
+  }
+  const removed = [];
+  meshes = meshes.filter((k) => {
+    const { name, g, m } = k;
+    const b = g.boundingBox, c = m.color, plain = !m.map;
+    const why = drop && drop.test(name) ? 'name'
+      : cfg.cutY !== undefined && b.min.y < cfg.cutY ? 'gear'
+      : cfg.dropRed && plain && c.r > 0.3 && c.g < 0.12 && c.b < 0.12 && b.max.y < cfg.dropRed ? 'cover' : '';
+    if (!why && cfg.redStores !== undefined && c.r > 0.12 && c.g < c.r * 0.4 && c.b < c.r * 0.4 && b.max.y < cfg.redStores) k.m = Object.assign(m.clone(), { color: new THREE.Color(0.55, 0.56, 0.58), map: null });
+    if (why) removed.push(why);
+    return !why;
+  });
+  if (cfg.pick) { meshes = meshes.filter((k) => { const x = (k.g.boundingBox.min.x + k.g.boundingBox.max.x) / 2; return x > cfg.pick[0] && x < cfg.pick[1]; }); }
+  const box = new THREE.Box3(); for (const { g } of meshes) box.union(g.boundingBox);
+  // Centre line comes from the median span midpoint so that asymmetric probes do not shift the jet.
+  const size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
+  const scale = cfg.length ? cfg.length / size.z : 1;
+  const fit = new THREE.Matrix4().makeScale(scale, scale, scale).multiply(new THREE.Matrix4().makeTranslation(-ctr.x, cfg.keepY ? 0 : -ctr.y, -ctr.z));
+  const groups = new Map(), fn = cfg.grade ? grade(cfg.grade) : null, tinted = new Map();
+  for (const { g, m } of meshes) {
+    const key = [m.color.getHexString(), m.map?.source.uuid, m.transparent, m.opacity.toFixed(2), m.side, m.map?.wrapS].join();
+    if (!groups.has(key)) {
+      const mat = new THREE.MeshStandardMaterial({ color: m.color, map: m.map, transparent: m.transparent, opacity: m.opacity, side: m.side,
+        roughness: m.transparent ? 0.08 : cfg.rough ?? 0.5, metalness: cfg.metal ?? 0.25, alphaTest: m.alphaTest });
+      mat.name = (m.transparent && m.opacity < 0.95 ? 'glass_' : 'skin_') + groups.size;
+      if (fn && !m.transparent) {
+        if (m.map) {
+          if (!tinted.has(m.map.source.uuid)) { const t = m.map.clone(); t.source = new THREE.Source(tint(m.map.image, fn)); t.needsUpdate = true; tinted.set(m.map.source.uuid, t); }
+          mat.map = tinted.get(m.map.source.uuid);
+        } else { const c = m.color.clone().convertLinearToSRGB(); mat.color.setRGB(...fn(c.r, c.g, c.b)).convertSRGBToLinear(); }
+      }
+      groups.set(key, { mat, geos: [] });
+    }
+    g.applyMatrix4(fit);
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const n = new THREE.BufferGeometry();
+    n.setAttribute('position', g.attributes.position); n.setAttribute('normal', g.attributes.normal);
+    if (m.map && g.attributes.uv) n.setAttribute('uv', g.attributes.uv);
+    if (g.index) n.setIndex(g.index);
+    groups.get(key).geos.push(n.index ? n.toNonIndexed() : n);
+  }
+  const out = new THREE.Group(); let tris = 0;
+  for (const { mat, geos } of groups.values()) {
+    if (mat.map) for (const g of geos) if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    const g = mergeVertices(mergeGeometries(geos), 1e-4);
+    tris += g.index.count / 3;
+    const mesh = new THREE.Mesh(g, mat); mesh.name = mat.name; out.add(mesh);
+  }
+  if (cfg.noseX) for (const c of out.children) c.geometry.rotateY(-Math.PI / 2);
+  window.lastModel = out;
+  const buf = await new GLTFExporter().parseAsync(out, { binary: true });
+  const u8 = new Uint8Array(buf); let s = '';
+  for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode(...u8.subarray(i, i + 32768));
+  const f = new THREE.Box3().setFromObject(out);
+  return { b64: btoa(s), info: { err: +err.toFixed(3), heading: +((a * 180) / Math.PI).toFixed(2), tris, parts: groups.size, removed: removed.length,
+    min: f.min.toArray().map((v) => +v.toFixed(2)), max: f.max.toArray().map((v) => +v.toFixed(2)) } };
+};
+window.ready = true;
+</script>

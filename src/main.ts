@@ -239,6 +239,16 @@ class AlpineRaptorEngine {
     const scenario = MISSION_SCENARIOS.find((m) => m.id === scenarioId);
     if (scenario?.theater) theaterId = scenario.theater;
     const cfg = this.world.applyTheater(theaterId);
+    const seq = this.sortieSeq;
+    const launch = document.getElementById('btn-resume') as HTMLButtonElement | null;
+    if (launch) launch.disabled = true;
+    void this.world.prepareTheater(theaterId).then((arrived) => {
+      if (seq !== this.sortieSeq) return;
+      if (launch) launch.disabled = false;
+      if (!arrived) return;
+      this.tacticalModal.refreshTopo();
+      this.loadTheaterAndSortie(theaterId, scenarioId);
+    });
     const spawnPos = new THREE.Vector3(...cfg.spawnPos);
     const ground = Math.max(cfg.waterLevelM, this.world.sampleHeight(spawnPos.x, spawnPos.z));
     spawnPos.y = Math.max(spawnPos.y, ground + 680);
@@ -580,6 +590,14 @@ class AlpineRaptorEngine {
       this.aircraftMesh.currentSpec,
       inHangar
     );
+    // Only the cockpit has parts right in front of the eye. Elsewhere a farther near plane gives the depth
+    // buffer enough precision that the sea and distant ridges stop flickering at the horizon.
+    const near = this.cameraRig.mode === 'cockpit' ? 0.12 : 1.2;
+    if (this.cameraRig.camera.near !== near) {
+      this.cameraRig.camera.near = near;
+      this.cameraRig.camera.updateProjectionMatrix();
+      this.composer.setMainCamera(this.cameraRig.camera);
+    }
 
     this.world.update(
       this.cameraRig.camera.position,

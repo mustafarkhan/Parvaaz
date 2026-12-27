@@ -64,17 +64,16 @@ export class FlightCameraRig {
     // Ace Combat 7 Style 3D Interactive Hangar / High-Altitude Orbit Showcase Camera!
     if (inHangarBriefing) {
       const orbitAngle = timeSec * 0.28 + 0.65;
-      const radius = spec.chaseDistanceM * 0.92;
+      // Far enough back that the whole aircraft fits between the two side panels.
+      const radius = spec.chaseDistanceM * 1.65;
       const localOrbit = new THREE.Vector3(
         Math.sin(orbitAngle) * radius,
-        2.6 + Math.sin(timeSec * 0.45) * 0.85,
+        radius * (0.24 + Math.sin(timeSec * 0.45) * 0.06),
         Math.cos(orbitAngle) * radius
       ).applyQuaternion(state.quaternion);
 
       this.camera.position.copy(state.position).add(localOrbit);
-      // Frame aircraft slightly offset to right-center so left Hangar UI panels never cover the jet!
-      const lookOffset = new THREE.Vector3(-2.4, 0.2, -0.5).applyQuaternion(state.quaternion);
-      this.camera.lookAt(state.position.clone().add(lookOffset));
+      this.camera.lookAt(state.position);
       this.camera.fov = 50;
       this.camera.updateProjectionMatrix();
       this.initialized = false;

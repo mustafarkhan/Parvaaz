@@ -152,6 +152,9 @@ export class F22Model {
                 });
                 mesh.castShadow = false;
                 canopyMeshes.push(mesh);
+              } else if (/^(skin|glass)_/.test(m.name || '')) {
+                // Parts baked by tools/bake already carry their finish and need both faces drawn.
+                std.envMapIntensity = 2.0;
               } else if (mName.includes('glass') || fullNm.includes('instrglass')) {
                 mesh.material = new THREE.MeshPhysicalMaterial({
                   color: 0xd8ecff,
@@ -352,7 +355,7 @@ export class F22Model {
       1.25 * coreHeat
     );
     // The scene is exposed for daylight, where raw 0..1 colour burns out to a flat white disc.
-    this.engineCoreMat.color.multiplyScalar(0.12);
+    this.engineCoreMat.color.multiplyScalar(0.03 + abLevel * 0.12);
     this.abPointLight.intensity = abLevel * 2.2;
 
     const strobeOn = (timeSec % 1.2) < 0.06;

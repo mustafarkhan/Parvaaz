@@ -15,8 +15,9 @@ npm test           # engine verification suite
 
 ## Features
 
-- **13 playable aircraft**: F-22A, F-35A, F-15EX, F-16V, A-10C, J-20A, J-35A, J-10C, JF-17C Block III,
-  Rafale F4, Eurofighter Typhoon T4, Su-57, Su-35S. Each has its own flight tuning, radar/EW suite and gun.
+- **22 playable aircraft**: F-22A, F-35A, F-15EX, F-16V, A-10C, B-2A, J-20A, J-35A, J-10C, JF-17C Block III,
+  Rafale F4, Eurofighter Typhoon T4, Gripen, Mirage 2000-5F, Su-57, Su-35S, Su-27SM3, Su-34, Su-25SM3, MiG-29S,
+  MiG-31BM, Tu-22M3. Each has its own flight tuning, radar/EW suite and gun.
 - **Artist-modelled PBR `.glb` airframes** with real 3D cockpits. Cockpit view (`C`) puts you inside the textured
   cockpit with live 3D MFDs (Link-16 TSD, SMS/EW spectrum, AESA B-scope), a HUD combiner, warning lights and an
   animated HOTAS.
@@ -27,7 +28,8 @@ npm test           # engine verification suite
 - **IADS & ground forces**: S-400, HQ-9B, Patriot PAC-3, Buk-M3 and Pantsir/SHORAD sites, C2 radars, EW trucks and
   armour, all rendered from real 3D unit meshes.
 - **AWACS "SKY EYE"**: BRAA tasking and radio orders (`T`, `Alt+1..4`), plus a north-up Link-16 battlespace display (`N`).
-- **Theatres**: Swiss Alps, Nellis Red Rock, Mariana carrier group. PBR terrain, physically based atmosphere and
+- **Theatres**: the Jungfrau region of the Swiss Alps, Zion canyon country, and Saipan and Tinian, each 64 km square,
+  built from measured elevation and Sentinel-2 imagery (`tools/bake/bake_terrain.py`). PBR materials, physically based atmosphere and
   volumetric clouds, SMAA, bloom.
 
 ## Controls (summary)

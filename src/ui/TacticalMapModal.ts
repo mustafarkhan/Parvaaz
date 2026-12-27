@@ -75,11 +75,11 @@ export class TacticalMapModal {
     if (roleEl) roleEl.textContent = `${spec.originFlag} // ${spec.roleTag}`;
     if (descEl) descEl.textContent = spec.description;
 
-    // 1. Coalition Filter Tabs (13 Multinational Aircraft)
+    // 1. Coalition filter tabs
     const tabsEl = document.getElementById('coalition-tabs')!;
     tabsEl.innerHTML = '';
     const filters: Array<['all' | CoalitionId, string]> = [
-      ['all', 'ALL (13)'],
+      ['all', `ALL (${Object.keys(PLAYABLE_AIRCRAFT).length})`],
       ['us_nato', 'USA'],
       ['eastern_dragon', 'CHN/PAK'],
       ['euro_canard', 'EURO'],
@@ -195,7 +195,7 @@ export class TacticalMapModal {
     theaterList.innerHTML = '';
     const shortLabels: Record<TheaterId, string> = {
       alpine: 'ALPINE ALPS',
-      canyon: 'RED ROCK',
+      canyon: 'ZION CANYON',
       pacific: 'MARIANA SEA',
     };
     for (const id of Object.keys(THEATERS) as TheaterId[]) {
@@ -279,6 +279,11 @@ export class TacticalMapModal {
         this.onSelectQuality?.(q);
       });
     });
+  }
+
+  /** Forces the terrain chart to redraw, for when better elevation data arrives. */
+  public refreshTopo(): void {
+    this.cachedCenterX = NaN;
   }
 
   private bakeTopoLayer(theaterId: TheaterId, centerX: number, centerZ: number): void {
