@@ -1,0 +1,32 @@
+{
+  "fps": 60,
+  "bitrate": 8000000,
+  "shots": [
+    { "name": "open", "from": 0, "dur": 6, "sounds": [["jet", 5.2, 0.5, 0.1, 6, 4.5, 2.4]] },
+    { "name": "dusk", "from": 0.5, "dur": 3, "sounds": [["jet", 1.5, 0.35, 0, 3.4, 1.7, 2.5]] },
+    { "name": "cockpit", "from": 0.6, "dur": 3, "sounds": [["jet", 1.6, 0.3, 0, 3.4, 1.7, 3]] },
+    { "name": "title", "from": 0, "dur": 4, "sounds": [["jet", 0.4, 0.7, 0, 4, 0.9, 1.4]] },
+    { "name": "launch", "from": 0, "dur": 3, "sounds": [["launch", 0.55, 0.7, 0.2], ["launch", 1.35, 0.7, 0.3]] },
+    { "name": "seeker", "from": 0.4, "dur": 4, "sounds": [["launch", 0, 0.5, -0.2], ["blast", 2.65, 1.0, 0, 1.2]] },
+    { "name": "guns", "from": 0.4, "dur": 3, "sounds": [["gun", 0.55, 0.8, 0, 1.0], ["blast", 1.45, 0.8, 0.2, 0.9]] },
+    { "name": "defend", "from": 0.4, "dur": 3, "sounds": [["jet", 1.3, 0.6, 0.2, 3.4, 1.7, 1.5]] },
+    { "name": "s400", "from": 0.4, "dur": 3, "sounds": [["launch", 0.3, 1.0, 0.1], ["launch", 1.5, 1.0, 0.1]] },
+    { "name": "dome", "from": 0, "dur": 3, "sounds": [["launch", 0.1, 0.8, 0], ["launch", 0.55, 0.8, 0.1], ["launch", 1.0, 0.8, 0.2], ["launch", 1.45, 0.7, 0]] },
+    { "name": "strike", "from": 0.4, "dur": 4, "sounds": [["blast", 1.27, 0.9, 0.2, 1.4], ["blast", 1.52, 0.9, 0, 1.4], ["blast", 1.82, 1.0, -0.1, 1.6], ["jet", 3.1, 0.6, 0.1, 3, 1.5, 1.1]] },
+    { "name": "salvo", "from": 0, "dur": 3, "sounds": [["launch", 0.5, 0.7, 0.2], ["launch", 1.05, 0.7, 0.2], ["launch", 1.6, 0.7, 0.3], ["launch", 2.15, 0.7, 0.3]] },
+    { "name": "skim", "from": 0, "dur": 5, "sounds": [["jet", 2.4, 0.45, -0.2, 5, 2.6, 2.6], ["blast", 3.0, 1.1, 0, 1.8]] },
+    { "name": "navy", "from": 0.2, "dur": 3, "sounds": [["launch", 0.2, 0.9, 0], ["launch", 1.0, 0.7, 0.4], ["launch", 1.8, 0.9, 0]] },
+    { "name": "jet1", "from": 0.2, "dur": 1, "sounds": [["jet", 0.3, 0.6, -0.3, 1.8, 0.7, 0.8]] },
+    { "name": "jet2", "from": 0.2, "dur": 1, "sounds": [["jet", 0.3, 0.6, 0.3, 1.8, 0.7, 0.8]] },
+    { "name": "jet3", "from": 0.2, "dur": 1, "sounds": [["jet", 0.3, 0.6, -0.3, 1.8, 0.7, 0.8]] },
+    { "name": "jet4", "from": 0.2, "dur": 1, "sounds": [["jet", 0.3, 0.6, 0.3, 1.8, 0.7, 0.8]] },
+    { "name": "jet5", "from": 0.2, "dur": 1, "sounds": [["jet", 0.3, 0.6, -0.3, 1.8, 0.7, 0.8]] },
+    { "name": "jet6", "from": 0.2, "dur": 1, "sounds": [["jet", 0.3, 0.6, 0.3, 1.8, 0.7, 0.8]] },
+    { "name": "jet7", "from": 0.2, "dur": 1, "sounds": [["jet", 0.3, 0.6, -0.3, 1.8, 0.7, 0.8]] },
+    { "name": "jet8", "from": 0.2, "dur": 1, "sounds": [["jet", 0.3, 0.6, 0.3, 1.8, 0.7, 0.8]] },
+    { "name": "hit", "from": 0.6, "dur": 3, "sounds": [["blast", 0.75, 1.0, 0, 1.0]] },
+    { "name": "crash", "from": 0.3, "dur": 4, "sounds": [["blast", 0, 0.4, 0, 0.6], ["blast", 2.25, 1.1, 0, 1.6]] },
+    { "name": "levels", "from": 0, "dur": 5 },
+    { "name": "finale", "from": 0, "dur": 8, "sounds": [["jet", 0.8, 0.5, 0, 4, 1.2, 2]] }
+  ]
+}

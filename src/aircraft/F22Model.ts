@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawAfterSky } from '../shaders/GlowPass';
 import { addAirframeDetail } from './AirframeDetail';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { TacticalDirector } from '../combat/TacticalDirector';
@@ -75,6 +76,8 @@ export class F22Model {
     this.leftTrailLine.frustumCulled = false;
     this.rightTrailLine.frustumCulled = false;
     this.vortexSceneGroup.add(this.leftTrailLine, this.rightTrailLine);
+    drawAfterSky(this.leftTrailLine, 0.5);
+    drawAfterSky(this.rightTrailLine, 0.5);
 
     this.setAircraft('f22');
   }
@@ -265,6 +268,7 @@ export class F22Model {
         }
       }
 
+      for (const o of pivot.children) if ((o as THREE.Mesh).material === this.abMaterial) drawAfterSky(o, 0.08);
       this.nozzlesHolder.add(pivot);
       this.nozzlePivots.push(pivot);
     }
@@ -298,6 +302,7 @@ export class F22Model {
     const machConeGeo = new THREE.ConeGeometry(6.0, 8.0, 36, 1, true);
     machConeGeo.rotateX(-Math.PI / 2);
     const machCone = new THREE.Mesh(machConeGeo, this.machConeMaterial);
+    drawAfterSky(machCone, 0.3);
     machCone.position.set(0, 0.12, 2.0);
     this.root.add(machCone);
 
@@ -305,6 +310,7 @@ export class F22Model {
       const vapGeo = new THREE.PlaneGeometry(4.0, 4.8, 10, 10);
       vapGeo.rotateX(-Math.PI / 2);
       const vapMesh = new THREE.Mesh(vapGeo, this.wingVaporMaterial);
+      drawAfterSky(vapMesh, 0.3);
       vapMesh.position.set(side * 3.1, 0.35, 1.3);
       vapMesh.rotation.y = -side * 0.42;
       this.root.add(vapMesh);

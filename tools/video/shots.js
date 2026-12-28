@@ -1,0 +1,324 @@
+/* Runs inside the game page. Takes over the clock, the controls and the camera. */
+(() => {
+  const s = window.__sim;
+  const c = s.combat;
+  const p = s.flight.state;
+  const Vec = p.position.constructor;
+  const Quat = p.quaternion.constructor;
+  const V = (x = 0, y = 0, z = 0) => new Vec(x, y, z);
+  const UP = V(0, 1, 0);
+  const W = 1920;
+  const H = 1080;
+  const FPS = 60;
+  const DT = 1 / FPS;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const ease = (x) => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
+  const mix = (a, b, k) => a + (b - a) * k;
+
+  // --- clock ---------------------------------------------------------------
+  const raf = window.requestAnimationFrame.bind(window);
+  const realNow = performance.now.bind(performance);
+  let pending = null;
+  let frozen = false;
+  let clock = 0;
+  window.requestAnimationFrame = (fn) => {
+    if (!frozen) return raf(fn);
+    pending = fn;
+    return 0;
+  };
+  performance.now = () => (frozen ? clock : realNow());
+  const freeze = async () => {
+    if (frozen) return;
+    clock = realNow();
+    frozen = true;
+    while (!pending) await sleep(5);
+  };
+  const frame = (dt) => {
+    clock += dt * 1000;
+    const fn = pending;
+    pending = null;
+    fn(clock);
+  };
+
+  // --- pilot ---------------------------------------------------------------
+  const idle = {
+    pitch: 0, roll: 0, yaw: 0, throttleDelta: 0, throttleDirect: 0.8, airbrake: false, fireGun: false, launchMissilePressed: false,
+    deployCountermeasurePressed: false, cycleTargetPressed: false, mouseAimWorldDir: null, mouseActive: false, freeLookYaw: 0, freeLookPitch: 0,
+  };
+  let ctrl = { ...idle };
+  s.inputs.poll = () => ctrl;
+  const dirOf = (hdg, pitch = 0) => {
+    const h = (hdg * Math.PI) / 180;
+    const e = (pitch * Math.PI) / 180;
+    return V(Math.sin(h) * Math.cos(e), Math.sin(e), -Math.cos(h) * Math.cos(e));
+  };
+  const look = (dir, bank = 0) => {
+    const cam = s.cameraRig.camera;
+    const m = cam.matrix.clone().lookAt(V(), dir, UP);
+    const q = new Quat().setFromRotationMatrix(m);
+    return q.multiply(new Quat().setFromAxisAngle(V(0, 0, 1), (-bank * Math.PI) / 180));
+  };
+  const place = (pos, hdg, speed, pitch = 0, bank = 0) => {
+    s.flight.resetSortie(pos, hdg, speed);
+    const d = dirOf(hdg, pitch);
+    p.quaternion.copy(look(d, bank));
+    p.velocity.copy(d).multiplyScalar(speed);
+    s.aircraftMesh.clearTrails();
+  };
+  const fly = (dir, throttle = 0.8, extra = {}) => { ctrl = { ...idle, mouseActive: true, mouseAimWorldDir: dir, throttleDirect: throttle, ...extra }; };
+  const put = (v, pos, dir, bank = 0, speed = v.speedMps) => {
+    v.position.copy(pos);
+    v.quaternion.copy(look(dir, bank));
+    v.velocity.copy(dir).multiplyScalar(speed);
+    if (v.mesh) { v.mesh.position.copy(pos); v.mesh.quaternion.copy(v.quaternion); }
+  };
+  const ground = (x, z) => Math.max(s.world.currentTheater.waterLevelM, s.world.sampleHeight(x, z));
+
+  // --- camera --------------------------------------------------------------
+  let shotCam = null;
+  let shotT = 0;
+  const cam = s.cameraRig.camera;
+  const update = s.cameraRig.update.bind(s.cameraRig);
+  s.cameraRig.update = (...a) => { if (shotCam) shotCam(shotT); else update(...a); };
+  s.cameraRig.watchLoss = () => { if (shotCam) shotCam(shotT); };
+  const aimCam = (pos, at, fov, roll = 0, shake = 0) => {
+    const t = shotT;
+    const wob = V(Math.sin(t * 7.1) + Math.sin(t * 13.7), Math.cos(t * 8.3) + Math.sin(t * 17.1), 0).multiplyScalar(0.0011 + shake);
+    cam.position.copy(pos);
+    cam.quaternion.copy(look(at.clone().sub(pos).normalize(), roll));
+    cam.quaternion.multiply(new Quat(wob.x, wob.y, 0, 1).normalize());
+    cam.fov = fov;
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+  };
+  /** A point fixed to a body: right, up, forward. */
+  const rel = (body, r, u, f) => V(r, u, -f).applyQuaternion(body.quaternion).add(body.position);
+
+  // --- picture -------------------------------------------------------------
+  const out = document.createElement('canvas');
+  out.width = W;
+  out.height = H;
+  const g = out.getContext('2d');
+  const FONT = '"Avenir Next Condensed", "Helvetica Neue", sans-serif';
+  const spaced = (text, x, y, size, weight, gap, align = 'left', color = '#fff') => {
+    g.font = `${weight} ${size}px ${FONT}`;
+    g.letterSpacing = `${gap}px`;
+    g.fillStyle = color;
+    g.textAlign = 'left';
+    const w = g.measureText(text).width - gap;
+    const x0 = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+    g.fillText(text, x0, y);
+    g.letterSpacing = '0px';
+    return w;
+  };
+  const caption = (title, sub, t, dur) => {
+    const a = ease(t / 0.35) * ease((dur - t) / 0.35);
+    g.save();
+    g.globalAlpha = a;
+    g.shadowColor = 'rgba(0,0,0,0.75)';
+    g.shadowBlur = 18;
+    const x = 120 - 24 * (1 - ease(t / 0.5));
+    g.fillStyle = '#ff9d3c';
+    g.fillRect(x, 812, 5, 86);
+    spaced(title, x + 26, 860, 58, 700, 6);
+    spaced(sub, x + 28, 896, 27, 500, 1.5, 'left', 'rgba(255,255,255,0.88)');
+    g.restore();
+  };
+  const compose = (shot, t) => {
+    g.globalAlpha = 1;
+    g.drawImage(document.getElementById('sim-canvas'), 0, 0, W, H);
+    if (shot.hud) g.drawImage(document.getElementById('hud-canvas'), 0, 0, W, H);
+    const v = g.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, H * 1.05);
+    v.addColorStop(0, 'rgba(0,0,0,0)');
+    v.addColorStop(1, 'rgba(0,0,0,0.42)');
+    g.fillStyle = v;
+    g.fillRect(0, 0, W, H);
+    if (!shot.hud) {
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, W, 132);
+      g.fillRect(0, H - 132, W, 132);
+    }
+    if (shot.title) caption(shot.title, shot.sub, t, shot.dur);
+    shot.over?.(t);
+    const black = Math.max(shot.fadeIn ? 1 - ease(t / shot.fadeIn) : 0, shot.fadeOut ? 1 - ease((shot.dur - t) / shot.fadeOut) : 0);
+    if (black > 0) { g.fillStyle = `rgba(0,0,0,${black})`; g.fillRect(0, 0, W, H); }
+    const white = shot.flash === false ? 0 : Math.max(0, 0.32 - t * 2.4);
+    if (white > 0 && !shot.fadeIn) { g.fillStyle = `rgba(255,255,255,${white})`; g.fillRect(0, 0, W, H); }
+  };
+
+  // --- stage ---------------------------------------------------------------
+  const clear = () => {
+    c.activeScenario = { ...c.activeScenario, id: 'free_mach_run', respawnWaves: false, title: '' };
+    c.clearAllEntities();
+    c.fires = [];
+    c.playerDown = false;
+    c.missionLost = false;
+    c.lockedTargetId = null;
+    c.radarLockProgress = 0;
+    c.ewMode = 'STBY';
+    c.hostileCounterspaceTimer = 999;
+    c.show3dNcwLinks = false;
+    c.ncwLinksGroup.visible = false;
+    c.commsFeed.length = 0;
+    c.rearmPlayer();
+    s.sortieSeq++;
+  };
+  const jet = (glb, faction = 'hostile', label = glb) => {
+    const v = c.spawnVector({ callsign: 'X', typeLabel: label, faction, kind: 'fighter', aircraftGlbKey: glb, position: V(0, 5000, 0), headingDeg: 0, speedMps: 250 });
+    v.fireCooldown = 999;
+    v.flaresLeft = 0;
+    return v;
+  };
+  const unit = (kind, label, faction, x, z, extra = {}) => {
+    const v = c.spawnVector({ callsign: 'U', typeLabel: label, faction, kind, position: V(x, kind === 'ship' ? s.world.currentTheater.waterLevelM : ground(x, z) + 4, z), headingDeg: 0, speedMps: 0, ...extra });
+    v.fireCooldown = 999;
+    v.strikeTimer = 999;
+    return v;
+  };
+  const mine = () => c.munitions.filter((m) => m.ownerId === 'player' && m.kind !== 'FLARE' && m.kind !== 'BULLET').pop();
+  const hidePlayer = (y = 9000) => { place(V(0, y, 40000), 0, 250); s.aircraftMesh.root.visible = false; };
+
+  // The detailed terrain normally follows the player's jet. In the film it follows the camera.
+  const worldUpdate = s.world.update.bind(s.world);
+  s.world.update = (eye, jetPos, time) => worldUpdate(eye, shotCam ? eye : jetPos, time);
+
+  /** A gently sloping spot in direct sunlight near the given point. */
+  const litSpot = (cx, cz, radius, maxSlope = 0.35) => {
+    const sun = s.world.sunDirection;
+    const h = s.world.sampleHeight;
+    let best = null;
+    let score = -Infinity;
+    for (let k = 0; k < 900; k++) {
+      const r = radius * Math.sqrt(k / 900);
+      const x = cx + Math.cos(k * 2.39996) * r;
+      const z = cz + Math.sin(k * 2.39996) * r;
+      const y = h(x, z);
+      if (y < s.world.currentTheater.waterLevelM + 12) continue;
+      const gx = (h(x + 40, z) - h(x - 40, z)) / 80;
+      const gz = (h(x, z + 40) - h(x, z - 40)) / 80;
+      const slope = Math.hypot(gx, gz);
+      if (slope > maxSlope) continue;
+      let shade = false;
+      for (let d = 60; d < 9000 && !shade; d *= 1.18) shade = y + 6 + sun.y * d < h(x + sun.x * d, z + sun.z * d);
+      if (shade) continue;
+      const light = V(-gx, 1, -gz).normalize().dot(sun);
+      const v = light * 2 - slope - r / radius * 0.4;
+      if (v > score) { score = v; best = V(x, y, z); }
+    }
+    return best ?? V(cx, h(cx, cz), cz);
+  };
+
+  window.film = { litSpot, s, c, p, V, UP, clamp, ease, mix, dirOf, look, place, fly, put, ground, aimCam, rel, spaced, g, W, H, DT, clear, jet, unit, mine, hidePlayer, cam, setCtrl: (o) => (ctrl = { ...idle, ...o }) };
+  const shots = {};
+  window.addShots = (o) => Object.assign(shots, o);
+
+  let stage = '';
+  const setStage = async (theater, sun, azimuth, clouds) => {
+    if (stage !== theater) {
+      frozen = false;
+      s.lastFrameMs = realNow();
+      if (pending) { const f = pending; pending = null; raf(f); }
+      const cfg = s.world.currentTheater;
+      s.loadTheaterAndSortie(theater, 'free_mach_run');
+      if (cfg !== s.world.currentTheater || !stage) await sleep(4500);
+      stage = theater;
+    }
+    s.world.currentTheater.sunAzimuthDeg = azimuth ?? s.world.currentTheater.sunAzimuthDeg;
+    s.world.setSunElevation(sun);
+    if (clouds !== undefined) s.world.setCloudCoverage(clouds);
+  };
+
+  const draw = s.composer.render.bind(s.composer);
+  window.filmShot = async (name, mode, stills = []) => {
+    const shot = shots[name];
+    if (!shot) throw new Error(`no shot ${name}`);
+    let seed = shot.seed ?? 7;
+    Math.random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+    await setStage(shot.theater, shot.sun, shot.az, shot.clouds);
+    s.composer.render = draw;
+    s.applyGraphicsQuality('ultra');
+    s.lowerResolutionIfSlow = () => {};
+    s.combat.setDifficulty(shot.level ?? 'real');
+    s.flight.rules = { ...c.difficulty, groundAvoidance: 'none', overstress: false };
+    if (shot.jet) s.selectPlayableAircraft(shot.jet);
+    clear();
+    ctrl = { ...idle };
+    shotCam = null;
+    s.cameraRig.setMode(shot.view ?? 'chase');
+    const ctx = {};
+    shot.setup?.(ctx);
+    // Let models and textures arrive while the world runs normally.
+    for (let i = 0; i < (shot.warm ?? 26); i++) { if (frozen) frame(DT); p.hp = p.maxHp; p.position.y = Math.max(p.position.y, 4000); await sleep(60); }
+    await freeze();
+    seed = shot.seed ?? 7;
+    shotT = 0;
+    shotCam = shot.cam ? (t) => shot.cam(t, ctx) : null;
+    c.munitions.forEach((m) => m.mesh && c.group.remove(m.mesh));
+    c.munitions.length = 0;
+    c.effects.clear();
+    s.aircraftMesh.root.visible = true;
+    shot.start?.(ctx);
+    for (let i = 0; i < 40; i++) {
+      frame(0.00001);
+      if (i % 10 === 0) await sleep(20);
+    }
+    const n = Math.round(shot.dur * FPS);
+    let encoder = null;
+    const chunks = [];
+    let meta = null;
+    if (mode === 'shoot') {
+      encoder = new VideoEncoder({
+        output: (ch, m) => {
+          const d = new Uint8Array(ch.byteLength);
+          ch.copyTo(d);
+          chunks.push({ d, key: ch.type === 'key', ts: ch.timestamp });
+          if (m?.decoderConfig?.description && !meta) meta = { ...m.decoderConfig, description: Array.from(new Uint8Array(m.decoderConfig.description)) };
+        },
+        error: (e) => console.error(e),
+      });
+      encoder.configure({ codec: 'avc1.640033', width: W, height: H, bitrate: 13_000_000, framerate: FPS, latencyMode: 'quality', avc: { format: 'avc' } });
+    }
+    const cells = 8;
+    const sheet = document.createElement('canvas');
+    sheet.width = 480 * 4;
+    sheet.height = 270 * 2;
+    const sg = sheet.getContext('2d');
+    let cell = 0;
+    const log = [];
+    for (let i = 0; i < n; i++) {
+      shotT = i * DT;
+      shot.step?.(shotT, ctx);
+      // A check only draws every third frame; the game itself still runs every one.
+      s.composer.render = encoder || i % 3 === 0 ? draw : () => {};
+      frame(DT * (shot.slow ?? 1));
+      if (encoder || i % 3 === 0) compose(shot, shotT);
+      for (const st of stills) if (i === Math.round((st * FPS) / 3) * 3) await saveFile(`${name}-${st}.jpg`, out.toDataURL('image/jpeg', 0.9).split(',')[1], false);
+      if (shot.log && i % 30 === 0) log.push(shot.log(ctx));
+      if (i >= ((cell + 0.5) * n) / cells && cell < cells) {
+        sg.drawImage(out, (cell % 4) * 480, Math.floor(cell / 4) * 270, 480, 270);
+        cell++;
+      }
+      if (encoder) {
+        const vf = new VideoFrame(out, { timestamp: Math.round((i * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
+        encoder.encode(vf, { keyFrame: i % 120 === 0 });
+        vf.close();
+        while (encoder.encodeQueueSize > 6) await sleep(2);
+      } else if (i % 20 === 0) await sleep(0);
+    }
+    const b64 = (u8) => { let t = ''; for (let i = 0; i < u8.length; i += 32768) t += String.fromCharCode(...u8.subarray(i, i + 32768)); return btoa(t); };
+    await saveFile(`${name}.jpg`, sheet.toDataURL('image/jpeg', 0.86).split(',')[1], false);
+    if (encoder) {
+      await encoder.flush();
+      encoder.close();
+      const total = chunks.reduce((a, k) => a + k.d.length, 0);
+      const all = new Uint8Array(total);
+      let o = 0;
+      const index = chunks.map((k) => { all.set(k.d, o); o += k.d.length; return [k.d.length, k.key ? 1 : 0]; });
+      for (let i = 0; i < total; i += 3 * 1048576) await saveFile(`${name}.h264`, b64(all.subarray(i, Math.min(total, i + 3 * 1048576))), i > 0);
+      await saveFile(`${name}.json`, btoa(JSON.stringify({ meta, index, frames: n })), false);
+      return { frames: n, mb: +(total / 1e6).toFixed(1), log };
+    }
+    return { frames: n, log };
+  };
+})();

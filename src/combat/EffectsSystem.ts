@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { drawAfterSky } from '../shaders/GlowPass';
 
-const MAX_PARTICLES = 2400;
+const MAX_PARTICLES = 3600;
 
 /** Blend 0 = pure additive light (fire, sparks), 1 = opaque smoke. */
 interface Particle {
@@ -38,6 +39,8 @@ const VERT = /* glsl */ `
     vec2 q = mat2(c, s, -s, c) * position.xy * aPosSize.w;
     vec4 mv = viewMatrix * vec4(aPosSize.xyz, 1.0);
     mv.xy += q;
+    // A puff right in front of the lens would fill the screen, so it thins out instead.
+    vColor.a *= smoothstep(0.5, 1.8, length(mv.xyz) / max(aPosSize.w, 0.01));
     gl_Position = projectionMatrix * mv;
   }
 `;
@@ -60,6 +63,8 @@ const FRAG = /* glsl */ `
     if (d > 1.0) discard;
     float puff = n(vUv2 * 2.6 + vSeed * 7.0) * 0.65 + n(vUv2 * 6.1 - vSeed * 3.0) * 0.35;
     float body = smoothstep(1.0, 0.15, d + (puff - 0.5) * mix(0.75, 1.9, step(0.01, vSmoke) * step(vSmoke, 0.3)) * step(0.01, vSmoke)) * smoothstep(1.0, 0.72, d);
+    // Pure light has a bright centre and no edge.
+    if (vSmoke < 0.01) body = pow(max(0.0, 1.0 - d), 1.8) * 1.6;
     float lit = mix(1.0, 0.62 + 0.55 * puff + 0.22 * vUv2.y, vSmoke);
     float a = body * vColor.a;
     gl_FragColor = vec4(vColor.rgb * lit * a, a * vSmoke);
@@ -102,6 +107,7 @@ export class EffectsSystem {
     this.mesh = new THREE.Mesh(this.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
+    drawAfterSky(this.mesh, 3);
   }
 
   public get count(): number {
@@ -135,17 +141,40 @@ export class EffectsSystem {
   public missileTrail(from: THREE.Vector3, to: THREE.Vector3, scale: number, motorOn: boolean): void {
     if (!motorOn) return;
     const len = from.distanceTo(to);
-    const n = Math.min(2, Math.max(1, Math.ceil(len / (22 * scale))));
+    const n = Math.min(5, Math.max(1, Math.ceil(len / (8 * scale))));
     for (let i = 0; i < n; i++) {
       const pos = from.clone().lerp(to, (i + Math.random()) / n);
-      this.add({ pos, life: 5.5, size0: 2.2 * scale, size1: 15 * scale, r: 0.085, g: 0.088, b: 0.095, alpha: 0.42 });
+      this.add({ pos, life: 4.6, size0: 2.8 * scale, size1: 15 * scale, r: 0.13, g: 0.132, b: 0.138, alpha: 0.55 });
     }
     this.add({ pos: to.clone(), life: 0.07, size0: 5 * scale, r: 1.1, g: 0.62, b: 0.25, alpha: 0.9, smoke: 0 });
   }
 
   public flareGlow(pos: THREE.Vector3): void {
-    this.add({ pos: pos.clone(), life: 0.09, size0: 9, r: 1.6, g: 1.05, b: 0.5, alpha: 1, smoke: 0 });
+    this.add({ pos: pos.clone(), life: 0.09, size0: 2.2, r: 2.2, g: 1.7, b: 1.0, alpha: 1, smoke: 0 });
+    this.add({ pos: pos.clone(), life: 0.09, size0: 7, r: 0.5, g: 0.26, b: 0.09, alpha: 0.5, smoke: 0 });
     this.add({ pos: pos.clone(), life: 2.4, size0: 1.4, size1: 7, r: 0.08, g: 0.08, b: 0.085, alpha: 0.3 });
+  }
+
+  /** Flash and a rolling bank of exhaust smoke where a missile leaves its launcher. */
+  public launchBlast(pos: THREE.Vector3): void {
+    this.add({ pos: pos.clone(), life: 0.2, size0: 26, r: 1.3, g: 0.75, b: 0.3, alpha: 1, smoke: 0.2 });
+    for (let i = 0; i < 22; i++) {
+      const a = Math.random() * 6.28;
+      const out = 6 + Math.random() * 17;
+      this.add({
+        pos: pos.clone().add(new THREE.Vector3(0, -4 + Math.random() * 9, 0)),
+        vel: new THREE.Vector3(Math.cos(a) * out, 1 + Math.random() * 7, Math.sin(a) * out),
+        life: 3.4 + Math.random() * 3,
+        size0: 5,
+        size1: 20 + Math.random() * 14,
+        r: 0.085,
+        g: 0.08,
+        b: 0.075,
+        alpha: 0.5,
+        drag: 1.1,
+        rise: 1.5,
+      });
+    }
   }
 
   /** Flames streaming off a burning aircraft or wreck. */
@@ -205,7 +234,7 @@ export class EffectsSystem {
   }
 
   public explosion(pos: THREE.Vector3, radius: number): void {
-    this.add({ pos: pos.clone(), life: 0.16, size0: radius * 3.4, r: 2.2, g: 1.7, b: 1.0, alpha: 1, smoke: 0 });
+    this.add({ pos: pos.clone(), life: 0.13, size0: radius * 2.1, r: 1.5, g: 1.0, b: 0.5, alpha: 0.9, smoke: 0 });
     const rnd = () => new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.35, Math.random() - 0.5);
     for (let i = 0; i < 12; i++) {
       this.add({

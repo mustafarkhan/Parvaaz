@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawAfterSky } from '../shaders/GlowPass';
 import { hitAirframe, newAirframe } from '../physics/AirframeDamage';
 import { DIFFICULTIES, DifficultyId, DifficultyProfile } from './Difficulty';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -398,6 +399,7 @@ export class TacticalDirector {
         new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false })
       );
       seg.frustumCulled = false;
+      drawAfterSky(seg, 1);
       return seg;
     };
 
@@ -2730,6 +2732,7 @@ export class TacticalDirector {
     const mesh = createMissileModel(v.missileShield === 'high' ? 'long' : 'medium');
     mesh.position.copy(v.position).add(new THREE.Vector3(0, 6, 0));
     this.group.add(mesh);
+    this.effects.launchBlast(mesh.position);
     this.interceptors.push({
       mesh,
       velocity: inbound.position.clone().sub(mesh.position).normalize().add(new THREE.Vector3(0, 0.6, 0)).normalize().multiplyScalar(160),
@@ -3148,6 +3151,7 @@ export class TacticalDirector {
 
   private launchSam(sam: VectorEntity, targetId: string): void {
     const spawnPos = sam.position.clone().add(new THREE.Vector3(0, 14, 0));
+    this.effects.launchBlast(spawnPos);
     const mesh = createMissileModel('long');
     mesh.scale.setScalar(1.4);
     mesh.position.copy(spawnPos);
@@ -3748,6 +3752,7 @@ export class TacticalDirector {
       const award = byPlayer ? ` (+${pts} PTS)` : '';
 
       if (target.mesh) {
+        target.mesh.getObjectByName('wake')?.removeFromParent();
         if (target.isNaval) this.wrecks.push({ mesh: target.mesh, age: 0, naval: true });
         else if (!target.isGround && target.kind !== 'decoy')
           this.wrecks.push({
@@ -3805,6 +3810,7 @@ export class TacticalDirector {
   /** Allied losses cost points, and losing the AWACS or the drone also costs what it was seeing. */
   private loseFriendly(v: VectorEntity, playerPos: THREE.Vector3): void {
     if (v.mesh) {
+      v.mesh.getObjectByName('wake')?.removeFromParent();
       if (v.isNaval) this.wrecks.push({ mesh: v.mesh, age: 0, naval: true });
       else if (!v.isGround && v.kind !== 'decoy') this.wrecks.push({ mesh: v.mesh, age: 0, naval: false, velocity: v.velocity.clone(), spin: 1.8 });
       else this.group.remove(v.mesh);

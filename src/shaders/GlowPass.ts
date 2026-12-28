@@ -1,0 +1,132 @@
+import * as THREE from 'three';
+import { Pass } from 'postprocessing';
+
+/** Objects on this layer are skipped by the main pass and drawn after the sky and clouds. */
+const GLOW_LAYER = 2;
+
+const shared = {
+  uGlowOn: { value: 0 },
+  uGlowDepth: { value: null as THREE.Texture | null },
+  uGlowClouds: { value: null as THREE.Texture | null },
+  uGlowCloudDistance: { value: null as THREE.Texture | null },
+  uGlowSize: { value: new THREE.Vector2(1, 1) },
+  uGlowNearFar: { value: new THREE.Vector2(1, 1000) },
+};
+
+const SEEN = /* glsl */ `
+  uniform float uGlowOn;
+  uniform sampler2D uGlowDepth;
+  uniform sampler2D uGlowClouds;
+  uniform sampler2D uGlowCloudDistance;
+  uniform vec2 uGlowSize;
+  uniform vec2 uGlowNearFar;
+  float glowDistance(float d) {
+    return uGlowNearFar.x * uGlowNearFar.y / (uGlowNearFar.y - d * (uGlowNearFar.y - uGlowNearFar.x));
+  }
+  float glowSeen(float soft) {
+    if (uGlowOn < 0.5) return 1.0;
+    vec2 at = gl_FragCoord.xy / uGlowSize;
+    float mine = glowDistance(gl_FragCoord.z);
+    float d = texture2D(uGlowDepth, at).r;
+    float seen = d >= 1.0 ? 1.0 : smoothstep(-0.02 * soft, soft, glowDistance(d) - mine + mine * 0.0004);
+    if (mine > 90.0) {
+      float cloud = texture2D(uGlowClouds, at).a;
+      float front = texture2D(uGlowCloudDistance, at).r;
+      seen *= 1.0 - cloud * smoothstep(0.85, 1.15, mine / max(front, 1.0));
+      seen *= exp(-mine / 45000.0);
+    }
+    return seen;
+  }
+`;
+
+/**
+ * The sky and clouds are painted over every pixel that has no depth, which erased smoke, flames and trails seen
+ * against them. This moves an object to a pass that runs afterwards and hides it behind solid things by hand.
+ * `soft` is the distance in metres over which it fades where it meets a surface.
+ */
+export function drawAfterSky(object: THREE.Object3D, soft: number): void {
+  object.layers.set(GLOW_LAYER);
+  const mat = (object as THREE.Mesh).material as THREE.Material;
+  if (mat.userData.afterSky) return;
+  mat.userData.afterSky = true;
+  const premultiplied = mat.blending === THREE.CustomBlending;
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, shared);
+    const f = sh.fragmentShader;
+    const start = f.indexOf('void main()');
+    const end = f.lastIndexOf('}');
+    const fade = `gl_FragColor${premultiplied ? '' : '.a'} *= glowSeen(${soft.toFixed(3)});\n`;
+    sh.fragmentShader = f.slice(0, start) + SEEN + f.slice(start, end) + fade + f.slice(end);
+  };
+  mat.customProgramCacheKey = () => `after-sky-${soft}-${premultiplied}`;
+}
+
+export interface CloudBuffers {
+  colour: THREE.Texture | null;
+  distance: THREE.Texture | null;
+}
+
+export class GlowPass extends Pass {
+  private readonly view = new THREE.Scene();
+  private readonly nothing = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+
+  constructor(
+    private readonly objects: THREE.Object3D[],
+    private readonly eye: THREE.PerspectiveCamera,
+    private readonly clouds: () => CloudBuffers
+  ) {
+    super('GlowPass');
+    this.needsSwap = false;
+    this.needsDepthTexture = true;
+    this.view.matrixWorldAutoUpdate = false;
+    this.nothing.needsUpdate = true;
+  }
+
+  public override setDepthTexture(texture: THREE.Texture): void {
+    shared.uGlowDepth.value = texture;
+  }
+
+  public override setSize(width: number, height: number): void {
+    shared.uGlowSize.value.set(width, height);
+  }
+
+  public override render(renderer: THREE.WebGLRenderer, inputBuffer: THREE.WebGLRenderTarget): void {
+    // Borrow the objects without taking them away from their real parents.
+    this.view.children = this.objects.flatMap((o) => this.visibleGlow(o));
+    if (!this.view.children.length) return;
+    const { colour, distance } = this.clouds();
+    shared.uGlowClouds.value = colour ?? this.nothing;
+    shared.uGlowCloudDistance.value = distance ?? this.nothing;
+    shared.uGlowNearFar.value.set(this.eye.near, this.eye.far);
+    shared.uGlowOn.value = 1;
+    const mask = this.eye.layers.mask;
+    const shadows = renderer.shadowMap.autoUpdate;
+    this.eye.layers.set(GLOW_LAYER);
+    renderer.shadowMap.autoUpdate = false;
+    const clears = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.setRenderTarget(inputBuffer);
+    renderer.clearDepth();
+    renderer.render(this.view, this.eye);
+    renderer.autoClear = clears;
+    this.eye.layers.mask = mask;
+    renderer.shadowMap.autoUpdate = shadows;
+    shared.uGlowOn.value = 0;
+    this.view.children = [];
+  }
+
+  private visibleGlow(root: THREE.Object3D): THREE.Object3D[] {
+    for (let o: THREE.Object3D | null = root; o; o = o.parent) if (!o.visible) return [];
+    const found: THREE.Object3D[] = [];
+    root.traverseVisible((o) => {
+      // Children are listed one by one, so only leaves may be borrowed.
+      if (o.layers.mask === 1 << GLOW_LAYER && !o.children.length) found.push(o);
+    });
+    return found;
+  }
+}
+
+/** For cameras other than the player's, which have no sky pass to wait for. */
+export function alsoSeesGlow(camera: THREE.Camera): void {
+  camera.layers.enable(GLOW_LAYER);
+}

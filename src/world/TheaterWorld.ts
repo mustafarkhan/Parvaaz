@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { CloudBuffers } from '../shaders/GlowPass';
 import {
   AerialPerspectiveEffect,
   PrecomputedTexturesGenerator,
@@ -293,6 +294,13 @@ export class TheaterWorld {
   private terrainMesh: THREE.Mesh;
   private waterMesh: THREE.Mesh;
   private landmarksGroup = new THREE.Group();
+
+  /** The finished cloud picture and how far away the clouds in it are. */
+  public cloudBuffers(): CloudBuffers {
+    const march = this.cloudsEffect.cloudsPass as unknown as { currentRenderTarget?: { depthVelocity?: THREE.Texture } };
+    const distance = march.currentRenderTarget?.depthVelocity ?? null;
+    return { colour: distance ? (this.cloudsEffect.atmosphereOverlay?.map ?? null) : null, distance };
+  }
 
   constructor(
     scene: THREE.Scene,

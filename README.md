@@ -1,5 +1,7 @@
 # Parvaaz — WebGL2 Multinational Air, EW & Network-Centric Combat Simulator
 
+**[Watch the 78-second demo video](docs/video/parvaaz-demo.mp4)**. It is filmed inside the game by `tools/video`, with an original score.
+
 A browser flight-combat sim on **Three.js / WebGL2**: a custom 6-DoF flight model, custom GLSL shaders,
 live-synthesised WebAudio jet sound, and a network-centric battlespace (AWACS, Link-16, IADS, electronic warfare).
 

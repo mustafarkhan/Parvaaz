@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GlowPass } from './shaders/GlowPass';
 import { DIFFICULTIES, DifficultyId } from './combat/Difficulty';
 import {
   BlendFunction,
@@ -133,6 +134,14 @@ class AlpineRaptorEngine {
         this.world.cloudsEffect,
         this.world.aerialPerspective,
         new SanitizeEffect()
+      )
+    );
+
+    this.composer.addPass(
+      new GlowPass(
+        [this.combat.group, this.aircraftMesh.root, this.aircraftMesh.vortexSceneGroup],
+        this.cameraRig.camera,
+        () => this.world.cloudBuffers()
       )
     );
 
@@ -555,7 +564,7 @@ class AlpineRaptorEngine {
   }
 
   private tick(nowMs: number): void {
-    const dt = Math.min((nowMs - this.lastFrameMs) / 1000, 0.05);
+    const dt = Math.max(0, Math.min((nowMs - this.lastFrameMs) / 1000, 0.05));
     this.lastFrameMs = nowMs;
     this.elapsedSec += dt;
 

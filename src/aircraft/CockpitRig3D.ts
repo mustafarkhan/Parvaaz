@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { alsoSeesGlow } from '../shaders/GlowPass';
 import { PlayableAircraftSpec } from './AircraftRegistry';
 import { TacticalDirector } from '../combat/TacticalDirector';
 import { CockpitStyle, ControlInputs, FlightState } from '../types/sim';
@@ -468,6 +469,7 @@ export class CockpitRig3D {
     if (this.podAccum < 0.12) return;
     this.podAccum = 0;
     const cam = this.podCamera;
+    alsoSeesGlow(cam);
     cam.position.set(0, -1.6, -3).applyQuaternion(state.quaternion).add(state.position);
     const target = combat.getLockedTarget();
     if (target) {
