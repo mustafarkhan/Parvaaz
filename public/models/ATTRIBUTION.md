@@ -14,17 +14,17 @@ Created by **[bohmerang](https://sketchfab.com/bohmerang)** under
 | `f-22.glb` | F-22 Raptor | original |
 | `f-35.glb` | F-35 Lightning II | original |
 | `f-15.glb` | F-15 Eagle | original |
-| `f-16.glb` | F-16 Fighting Falcon | original; its `cockpit_2` interior mesh is reused in `j-20.glb` |
+| `f-16.glb` | F-16 Fighting Falcon | original |
 | `a-10.glb` | A-10 Thunderbolt II | original |
 | `su-57.glb` | Su-57 Felon | original |
 | `su-35.glb` | Su-35 Flanker-E | original |
 | `eurofighter.glb` | Eurofighter Typhoon | repacked, textures downsampled to 1024² (obtained via `Harim-99/2024-Theta-HackaTon`) |
 | `rafale.glb` | Dassault Rafale M | repacked, textures downsampled to 1024² (obtained via `ahadsts9901/threejs-with-nextjs`) |
 
-## 2. Chengdu J-20B — MSFS 2020 community model (`h0rnb1ll/mighty-dragon`)
-- `j-20.glb` — repacked from the GitHub repo `h0rnb1ll/mighty-dragon` (MSFS extensions stripped, DirectX→OpenGL
-  normal maps, helper/FX nodes collapsed, cockpit interior added from `f-16.glb`).
-- **License: not stated in the downloaded files — verify with the author before public/commercial redistribution.**
+## 2. Chengdu J-20 by `42manako` — CC BY-NC 4.0 (non-commercial)
+- `j-20.glb` — [Chengdu J-20](https://sketchfab.com/3d-models/chengdu-j-20-224b80788fd84ca2aff5cd0ec824f784) by
+  [42manako](https://sketchfab.com/42manako) under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
+  Changed by `tools/bake/bake_models.mjs`: scaled to real length, brightened, canopy tinted.
 
 ## 3. Tacview 3D object meshes (`Vyrtuoz/Tacview` data repository)
 Repacked into glTF with crease-angle normals and PBR materials:
@@ -40,7 +40,7 @@ Repacked into glTF with crease-angle normals and PBR materials:
 ## Rebuilding
 `node tools/fetch_authentic_assets.mjs` (downloads sources to `/tmp/parvaaz_raw`) then
 `python3 tools/pack_authentic_glbs.py` (packs the aircraft and units of sections 1 to 3 and writes a QA sheet). These scripts
-also rebuild older `j-35.glb`, `j-10c.glb` and `jf-17.glb` files: run `tools/bake/bake_models.mjs` afterwards.
+also rebuild older `j-20.glb`, `j-35.glb`, `j-10c.glb` and `jf-17.glb` files: run `tools/bake/bake_models.mjs` afterwards.
 - Warship models (`src/combat/ShipModels.ts`), smoke and explosion effects, and `public/clouds/blue_noise_128.bin`
   (`tools/bake_blue_noise.py`).
 

@@ -29,6 +29,7 @@ export const MODELS = {
       { at: [0.01, -1.27, -3.05], size: [0.46, 0.27, 1.15], color: 0xaebcc4 },
       { at: [0.24, -0.44, -5.55], size: [0.12, 0.13, 0.15], color: 0x15181c, rough: 0.15 },
     ] },
+  'j-20': { src: 'j20', noseX: true, nose: [0, 1], exact: true, length: 21.2, canopy: 0x2a2820, grade: { sat: 1, gain: 1.12 } },
   'su-30': { src: 'su30', noseX: true, nose: [1, 0], exact: true, length: 21.94, canopy: 0x20262c, drop: '^ *Plumes' },
   'units/burke': { src: 'burke', nose: [0, 1], exact: true, length: 155.3, keepY: true, rough: 0.7, metal: 0.15, grade: { sat: 0.9, gain: 1.35 } },
   // The missile file holds six rounds side by side; `pick` is the x range of one.
