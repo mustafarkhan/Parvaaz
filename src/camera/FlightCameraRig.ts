@@ -10,6 +10,7 @@ export class FlightCameraRig {
   private smoothedPos = new THREE.Vector3();
   private smoothedQuat = new THREE.Quaternion();
   private initialized = false;
+  private lossView: { pos: THREE.Vector3; vel: THREE.Vector3 } | null = null;
   private gHeadOffset = new THREE.Vector3();
   private lagAngles = new THREE.Vector2();
 
@@ -48,6 +49,41 @@ export class FlightCameraRig {
   public resize(aspect: number): void {
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** Watches a lost jet fall, from a point that slows down behind it, and stays well back from the impact. */
+  public watchLoss(dt: number, state: FlightState, ground: (x: number, z: number) => number, timeSec: number): void {
+    if (!this.lossView) {
+      const side = new THREE.Vector3(1, 0, 0).applyQuaternion(state.quaternion).setY(0).normalize();
+      this.lossView = {
+        pos: this.camera.position.clone().addScaledVector(side, 14).add(new THREE.Vector3(0, 8, 0)),
+        vel: state.velocity.clone().multiplyScalar(0.94),
+      };
+    }
+    const v = this.lossView;
+    if (state.crashed) {
+      const back = v.pos.clone().sub(state.position).setY(0);
+      if (back.lengthSq() < 1) back.set(0, 0, 1);
+      const spot = state.position.clone().addScaledVector(back.normalize(), 230).add(new THREE.Vector3(0, 85, 0));
+      v.pos.lerp(spot, 1 - Math.exp(-2.4 * dt));
+      v.vel.set(0, 0, 0);
+    } else {
+      v.vel.multiplyScalar(Math.exp(-0.12 * dt));
+      v.pos.addScaledVector(v.vel, dt);
+    }
+    v.pos.y = Math.max(v.pos.y, ground(v.pos.x, v.pos.z) + 14);
+    this.camera.position.copy(v.pos);
+    this.camera.up.set(0, 1, 0);
+    this.camera.lookAt(state.position);
+    const far = this.camera.position.distanceTo(state.position);
+    const fov = THREE.MathUtils.clamp(5200 / Math.max(90, far), 18, 58) + Math.sin(timeSec * 40) * 0.05;
+    this.camera.fov += (fov - this.camera.fov) * Math.min(1, 3 * dt);
+    this.camera.updateProjectionMatrix();
+    this.initialized = false;
+  }
+
+  public endLossView(): void {
+    this.lossView = null;
   }
 
   public update(

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { hitAirframe, newAirframe } from '../physics/AirframeDamage';
+import { DIFFICULTIES, DifficultyId, DifficultyProfile } from './Difficulty';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { addAirframeDetail } from '../aircraft/AirframeDetail';
 import { PLAYABLE_AIRCRAFT, PlayableAircraftSpec } from '../aircraft/AircraftRegistry';
@@ -321,6 +323,15 @@ export class TacticalDirector {
   /** Seconds for which hostile forces have a satellite fix on the player. */
   public playerExposedSec = 0;
   public playerDown = false;
+  /** What brought the player down, for the message on screen. */
+  public lossCause = '';
+  public difficulty: DifficultyProfile = DIFFICULTIES.real;
+  public sparesLeft = DIFFICULTIES.real.spares;
+  public missionLost = false;
+  private crashShown = false;
+  private fires: Array<{ pos: THREE.Vector3; scale: number; age: number; next: number }> = [];
+  private radarHealth = 1;
+  private readonly homePos = new THREE.Vector3();
   public shotDownCount = 0;
 
   public onPlayerDestroyed?: () => void;
@@ -337,7 +348,7 @@ export class TacticalDirector {
   private nextMsgId = 1;
 
   private readonly effects = new EffectsSystem();
-  private wrecks: Array<{ mesh: THREE.Object3D; age: number; naval: boolean }> = [];
+  private wrecks: Array<{ mesh: THREE.Object3D; age: number; naval: boolean; velocity?: THREE.Vector3; spin?: number }> = [];
   private hostileCounterspaceTimer = 70;
   private hostileCounterspaceIdx = 0;
   private ccipTimer = 0;
@@ -627,6 +638,40 @@ export class TacticalDirector {
     this.radarLockProgress = 0;
   }
 
+  public setDifficulty(id: DifficultyId): void {
+    this.difficulty = DIFFICULTIES[id];
+    this.sparesLeft = this.difficulty.spares;
+  }
+
+  /** Rearming and repairs in flight follow the difficulty level's rules. */
+  public requestRearm(player: FlightState): boolean {
+    if (this.playerDown) return false;
+    const rule = this.difficulty.rearm;
+    if (rule !== 'anywhere' && this.activeScenario.id !== 'free_mach_run') {
+      if (rule === 'home') {
+        const away = Math.hypot(player.position.x - this.homePos.x, player.position.z - this.homePos.z);
+        if (away > 7000) {
+          const brg = ((Math.atan2(this.homePos.x - player.position.x, player.position.z - this.homePos.z) * 180) / Math.PI + 360) % 360;
+          this.pushRadio('AWACS SKY EYE', `<< Rearm at the start point: heading ${Math.round(brg).toString().padStart(3, '0')}, ${(away / 1000).toFixed(0)} km. >>`, 'warn');
+          return false;
+        }
+      }
+      const close = this.vectors.some(
+        (v) => v.alive && v.faction === 'hostile' && v.kind === 'fighter' && v.position.distanceTo(player.position) < 10000
+      );
+      if (close || this.getIncomingMissilesOnPlayer().length > 0) {
+        this.pushRadio('AWACS SKY EYE', '<< Cannot rearm under attack. Get clear of the enemy first. >>', 'warn');
+        return false;
+      }
+    }
+    this.rearmPlayer();
+    player.hp = player.maxHp;
+    player.fuelKg = 8200;
+    player.damage = newAirframe();
+    this.pushRadio('AWACS SKY EYE', '<< Rearmed, refuelled and repaired. >>', 'info');
+    return true;
+  }
+
   public rearmPlayer(): void {
     const ld = this.playerSpec.loadout;
     this.aim120Count = ld.aim120;
@@ -668,6 +713,13 @@ export class TacticalDirector {
     this.activeScenario = MISSION_SCENARIOS.find((s) => s.id === scenarioId) ?? MISSION_SCENARIOS[0];
     this.clearAllEntities();
     this.rearmPlayer();
+    this.homePos.copy(playerPos);
+    this.sparesLeft = this.difficulty.spares;
+    this.missionLost = false;
+    this.fires = [];
+    this.lossCause = '';
+    this.playerDown = false;
+    this.crashShown = false;
     this.waveNumber = 1;
     this.kills = 0;
     this.score = 0;
@@ -973,6 +1025,27 @@ export class TacticalDirector {
         speedMps: 8,
       });
     });
+    if (this.vectors.some((v) => v.alive && v.isNaval && v.faction === 'friendly')) return;
+    // An allied destroyer on the near side: it shoots at enemy aircraft and has to survive the fleet's own missiles.
+    for (let k = 0; k < 40; k++) {
+      const az = Math.atan2(centre.x - playerPos.x, playerPos.z - centre.z) + (k % 2 === 0 ? 1 : -1) * (0.1 + k * 0.02);
+      const x = playerPos.x + Math.sin(az) * 3500;
+      const z = playerPos.z - Math.cos(az) * 3500;
+      if (!isOpenWater(x, z)) continue;
+      this.spawnVector({
+        callsign: 'RESOLUTE',
+        typeLabel: 'ALLIED DESTROYER',
+        rwrCode: 'AD',
+        faction: 'friendly',
+        kind: 'ship',
+        shipClass: 'destroyer',
+        adsBaseRangeM: 15000,
+        position: new THREE.Vector3(x, waterLevelM, z),
+        headingDeg,
+        speedMps: 8,
+      });
+      break;
+    }
   }
 
   private findDryGroundSpot(
@@ -1053,6 +1126,8 @@ export class TacticalDirector {
     sampleTerrain: (x: number, z: number) => number,
     waterLevelM: number
   ): void {
+    if (numFighters > 0) numFighters += this.difficulty.extraFighters;
+    if (numSams > 0) numSams += this.difficulty.extraSams;
     const pkg = OPFOR_PACKAGES[this.opforPreset];
     const fwdRad = THREE.MathUtils.degToRad(playerHeadingDeg);
     const fwdX = Math.sin(fwdRad);
@@ -1970,6 +2045,7 @@ export class TacticalDirector {
           ((v.isGround || Boolean(v.isNaval)) && ownPod));
     }
 
+    this.radarHealth = player.damage.radar;
     this.radar.update(dt, player, this.vectors, this.lockedTargetId, this.radarEnvironment(sampleTerrain, waterLevelM));
 
     this.ccipTimer -= dt;
@@ -2019,14 +2095,23 @@ export class TacticalDirector {
 
     this.updateVectors(dt, player, sampleTerrain, waterLevelM);
     this.updateMunitions(dt, player, emitSmokeThisTick, sampleTerrain, waterLevelM);
-    this.updateWrecks(dt, emitSmokeThisTick, waterLevelM);
+    this.updateWrecks(dt, emitSmokeThisTick, waterLevelM, sampleTerrain);
+    this.updatePlayerAirframe(player, emitSmokeThisTick, waterLevelM);
     this.effects.update(dt);
     if (player.hp <= 0 && !this.playerDown) {
       this.playerDown = true;
       this.shotDownCount++;
       this.score = Math.max(0, this.score - 1500);
-      this.spawnExplosion(player.position, 30, player.position);
-      this.pushRadio('AWACS SKY EYE', `<< ${this.playerSpec.shortName} is down! Launching the spare jet. >>`, 'alert');
+      if (!player.crashed) this.spawnExplosion(player.position, 16, player.position);
+      if (!this.lossCause) this.lossCause = player.crashed ? 'FLEW INTO THE GROUND' : 'LOST TO DAMAGE';
+      this.missionLost = this.sparesLeft <= 0;
+      if (!this.missionLost) this.sparesLeft--;
+      const next = this.missionLost
+        ? 'No jets left. Mission lost.'
+        : Number.isFinite(this.sparesLeft)
+          ? `Launching a spare, ${this.sparesLeft} left after it.`
+          : 'Launching a spare.';
+      this.pushRadio('AWACS SKY EYE', `<< ${this.playerSpec.shortName} is down! ${next} >>`, 'alert');
       this.onPlayerDestroyed?.();
     }
 
@@ -2494,7 +2579,7 @@ export class TacticalDirector {
   private radarEnvironment(sampleTerrain: (x: number, z: number) => number, waterLevelM: number): RadarEnvironment {
     return {
       ewMode: this.ewMode,
-      power: 0.85 + 0.25 * (this.playerSpec.stats.airToAir / 100),
+      power: (0.85 + 0.25 * (this.playerSpec.stats.airToAir / 100)) * Math.max(0.12, this.radarHealth ** 2),
       jammers: this.hostileJammerList(),
       awacsOnline: this.friendlyAwacsOnline,
       jtac:
@@ -2551,6 +2636,20 @@ export class TacticalDirector {
   private pickHostileAim(from: VectorEntity, player: FlightState, rangeM: number): string | null {
     let best: string | null = null;
     let bestD = rangeM;
+    const allies = this.difficulty.attacksAllies;
+    if (allies !== 'none') {
+      const nose = new THREE.Vector3(0, 0, -1).applyQuaternion(from.quaternion);
+      for (const v of this.vectors) {
+        if (!v.alive || v.faction !== 'friendly') continue;
+        if (v.kind !== 'fighter' && (allies !== 'everything' || (v.kind !== 'awacs' && v.kind !== 'uav'))) continue;
+        const to = v.position.clone().sub(from.position);
+        // The player stays the main threat: allies are chosen only when clearly nearer.
+        const d = to.length() * 1.5;
+        if (d >= bestD || (from.kind === 'fighter' && to.normalize().dot(nose) < 0.8)) continue;
+        best = v.id;
+        bestD = d;
+      }
+    }
     if (!this.playerDown && !from.terrainMaskedFromPlayer) {
       const d = from.position.distanceTo(player.position);
       if (d < bestD) {
@@ -2569,6 +2668,16 @@ export class TacticalDirector {
     return best;
   }
 
+  private mayEngagePlayer(): boolean {
+    return this.getIncomingMissilesOnPlayer().length < this.difficulty.maxInbound;
+  }
+
+  /** Salvo shooters follow the first missile with another two seconds later. */
+  private nextShotIn(v: VectorEntity, pause: number): number {
+    v.salvoShot = ((v.salvoShot ?? 0) + 1) % this.difficulty.salvo;
+    return v.salvoShot === 0 ? pause * this.difficulty.enemyPause : 2;
+  }
+
   /** Guns and short-range missiles shoot down incoming weapons one at a time, so a salvo can overwhelm them. */
   private updatePointDefence(v: VectorEntity, dt: number): void {
     v.pointDefenceCooldown = Math.max(0, (v.pointDefenceCooldown ?? 0) - dt);
@@ -2577,7 +2686,7 @@ export class TacticalDirector {
     const inbound = this.munitions.find(
       (m) =>
         m.alive &&
-        (m.faction === 'player' || m.faction === 'friendly') &&
+        (m.faction === 'hostile') !== (v.faction === 'hostile') &&
         (m.kind === 'AGM65' || m.kind === 'AGM88') &&
         m.age > 1 &&
         // Ships cover their neighbours with guns only; otherwise a formation stops every salvo.
@@ -2585,11 +2694,11 @@ export class TacticalDirector {
     );
     if (!inbound) return;
     v.pointDefenceCooldown = 2.3;
-    let pk = v.isNaval ? 0.26 : 0.3;
+    let pk = (v.isNaval ? 0.26 : 0.3) * (v.faction === 'hostile' ? this.difficulty.enemyShield : 1);
     if (inbound.velocity.length() > 750) pk *= 0.6;
     if (inbound.position.y - v.position.y < 45) pk *= 0.65;
     if (inbound.munitionCode === 'AGM-158C') pk *= 0.65;
-    if (this.ewMode === 'ECM_JAM') pk *= 0.7;
+    if (this.ewMode === 'ECM_JAM' && v.faction === 'hostile') pk *= 0.7;
     if (v.isNaval && inbound.targetId !== v.id) pk *= 0.5;
     this.spawnTracerBurst(v, inbound.position.clone().addScaledVector(inbound.velocity, 0.4));
     if (Math.random() < pk) {
@@ -2680,14 +2789,14 @@ export class TacticalDirector {
       m.judgedDecoys ??= new Set();
       if (m.judgedDecoys.has(v.id)) continue;
       m.judgedDecoys.add(v.id);
-      if (Math.random() < (this.hostileIadsLinked ? 0.65 : 0.3)) {
+      if (Math.random() < (this.hostileIadsLinked ? 0.65 : 0.3) * this.difficulty.enemyShield) {
         v.radarSilentSec = 11;
         v.radarEmitting = false;
         this.pushRadio('AWACS ELINT', `<< ${v.callsign} shut its radar down. ARM is flying on memory. >>`, 'info', 'EW ELINT');
         return;
       }
     }
-    v.radarEmitting = v.isNaval || !this.hostileIadsLinked || dist < effRange * 1.2 || this.playerExposedSec > 0;
+    v.radarEmitting = v.isNaval || !this.hostileIadsLinked || dist < effRange * this.difficulty.radarOnAt || this.playerExposedSec > 0;
   }
 
   public getEffectiveAdsRangeM(sam: VectorEntity): number {
@@ -2749,13 +2858,18 @@ export class TacticalDirector {
           if (v.kind === 'sam' || v.kind === 'c2_radar' || v.isNaval) this.updateEmissions(v, dt, dist, effRange);
           if (v.kind === 'shorad' || v.isNaval) this.updatePointDefence(v, dt);
 
+          // A battery or ship that has lost half its strength has lost its fire-control radar.
+          const blinded = v.hp < v.maxHp * 0.45;
+          if (blinded) v.radarEmitting = false;
+          if (v.isNaval && !blinded) this.strikeAlliedShip(v, dt);
+
           if ((v.kind === 'sam' || v.isNaval) && v.radarEmitting && (v.roundsLeft ?? 0) > 0) {
             const aim = this.pickHostileAim(v, player, effRange);
             const tooLow = aim === 'player' && player.altitudeAglM <= 45;
             if (aim && !tooLow) {
               v.lockingPlayer = aim === 'player';
-              if (v.fireCooldown <= 0) {
-                v.fireCooldown = (this.hostileIadsLinked || v.isNaval ? 11 : 17) + Math.random() * 5;
+              if (v.fireCooldown <= 0 && (aim !== 'player' || this.mayEngagePlayer())) {
+                v.fireCooldown = this.nextShotIn(v, (this.hostileIadsLinked || v.isNaval ? 11 : 17) + Math.random() * 5);
                 v.roundsLeft = (v.roundsLeft ?? 1) - 1;
                 this.launchSam(v, aim);
               }
@@ -2779,7 +2893,8 @@ export class TacticalDirector {
           }
         } else if (v.missileShield) {
           this.updateMissileShield(v, dt);
-        } else if (v.faction === 'friendly' && v.kind === 'sam' && v.fireCooldown <= 0) {
+        } else if (v.isNaval) this.updatePointDefence(v, dt);
+        if (v.faction === 'friendly' && !v.missileShield && (v.kind === 'sam' || v.isNaval) && v.fireCooldown <= 0) {
           // Friendly Patriot PAC-3 battery engages intruding hostile aircraft within 18.5 km!
           const intruder = this.vectors.find(
             (h) =>
@@ -2792,7 +2907,7 @@ export class TacticalDirector {
           if (intruder) {
             v.fireCooldown = 16;
             this.launchFriendlySupportMissile(v, intruder);
-            this.pushRadio(v.callsign, `<< Allied Patriot PAC-3 engaging ${intruder.callsign}! >>`, 'info', 'ALLIED ADS');
+            this.pushRadio(v.callsign, `<< ${v.isNaval ? 'Destroyer' : 'Allied Patriot PAC-3'} engaging ${intruder.callsign}! >>`, 'info', 'ALLIED ADS');
           }
         }
         continue;
@@ -2810,10 +2925,18 @@ export class TacticalDirector {
         desiredDir.copy(targetPt).sub(v.position).normalize();
       } else if (v.faction === 'friendly' && v.kind === 'fighter') {
         // Friendly CAP Wingman patrols near player & prosecutes bandits!
+        const danger = this.munitions.find((m) => m.alive && m.faction === 'hostile' && m.targetId === v.id && m.position.distanceTo(v.position) < 4500);
+        if (danger && (v.flaresLeft ?? 0) > 0 && v.aiTimer % 0.7 < dt) {
+          v.flaresLeft = (v.flaresLeft ?? 0) - 1;
+          this.releaseCountermeasures(v.id, 'friendly', v.position, v.quaternion, v.velocity);
+        }
         const bandit =
           this.getLockedTarget() ??
           this.vectors.find((h) => h.alive && h.faction === 'hostile' && !h.isGround && !h.isNaval && h.position.distanceTo(v.position) < 18000);
-        if (bandit && !bandit.isGround && !bandit.isNaval) {
+        if (danger) {
+          v.aiPhase = 'evade';
+          desiredDir.crossVectors(danger.position.clone().sub(v.position).normalize(), new THREE.Vector3(0, 1, 0)).setY(-0.15).normalize();
+        } else if (bandit && !bandit.isGround && !bandit.isNaval) {
           v.aiPhase = 'intercept';
           desiredDir.copy(bandit.position).sub(v.position).normalize();
           const distB = v.position.distanceTo(bandit.position);
@@ -2841,7 +2964,7 @@ export class TacticalDirector {
             (m.faction === 'player' || m.faction === 'friendly') &&
             m.alive &&
             m.targetId === v.id &&
-            m.position.distanceTo(v.position) < 4400
+            m.position.distanceTo(v.position) < this.difficulty.enemyEvadeAtM
         );
 
         if (threatened) {
@@ -2870,11 +2993,12 @@ export class TacticalDirector {
 
           const vFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(v.quaternion);
           const alignCos = vFwd.dot(toPlayer.clone().normalize());
-          if (alignCos > 0.94 && dist > 1400 && dist < lockRange && !v.terrainMaskedFromPlayer && v.fireCooldown <= 0 && (v.roundsLeft ?? 0) > 0) {
-            v.fireCooldown = 14 + Math.random() * 8;
+          const aim = v.fireCooldown <= 0 ? this.pickHostileAim(v, player, lockRange) : null;
+          if (alignCos > 0.94 && dist > 1400 && dist < lockRange && !v.terrainMaskedFromPlayer && v.fireCooldown <= 0 && (v.roundsLeft ?? 0) > 0 && aim && (aim !== 'player' || this.mayEngagePlayer())) {
+            v.fireCooldown = this.nextShotIn(v, 14 + Math.random() * 8);
             v.roundsLeft = (v.roundsLeft ?? 1) - 1;
-            v.crankSec = dist > 6000 ? 6 : 0;
-            this.launchHostileMissile(v, this.pickHostileAim(v, player, lockRange) ?? 'player', dist);
+            v.crankSec = dist > 6000 && v.fireCooldown > 3 ? 6 : 0;
+            this.launchHostileMissile(v, aim, dist);
           } else if (alignCos > 0.985 && dist < 1100 && !v.terrainMaskedFromPlayer && v.aiTimer % 0.5 < dt) {
             this.fireShoradAaaBurst(v, player);
           }
@@ -2902,7 +3026,10 @@ export class TacticalDirector {
       }
 
       const vFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(v.quaternion);
-      const turnRate = v.kind === 'fighter' ? (v.aiPhase === 'evade' ? 1.35 : 0.85) : 0.45;
+      // A badly hit fighter can neither turn nor run as before.
+      const hurt = v.kind === 'fighter' && v.hp < v.maxHp * 0.55 ? 0.6 : 1;
+      const skill = v.faction === 'hostile' ? this.difficulty.enemyTurn * hurt : hurt;
+      const turnRate = v.kind === 'fighter' ? (v.aiPhase === 'evade' ? 1.35 : 0.85) * skill : 0.45;
       const newFwd = vFwd.lerp(desiredDir, Math.min(1, turnRate * dt)).normalize();
 
       const crossTurn = new THREE.Vector3().crossVectors(vFwd, desiredDir);
@@ -2914,7 +3041,7 @@ export class TacticalDirector {
 
       v.quaternion.slerp(targetQuat, Math.min(1, 3.5 * dt));
       const actualFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(v.quaternion);
-      const targetSpeed = v.aiPhase === 'evade' ? 278 : v.speedMps;
+      const targetSpeed = (v.aiPhase === 'evade' ? 278 : v.speedMps) * (hurt < 1 ? 0.8 : 1);
       v.velocity.copy(actualFwd).multiplyScalar(targetSpeed);
       v.position.addScaledVector(v.velocity, dt);
 
@@ -2938,7 +3065,7 @@ export class TacticalDirector {
         id: `pd_${this.nextEntitySeq++}`,
         kind: 'AAA',
         ownerId: from.id,
-        faction: 'hostile',
+        faction: from.faction,
         position: mesh.position.clone(),
         prevPosition: mesh.position.clone(),
         velocity: dir.multiplyScalar(1050),
@@ -2984,12 +3111,13 @@ export class TacticalDirector {
     const dist = shorad.position.distanceTo(player.position);
     const tof = dist / 920;
     const lead = player.position.clone().addScaledVector(player.velocity, tof);
+    const scatter = 0.04 * this.difficulty.gunScatter;
     for (let k = 0; k < 3; k++) {
       const dir = lead
         .clone()
         .sub(shorad.position)
         .normalize()
-        .add(new THREE.Vector3((Math.random() - 0.5) * 0.04, (Math.random() - 0.5) * 0.04, (Math.random() - 0.5) * 0.04))
+        .add(new THREE.Vector3((Math.random() - 0.5) * scatter, (Math.random() - 0.5) * scatter, (Math.random() - 0.5) * scatter))
         .normalize();
       const spawnPos = shorad.position.clone().add(new THREE.Vector3(0, 4, 0)).addScaledVector(dir, k * 28);
       const mesh = new THREE.Mesh(this.bulletGeo, this.aaaMat);
@@ -3036,10 +3164,10 @@ export class TacticalDirector {
       quaternion: new THREE.Quaternion(),
       targetId,
       pitbull: true,
-      datalinkSupported: this.hostileIadsLinked,
+      datalinkSupported: this.hostileIadsLinked || Boolean(sam.isNaval),
       damage: 72,
       maxSpeedMps: 1180,
-      maxGLoad: 30,
+      maxGLoad: 30 * this.difficulty.enemyMissileG,
       age: 0,
       maxLifetime: 34,
       motorBurnTime: 9.2,
@@ -3056,6 +3184,45 @@ export class TacticalDirector {
       `<< SAM LAUNCH! ${sam.typeLabel} (${sam.callsign}) inbound — Activate ECM [J], dive behind ridge, or pop Chaff [X]! >>`,
       'alert'
     );
+  }
+
+  /** Enemy warships trade sea-skimming missiles with the allied destroyer. */
+  private strikeAlliedShip(v: VectorEntity, dt: number): void {
+    if (this.difficulty.attacksAllies === 'none') return;
+    v.strikeTimer = (v.strikeTimer ?? 25 + Math.random() * 30) - dt;
+    if (v.strikeTimer > 0) return;
+    const ally = this.vectors.find((a) => a.alive && a.isNaval && a.faction === 'friendly' && a.position.distanceTo(v.position) < 24000);
+    if (!ally) return;
+    v.strikeTimer = (75 + Math.random() * 40) * this.difficulty.enemyPause;
+    const up = new THREE.Vector3(0, 1, 0);
+    const to = ally.position.clone().sub(v.position).setY(0).normalize();
+    const pos = v.position.clone().add(new THREE.Vector3(0, 24, 0));
+    const mesh = createMissileModel(missileModelFor('AGM-158C'));
+    mesh.position.copy(pos);
+    this.group.add(mesh);
+    this.munitions.push({
+      id: `hasm_${this.nextEntitySeq++}`,
+      kind: 'AGM65',
+      munitionCode: 'AGM-158C',
+      ownerId: v.id,
+      faction: 'hostile',
+      position: pos,
+      prevPosition: pos.clone(),
+      velocity: to.clone().multiplyScalar(70).addScaledVector(up, 60),
+      quaternion: new THREE.Quaternion(),
+      targetId: ally.id,
+      pitbull: true,
+      datalinkSupported: true,
+      maxSpeedMps: 300,
+      maxGLoad: 18,
+      damage: 260,
+      age: 0,
+      maxLifetime: 110,
+      motorBurnTime: 105,
+      alive: true,
+      mesh,
+    });
+    this.pushRadio('AWACS SKY EYE', `<< ${v.typeLabel} fired a sea skimmer at ${ally.callsign}. >>`, 'warn');
   }
 
   private launchHostileMissile(shooter: VectorEntity, targetId: string, distM: number): void {
@@ -3083,7 +3250,7 @@ export class TacticalDirector {
       maxLifetime: bvr ? 30 : 13,
       motorBurnTime: bvr ? 8 : 4.2,
       maxSpeedMps: bvr ? 1180 : 900,
-      maxGLoad: bvr ? 32 : 42,
+      maxGLoad: (bvr ? 32 : 42) * this.difficulty.enemyMissileG,
       damage: bvr ? 68 : 52,
       alive: true,
       mesh,
@@ -3116,8 +3283,8 @@ export class TacticalDirector {
         if (m.mesh) m.mesh.position.copy(m.position);
 
         if (m.kind === 'AAA') {
-          if (this.distanceSegmentToPoint(m.prevPosition, m.position, player.position) <= 14) {
-            player.hp = Math.max(0, player.hp - 7);
+          if (m.faction === 'hostile' && !this.playerDown && this.distanceSegmentToPoint(m.prevPosition, m.position, player.position) <= 14) {
+            this.hurtPlayer(player, m, 7);
             this.spawnExplosion(m.position, 8, player.position);
             this.destroyMunition(m);
             continue;
@@ -3127,7 +3294,7 @@ export class TacticalDirector {
             if (!v.alive || v.faction === 'friendly') continue;
             const hitRadius = v.isNaval ? 45 : v.isGround ? 20 : v.kind === 'fighter' ? 16 : 12;
             if (this.distanceSegmentToPoint(m.prevPosition, m.position, v.position) <= hitRadius) {
-              this.damageVector(v, this.playerSpec.gunDamage, player.position, this.playerSpec.gunLabel);
+              this.damageVector(v, this.playerSpec.gunDamage, player.position, this.playerSpec.gunLabel, true);
               this.destroyMunition(m);
               break;
             }
@@ -3166,7 +3333,7 @@ export class TacticalDirector {
     waterLevelM: number
   ): void {
     const behavior = m.munitionCode ? getMunitionBehavior(m.munitionCode) : null;
-    const target = this.resolveSeeker(m, player, sampleTerrain, waterLevelM);
+    const target = this.resolveSeeker(m, dt, player, sampleTerrain, waterLevelM);
     const accel = new THREE.Vector3();
     const surface = Math.max(waterLevelM, sampleTerrain(m.position.x, m.position.z));
 
@@ -3224,6 +3391,7 @@ export class TacticalDirector {
   /** What the weapon believes about its target right now, or null when it is flying blind. */
   private resolveSeeker(
     m: MunitionEntity,
+    dt: number,
     player: FlightState,
     sampleTerrain: (x: number, z: number) => number,
     waterLevelM: number
@@ -3269,7 +3437,9 @@ export class TacticalDirector {
 
     if (m.targetId === 'player') {
       const beam = beamFactor(m.position, truePos, trueVel);
-      const notched = radarSeeker && beam > 0.94 && dist > 1500 && m.position.y > truePos.y + 150;
+      const networked = m.kind === 'SAM' && m.datalinkSupported && dist > this.difficulty.networkGuidanceM;
+      const notched =
+        radarSeeker && !networked && beam > this.difficulty.notchNeeded && dist > 1500 && m.position.y > truePos.y + 150;
       const masked = !this.hasLineOfSight(m.position, truePos, sampleTerrain, waterLevelM);
       if ((radarSeeker && masked) || notched) {
         // Fly to the last known point; the lock comes back only if the seeker sees the target again.
@@ -3292,6 +3462,17 @@ export class TacticalDirector {
     }
 
     if (!entity) return null;
+
+    if (radarSeeker && entity.kind === 'fighter' && m.faction !== 'hostile' && dist > 1200 && dist < 6000 && this.difficulty.enemyNotch > 0) {
+      const beaming = beamFactor(m.position, truePos, trueVel) > 0.9;
+      // Burn-through mode keeps a grip on targets that hide in the ground return.
+      const chance = this.difficulty.enemyNotch * (m.faction === 'player' && this.ewMode === 'ECCM_BURN' ? 0.5 : 1) * dt;
+      if (beaming && Math.random() < chance) {
+        m.missed = true;
+        if (m.faction === 'player') this.pushRadio('AWACS SKY EYE', `<< ${entity.callsign} notched the missile. Shoot again. >>`, 'info');
+        return null;
+      }
+    }
 
     if (m.kind === 'AIM120' && !m.pitbull) {
       const track = m.datalinkSupported ? this.radar.getTrack(entity.id) : null;
@@ -3365,7 +3546,8 @@ export class TacticalDirector {
       if (m.targetId === 'player') {
         if (this.playerSpec.stats.stealth >= PLAYER_RCS_STEALTH) p += 0.05;
         if (!heat && this.ewMode === 'ECM_JAM') p += 0.1 * this.playerSpec.ewPowerRating;
-      }
+        p *= this.difficulty.playerDecoys;
+      } else if (m.faction !== 'hostile') p *= this.difficulty.enemyDecoys;
       if (Math.random() < p) {
         if (m.targetId === 'player') {
           this.pushRadio('EW / CM', heat ? '<< Flares pulled the missile off! >>' : '<< Chaff broke the radar lock! >>', 'info');
@@ -3394,7 +3576,9 @@ export class TacticalDirector {
     };
     if (m.faction === 'hostile') {
       if (!this.playerDown) consider(player.position, player.velocity, 0, 'player');
-      for (const v of this.vectors) if (v.alive && v.kind === 'decoy') consider(v.position, v.velocity, 0, v);
+      for (const v of this.vectors) {
+        if (v.alive && v.faction === 'friendly' && (v.kind === 'decoy' || v.id === m.targetId)) consider(v.position, v.velocity, v.isNaval ? 42 : 0, v);
+      }
     } else {
       for (const v of this.vectors) {
         if (v.alive && v.faction === 'hostile') consider(v.position, v.velocity, v.isNaval ? 42 : v.isGround ? 8 : 0, v);
@@ -3409,11 +3593,11 @@ export class TacticalDirector {
 
     const falloff = nearestD <= 7 ? 1 : THREE.MathUtils.lerp(1, 0.35, (nearestD - 7) / (PROXIMITY_FUZE_M - 7));
     if (target === 'player') {
-      player.hp = Math.max(0, player.hp - (m.damage ?? 60) * falloff);
+      this.hurtPlayer(player, m, (m.damage ?? 60) * falloff);
       this.spawnExplosion(m.position, 16, player.position);
-      this.pushRadio('FCS ALERT', `<< Hit! Airframe at ${Math.round((player.hp / player.maxHp) * 100)}%. >>`, 'alert');
+      if (player.hp > 0) this.pushRadio('FCS ALERT', `<< Hit! Airframe at ${Math.round((player.hp / player.maxHp) * 100)}%. >>`, 'alert');
     } else {
-      this.damageVector(target, (m.damage ?? 185) * falloff, player.position, m.munitionCode ?? m.kind);
+      this.damageVector(target, (m.damage ?? 185) * falloff, player.position, m.munitionCode ?? m.kind, m.faction === 'player');
       if (target.isNaval) this.effects.explosion(m.position, 22);
     }
     this.destroyMunition(m);
@@ -3427,11 +3611,65 @@ export class TacticalDirector {
     for (const v of this.vectors) {
       if (!v.alive || v.faction !== 'hostile' || (!v.isGround && !v.isNaval)) continue;
       const d = v.position.distanceTo(m.position);
-      if (d < lethal) this.damageVector(v, (m.damage ?? 200) * (1 - 0.7 * (d / lethal)), playerPos, m.munitionCode ?? m.kind);
+      if (d < lethal) this.damageVector(v, (m.damage ?? 200) * (1 - 0.7 * (d / lethal)), playerPos, m.munitionCode ?? m.kind, m.faction === 'player');
     }
   }
 
-  private updateWrecks(dt: number, emitSmoke: boolean, waterLevelM: number): void {
+  /** Smoke, warnings and the impact of the player's own jet. */
+  private updatePlayerAirframe(player: FlightState, emitSmoke: boolean, waterLevelM: number): void {
+    const d = player.damage;
+    for (const e of d.events.splice(0)) this.pushRadio('CAUTION', `<< ${e}. >>`, e.startsWith('Fire is') ? 'info' : 'alert');
+
+    if (!player.crashed && !this.playerDown && player.hp > 0) {
+      for (const v of this.vectors) {
+        if (!v.alive || v.isGround || v.kind === 'decoy') continue;
+        const rel = player.position.clone().sub(v.position);
+        const touch = v.isNaval ? Math.hypot(rel.x, rel.z) < 45 && rel.y < 26 : rel.lengthSq() < 15 * 15;
+        if (!touch) continue;
+        this.lossCause = `COLLIDED WITH ${v.typeLabel}`;
+        player.hp = 0;
+        if (v.isNaval) player.crashed = true;
+        this.damageVector(v, v.isNaval ? 220 : 500, player.position, 'COLLISION', v.faction === 'hostile');
+        break;
+      }
+    }
+    if (player.crashed && !this.crashShown) {
+      this.crashShown = true;
+      if (player.position.y <= waterLevelM + 2) this.effects.waterSplash(player.position, 34);
+      else this.startFire(player.position, 2.4);
+      this.spawnExplosion(player.position, 42, player.position);
+    }
+    if (!player.crashed) this.crashShown = false;
+    if (!emitSmoke || player.crashed) return;
+    const tail = player.position.clone().add(new THREE.Vector3(0, 0, 6).applyQuaternion(player.quaternion));
+    if (d.fireSec > 0 || player.hp <= 0) this.effects.fire(tail, player.velocity.clone().multiplyScalar(0.8), player.hp <= 0 ? 2.2 : 1.1);
+    if (player.hp < player.maxHp * 0.55 || d.fireSec > 0) this.effects.damageSmoke(tail, player.hp <= 0 ? 1.1 : 0.55);
+  }
+
+  private hurtPlayer(player: FlightState, m: MunitionEntity, damage: number): void {
+    const from = player.position.clone().sub(m.velocity.clone().sub(player.velocity).normalize().multiplyScalar(10));
+    hitAirframe(player, this.playerSpec.id, from, damage * this.difficulty.damageTaken, this.difficulty.systemsDamage);
+    if (player.hp <= 0 && !this.playerDown) {
+      const by = this.vectors.find((v) => v.id === m.ownerId);
+      this.lossCause = `SHOT DOWN BY ${by ? by.typeLabel : 'ENEMY FIRE'}`;
+    }
+  }
+
+  /** Wreckage on land burns for a while under a column of smoke. */
+  private startFire(pos: THREE.Vector3, scale: number): void {
+    this.fires.push({ pos: pos.clone(), scale, age: 0, next: 0 });
+    if (this.fires.length > 8) this.fires.shift();
+  }
+
+  private updateWrecks(dt: number, emitSmoke: boolean, waterLevelM: number, sampleTerrain: (x: number, z: number) => number): void {
+    for (const f of this.fires) {
+      f.age += dt;
+      if (f.age < f.next) continue;
+      f.next = f.age + 0.16;
+      this.effects.fire(f.pos, new THREE.Vector3(0, 7, 0), f.scale * 2.4 * (1 - f.age / 50));
+      this.effects.damageSmoke(f.pos.clone().add(new THREE.Vector3(0, 5, 0)), f.scale);
+    }
+    this.fires = this.fires.filter((f) => f.age < 45);
     for (const v of this.vectors) {
       if (emitSmoke && v.alive && v.hp < v.maxHp * 0.6 && (v.isNaval || v.kind === 'fighter')) {
         this.effects.damageSmoke(v.position.clone().add(new THREE.Vector3(0, v.isNaval ? 16 : 0, 0)), v.isNaval ? 1.6 : 0.5);
@@ -3440,15 +3678,37 @@ export class TacticalDirector {
     for (let i = this.wrecks.length - 1; i >= 0; i--) {
       const w = this.wrecks[i];
       w.age += dt;
-      if (emitSmoke && w.age % 0.4 < 0.06 && w.age < 28) {
+      if (emitSmoke && w.naval && w.age % 0.4 < 0.06 && w.age < 28) {
         this.effects.damageSmoke(w.mesh.position.clone().setY(Math.max(waterLevelM, w.mesh.position.y) + 6), 1.5);
+      }
+      if (w.velocity) {
+        // A shot-down aircraft falls burning and hits the ground.
+        w.velocity.y -= 9.81 * dt;
+        w.velocity.multiplyScalar(Math.exp(-0.09 * dt));
+        w.mesh.position.addScaledVector(w.velocity, dt);
+        w.mesh.rotateZ((w.spin ?? 1) * dt);
+        w.mesh.rotateX(-0.25 * dt);
+        if (emitSmoke) {
+          this.effects.fire(w.mesh.position, w.velocity.clone().multiplyScalar(0.85), 2.6);
+          this.effects.damageSmoke(w.mesh.position, 1.1);
+        }
+        const { x, y, z } = w.mesh.position;
+        const ground = sampleTerrain(x, z);
+        if (y <= Math.max(ground, waterLevelM)) {
+          if (ground < waterLevelM) this.effects.waterSplash(w.mesh.position, 22);
+          this.effects.explosion(w.mesh.position, 26);
+          if (ground >= waterLevelM) this.startFire(w.mesh.position, 2);
+          this.group.remove(w.mesh);
+          this.wrecks.splice(i, 1);
+          continue;
+        }
       }
       if (w.naval) {
         w.mesh.position.y -= dt * (0.15 + w.age * 0.03);
         w.mesh.rotateZ(dt * 0.014);
         w.mesh.rotateX(dt * 0.006);
       }
-      if (w.age > 40) {
+      if (w.age > (w.velocity ? 90 : 40)) {
         this.group.remove(w.mesh);
         this.wrecks.splice(i, 1);
       }
@@ -3459,12 +3719,17 @@ export class TacticalDirector {
     target: VectorEntity,
     dmg: number,
     playerPos: THREE.Vector3,
-    weaponLabel: string
+    weaponLabel: string,
+    byPlayer: boolean
   ): void {
     target.hp -= dmg;
     if (target.hp <= 0 && target.alive) {
       target.alive = false;
-      this.kills++;
+      if (target.faction === 'friendly') {
+        this.loseFriendly(target, playerPos);
+        return;
+      }
+      if (byPlayer) this.kills++;
       const pts =
         target.isNaval
           ? 2200
@@ -3479,10 +3744,19 @@ export class TacticalDirector {
                 : target.kind === 'bunker'
                   ? 950
                   : 450;
-      this.score += pts;
+      if (byPlayer) this.score += pts;
+      const award = byPlayer ? ` (+${pts} PTS)` : '';
 
       if (target.mesh) {
         if (target.isNaval) this.wrecks.push({ mesh: target.mesh, age: 0, naval: true });
+        else if (!target.isGround && target.kind !== 'decoy')
+          this.wrecks.push({
+            mesh: target.mesh,
+            age: 0,
+            naval: false,
+            velocity: target.velocity.clone(),
+            spin: (Math.random() < 0.5 ? -1 : 1) * (1.2 + Math.random() * 2.6),
+          });
         else this.group.remove(target.mesh);
       }
       if (this.lockedTargetId === target.id) {
@@ -3490,31 +3764,32 @@ export class TacticalDirector {
         this.radarLockProgress = 0;
       }
       this.spawnExplosion(target.position, target.isNaval ? 60 : target.isGround ? 34 : 22, playerPos);
+      if (target.isGround) this.startFire(target.position, target.kind === 'bunker' || target.kind === 'sam' ? 2.6 : 1.8);
 
       if (target.kind === 'ew_jammer') {
         this.pushRadio(
           'AWACS ELINT',
-          `<< SHACK! Hostile ${target.typeLabel} jammer destroyed (+${pts} PTS)! Clean Link-16 radar spectrum restored! >>`,
+          `<< SHACK! Hostile ${target.typeLabel} jammer destroyed${award}! Clean Link-16 radar spectrum restored! >>`,
           'kill'
         );
       } else if (target.ncwNodeRole === 'iads_c2') {
         this.pushRadio(
           'AWACS SKY EYE',
-          `<< Enemy ${target.typeLabel} severed (+${pts} PTS)! Hostile S-400/HQ-9 SAM network degraded to autonomous range! >>`,
+          `<< Enemy ${target.typeLabel} severed${award}! Hostile S-400/HQ-9 SAM network degraded to autonomous range! >>`,
           'kill'
         );
       } else if (target.isNaval) {
-        this.pushRadio('AWACS SKY EYE', `<< ${target.typeLabel} is sinking! (+${pts} PTS) >>`, 'kill');
+        this.pushRadio('AWACS SKY EYE', `<< ${target.typeLabel} is sinking!${award} >>`, 'kill');
       } else if (target.isGround) {
         this.pushRadio(
           'JTAC REAPER 4-1',
-          `<< Direct hit! ${target.typeLabel} (${target.callsign}) neutralized via ${weaponLabel} (+${pts} PTS)! >>`,
+          `<< Direct hit! ${target.typeLabel} (${target.callsign}) neutralized via ${weaponLabel}${award}! >>`,
           'kill'
         );
       } else {
         this.pushRadio(
           'AWACS SKY EYE',
-          `<< Splash one ${target.typeLabel} (${target.callsign}) via ${weaponLabel}! [+${pts} PTS] >>`,
+          `<< Splash one ${target.typeLabel} (${target.callsign}) via ${weaponLabel}!${award} >>`,
           'kill'
         );
       }
@@ -3525,6 +3800,21 @@ export class TacticalDirector {
     } else {
       this.spawnExplosion(target.position, 10, playerPos);
     }
+  }
+
+  /** Allied losses cost points, and losing the AWACS or the drone also costs what it was seeing. */
+  private loseFriendly(v: VectorEntity, playerPos: THREE.Vector3): void {
+    if (v.mesh) {
+      if (v.isNaval) this.wrecks.push({ mesh: v.mesh, age: 0, naval: true });
+      else if (!v.isGround && v.kind !== 'decoy') this.wrecks.push({ mesh: v.mesh, age: 0, naval: false, velocity: v.velocity.clone(), spin: 1.8 });
+      else this.group.remove(v.mesh);
+    }
+    this.spawnExplosion(v.position, v.kind === 'decoy' ? 8 : v.isNaval ? 60 : 24, playerPos);
+    if (v.kind === 'decoy') return;
+    this.score = Math.max(0, this.score - 700);
+    const cost =
+      v.ncwNodeRole === 'awacs' ? ' Its radar picture is gone.' : v.ncwNodeRole === 'jtac' ? ' No more laser marking.' : '';
+    this.pushRadio(v.ncwNodeRole === 'awacs' ? 'COMMAND' : 'AWACS SKY EYE', `<< We lost ${v.callsign} (${v.typeLabel}).${cost} >>`, 'alert');
   }
 
   private spawnExplosion(pos: THREE.Vector3, radius: number, playerPos: THREE.Vector3): void {

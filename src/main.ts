@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DIFFICULTIES, DifficultyId } from './combat/Difficulty';
 import {
   BlendFunction,
   BloomEffect,
@@ -164,6 +165,14 @@ class AlpineRaptorEngine {
     this.wireCallbacksAndUi();
     // The tactical C2 server is a local developer tool: never probe the visitor's own machine in production.
     if (import.meta.env.DEV) this.connectOptionalNodeC2Backend();
+    let level: string | null = null;
+    try {
+      level = localStorage.getItem('parvaaz.difficulty');
+    } catch {
+      // Private browsing.
+    }
+    if (level && level in DIFFICULTIES) this.setDifficulty(level as DifficultyId);
+    this.tacticalModal.showDifficulty(this.combat.difficulty.id);
     this.selectPlayableAircraft('f22');
     this.loadTheaterAndSortie('alpine', 'alpine_cap');
 
@@ -195,6 +204,16 @@ class AlpineRaptorEngine {
       this.combat.activeScenario.id,
       this.combat.customLoadout
     );
+  }
+
+  private setDifficulty(id: DifficultyId): void {
+    this.combat.setDifficulty(id);
+    this.flight.rules = this.combat.difficulty;
+    try {
+      localStorage.setItem('parvaaz.difficulty', id);
+    } catch {
+      // Private browsing: the choice lasts for this visit only.
+    }
   }
 
   private applyGraphicsQuality(tier: QualityTier): void {
@@ -291,6 +310,7 @@ class AlpineRaptorEngine {
     this.inputs.syncAimToHeading(cfg.spawnHeadingDeg, 2);
     this.combat.rearmPlayer();
     this.combat.playerDown = false;
+    this.combat.lossCause = '';
   }
 
   private wireCallbacksAndUi(): void {
@@ -347,8 +367,10 @@ class AlpineRaptorEngine {
     this.combat.onPlayerDestroyed = () => {
       const sortie = ++this.sortieSeq;
       setTimeout(() => {
-        if (sortie === this.sortieSeq) this.respawnPlayer();
-      }, 4000);
+        if (sortie !== this.sortieSeq) return;
+        if (this.combat.missionLost) this.loadTheaterAndSortie(this.world.currentTheater.id, this.combat.activeScenario.id);
+        else this.respawnPlayer();
+      }, 6500);
     };
 
     this.inputs.onAwacsCommand = (cmd) => {
@@ -402,11 +424,7 @@ class AlpineRaptorEngine {
     };
 
     this.inputs.onResetSortie = () => {
-      if (this.combat.playerDown) return;
-      this.combat.rearmPlayer();
-      this.flight.state.hp = this.flight.state.maxHp;
-      this.flight.state.fuelKg = 8200;
-      this.combat.pushRadio('AWACS SKY EYE', '<< Custom loadout, EW capacitor, countermeasures & hull restored! >>', 'info');
+      this.combat.requestRearm(this.flight.state);
     };
 
     const toggleMapModal = () => {
@@ -467,6 +485,12 @@ class AlpineRaptorEngine {
 
     this.tacticalModal.onSelectSunElevation = (deg) => {
       this.world.setSunElevation(deg);
+    };
+
+    this.tacticalModal.onSelectDifficulty = (id) => {
+      this.setDifficulty(id);
+      this.loadTheaterAndSortie(this.world.currentTheater.id, this.combat.activeScenario.id);
+      this.sound.playAvionicsBeep(640, 0.05, 0.03);
     };
 
     this.tacticalModal.onSelectQuality = (tier) => {
@@ -555,6 +579,7 @@ class AlpineRaptorEngine {
         }
       : ctrl;
 
+    this.flight.groundRule = inHangar ? 'off' : 'solid';
     this.flight.step(
       dt,
       activeCtrl,
@@ -587,7 +612,13 @@ class AlpineRaptorEngine {
       activeCtrl,
       this.combat
     );
-    this.cameraRig.update(
+    this.aircraftMesh.root.visible = !this.flight.state.crashed;
+    if (this.combat.playerDown && this.cameraRig.mode !== 'chase') this.cameraRig.setMode('chase');
+    if (this.combat.playerDown && !inHangar) {
+      this.cameraRig.watchLoss(dt, this.flight.state, (x, z) => Math.max(this.world.currentTheater.waterLevelM, this.world.sampleHeight(x, z)), this.elapsedSec);
+    } else {
+      this.cameraRig.endLossView();
+      this.cameraRig.update(
       dt,
       this.flight.state,
       activeCtrl.freeLookYaw,
@@ -597,7 +628,8 @@ class AlpineRaptorEngine {
       this.combat.getLockedTarget(),
       this.aircraftMesh.currentSpec,
       inHangar
-    );
+      );
+    }
     // Only the cockpit has parts right in front of the eye. Elsewhere a farther near plane gives the depth
     // buffer enough precision that the sea and distant ridges stop flickering at the horizon.
     const near = this.cameraRig.mode === 'cockpit' ? 0.12 : 1.2;

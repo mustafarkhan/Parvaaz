@@ -10,7 +10,8 @@
     "inspect-models": "python3 tools/measure_glb_transforms.py",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 5173",
-    "test": "esbuild tests/verify_engine.ts --bundle --platform=node --format=esm --outfile=/tmp/verify_engine.mjs && node /tmp/verify_engine.mjs && esbuild tests/verify_combat.ts --bundle --platform=node --format=esm --log-level=error --outfile=/tmp/verify_combat.mjs && node /tmp/verify_combat.mjs"
+    "engagements": "esbuild tests/engagement_matrix.ts --bundle --platform=node --format=esm --log-level=error --outfile=/tmp/engagements.mjs && node /tmp/engagements.mjs",
+    "test": "esbuild tests/verify_engine.ts --bundle --platform=node --format=esm --outfile=/tmp/verify_engine.mjs && node /tmp/verify_engine.mjs && esbuild tests/verify_combat.ts --bundle --platform=node --format=esm --log-level=error --outfile=/tmp/verify_combat.mjs && node /tmp/verify_combat.mjs && esbuild tests/verify_damage.ts --bundle --platform=node --format=esm --log-level=error --outfile=/tmp/verify_damage.mjs && node /tmp/verify_damage.mjs"
   },
   "dependencies": {
     "@takram/three-atmosphere": "^0.19.1",

@@ -387,7 +387,7 @@ export class CockpitRig3D {
     // Blink Eyebrow Annunciator Warning Lights!
     const blink = Math.floor(timeSec * 6.5) % 2 === 0;
     const incoming = combat.getIncomingMissilesOnPlayer().length > 0;
-    const caution = state.stallWarning || state.overGWarning || state.pullUpWarning || state.hp < state.maxHp * 0.55;
+    const caution = state.stallWarning || state.overGWarning || state.pullUpWarning || state.damage.fireSec > 0 || state.hp < state.maxHp * 0.55;
     this.masterCautionMat.color.setHex(caution && blink ? 0xffaa18 : 0x261c08);
     this.ewWarnMat.color.setHex(
       combat.playerRadarJammedLevel > 0.25

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { AirframeDamage } from '../physics/AirframeDamage';
 
 export type FccMode = 'FBW' | 'PSM';
 export type MouseControlMode = 'director' | 'stick' | 'off';
@@ -143,6 +144,11 @@ export interface FlightState {
   hp: number;
   maxHp: number;
   fuelKg: number;
+  damage: AirframeDamage;
+  /** Set when the jet has hit the ground, the sea or something solid. */
+  crashed: boolean;
+  /** Ground collision avoidance is flying the jet. */
+  autoPullUp: boolean;
   surfaces: ControlSurfaces;
 }
 
@@ -205,6 +211,10 @@ export interface VectorEntity {
   pointDefenceCooldown?: number;
   /** Seconds left of flying off-axis after a launch while the missile is supported. */
   crankSec?: number;
+  /** Position within the current missile salvo. */
+  salvoShot?: number;
+  /** Seconds until a warship fires at the allied destroyer. */
+  strikeTimer?: number;
   ncwNodeRole?: 'awacs' | 'jtac' | 'iads_c2' | 'ew_node' | 'friendly_sam' | 'surface_force';
   aircraftGlbKey?: AircraftId;
   adsBaseRangeM?: number;

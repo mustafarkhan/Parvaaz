@@ -10,7 +10,8 @@ npm install
 npm run dev        # http://localhost:5173
 npm run c2         # optional Node tactical C2 server on :8787
 npm run build      # type-check + production bundle in dist/
-npm test           # engine verification suite
+npm test           # engine, combat and damage checks
+npm run engagements # how each kind of fight turns out at every difficulty level
 ```
 
 ## Features
@@ -31,6 +32,23 @@ npm test           # engine verification suite
 - **Theatres**: the Jungfrau region of the Swiss Alps, Zion canyon country, and Saipan and Tinian, each 64 km square,
   built from measured elevation and Sentinel-2 imagery (`tools/bake/bake_terrain.py`). PBR materials, physically based atmosphere and
   volumetric clouds, SMAA, bloom.
+
+### Difficulty levels
+
+Choose the level at the top of the hangar. Changing it restarts the mission.
+
+| | Amateur | Real | Battlespace |
+|---|---|---|---|
+| Hits and system damage | About half | Full | A little above full |
+| Touching the ground | A shallow scrape is survivable | Fatal | Fatal |
+| Automatic pull-up | Every jet | F-16, F-22 and F-35 | None |
+| Jets per mission | Unlimited | Three | One |
+| Rearm and repair [R] | Anywhere | Clear of enemy fighters | Near the start point |
+| Missiles in the air against you | One | Up to three | Up to six, in pairs |
+| Enemy attacks on allies | None | Wingman, warship | Also the AWACS and the drone |
+| Extra forces | None | None | Two fighters, one battery, radars held silent for ambush |
+
+Hits break what is nearest the burst: engine, hydraulics, either wing, radar or fuel tanks. Damage costs thrust, control, lift, detection range and fuel. Throttle back to put out an engine fire.
 
 ## Controls (summary)
 

@@ -239,19 +239,20 @@ export class JetSoundEngine {
     const inCockpit = cameraMode !== 'chase';
 
     // 1. F119 Spool Whine
-    const baseFreq = 510 + (state.engineRpm - 0.6) * 1650;
+    const baseFreq = Math.max(70, 510 + (state.engineRpm - 0.6) * 1650);
     this.turbineOsc1!.frequency.setTargetAtTime(baseFreq, now, 0.05);
     this.turbineOsc2!.frequency.setTargetAtTime(baseFreq * 1.498, now, 0.05); // 5th harmonic turbine stage
     this.turbineFilter!.frequency.setTargetAtTime(baseFreq * 1.25, now, 0.05);
-    const whineVol = (inCockpit ? 0.032 : 0.048) * (0.5 + state.throttle * 0.7);
+    const running = state.crashed ? 0 : state.engineRpm < 0.4 ? 0.3 : 1;
+    const whineVol = running * (inCockpit ? 0.032 : 0.048) * (0.5 + state.throttle * 0.7);
     this.turbineGain!.gain.setTargetAtTime(whineVol, now, 0.05);
 
     // 2. Exhaust Roar & Sub-Bass Rumble (muffled inside pressurized canopy, roaring outside!)
-    const subVol = (inCockpit ? 0.24 : 0.42) * (0.28 + state.throttle * 0.55 + state.afterburner * 0.65);
+    const subVol = running * (inCockpit ? 0.24 : 0.42) * (0.28 + state.throttle * 0.55 + state.afterburner * 0.65);
     this.subRumbleGain!.gain.setTargetAtTime(subVol, now, 0.06);
 
     const roarCutoff = inCockpit ? 210 + state.throttle * 190 : 320 + state.throttle * 440;
-    const roarVol = (inCockpit ? 0.10 : 0.28) * (0.25 + state.throttle * 0.75 + state.afterburner * 0.4);
+    const roarVol = running * (inCockpit ? 0.10 : 0.28) * (0.25 + state.throttle * 0.75 + state.afterburner * 0.4);
     this.roarFilter!.frequency.setTargetAtTime(roarCutoff, now, 0.06);
     this.roarGain!.gain.setTargetAtTime(roarVol, now, 0.06);
 
@@ -282,7 +283,7 @@ export class JetSoundEngine {
       0.05
     );
     this.aeroWindGain!.gain.setTargetAtTime(
-      (0.03 + qNorm * 0.11 + buffet * 0.16) * buffetFlutter,
+      state.crashed ? 0 : (0.03 + qNorm * 0.11 + buffet * 0.16) * buffetFlutter,
       now,
       0.04
     );

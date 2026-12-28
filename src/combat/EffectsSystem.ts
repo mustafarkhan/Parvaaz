@@ -59,7 +59,7 @@ const FRAG = /* glsl */ `
     float d = length(vUv2);
     if (d > 1.0) discard;
     float puff = n(vUv2 * 2.6 + vSeed * 7.0) * 0.65 + n(vUv2 * 6.1 - vSeed * 3.0) * 0.35;
-    float body = smoothstep(1.0, 0.15, d + (puff - 0.5) * 0.75 * vSmoke);
+    float body = smoothstep(1.0, 0.15, d + (puff - 0.5) * mix(0.75, 1.9, step(0.01, vSmoke) * step(vSmoke, 0.3)) * step(0.01, vSmoke)) * smoothstep(1.0, 0.72, d);
     float lit = mix(1.0, 0.62 + 0.55 * puff + 0.22 * vUv2.y, vSmoke);
     float a = body * vColor.a;
     gl_FragColor = vec4(vColor.rgb * lit * a, a * vSmoke);
@@ -146,6 +146,28 @@ export class EffectsSystem {
   public flareGlow(pos: THREE.Vector3): void {
     this.add({ pos: pos.clone(), life: 0.09, size0: 9, r: 1.6, g: 1.05, b: 0.5, alpha: 1, smoke: 0 });
     this.add({ pos: pos.clone(), life: 2.4, size0: 1.4, size1: 7, r: 0.08, g: 0.08, b: 0.085, alpha: 0.3 });
+  }
+
+  /** Flames streaming off a burning aircraft or wreck. */
+  public fire(pos: THREE.Vector3, vel: THREE.Vector3, scale: number): void {
+    for (let i = 0; i < 5; i++) {
+      const jitter = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(scale * 1.3);
+      const heat = Math.random();
+      this.add({
+        pos: pos.clone().add(jitter),
+        vel: vel.clone().addScaledVector(jitter, 2),
+        life: 0.18 + Math.random() * 0.28,
+        size0: scale * (0.9 + heat),
+        size1: scale * 2.3,
+        r: 0.34 + 0.4 * heat,
+        g: 0.09 + 0.2 * heat * heat,
+        b: 0.012 + 0.04 * heat,
+        alpha: 0.6,
+        smoke: 0.2,
+        drag: 0.6,
+        rise: 5,
+      });
+    }
   }
 
   public damageSmoke(pos: THREE.Vector3, scale: number): void {

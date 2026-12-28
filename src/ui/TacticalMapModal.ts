@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PLAYABLE_AIRCRAFT } from '../aircraft/AircraftRegistry';
+import { DIFFICULTIES, DifficultyId } from '../combat/Difficulty';
 import { MISSION_SCENARIOS, TacticalDirector } from '../combat/TacticalDirector';
 import {
   AircraftId,
@@ -35,6 +36,7 @@ export class TacticalMapModal {
   public onSelectOpforPreset?: (preset: OpforPresetId) => void;
   public onToggleVoiceRadio?: (enabled: boolean) => void;
   public onSelectSunElevation?: (deg: number) => void;
+  public onSelectDifficulty?: (id: DifficultyId) => void;
   public onSelectQuality?: (tier: QualityTier) => void;
   public onTeleportToWorldXZ?: (wx: number, wz: number) => void;
   public onResumeSortie?: () => void;
@@ -50,6 +52,10 @@ export class TacticalMapModal {
     this.topoOffscreen.height = this.mapCanvas.height;
 
     this.bindMapAndPills();
+  }
+
+  public showDifficulty(id: DifficultyId): void {
+    document.querySelectorAll<HTMLElement>('#difficulty-group .ac-pill').forEach((b) => b.classList.toggle('active', b.dataset.level === id));
   }
 
   public isOpen(): boolean {
@@ -268,6 +274,15 @@ export class TacticalMapModal {
         btn.classList.add('active');
         const deg = Number((btn as HTMLElement).dataset.sun || 26);
         this.onSelectSunElevation?.(deg);
+      });
+    });
+
+    document.querySelectorAll<HTMLElement>('#difficulty-group .ac-pill').forEach((btn) => {
+      const id = btn.dataset.level as DifficultyId;
+      btn.title = DIFFICULTIES[id].summary;
+      btn.addEventListener('click', () => {
+        this.showDifficulty(id);
+        this.onSelectDifficulty?.(id);
       });
     });
 

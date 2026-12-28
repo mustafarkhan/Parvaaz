@@ -1,3 +1,4 @@
+import { damageReport } from '../physics/AirframeDamage';
 import * as THREE from 'three';
 import { PlayableAircraftSpec } from '../aircraft/AircraftRegistry';
 import { TacticalDirector } from '../combat/TacticalDirector';
@@ -305,6 +306,9 @@ function drawEngine(ctx: Ctx, c: MfdContext): void {
     text(ctx, value, S - 24, y, col, 20, 'right');
     bar(ctx, 24, y + 12, S - 48, frac, col);
   });
+  const broken = damageReport(state.damage).slice(0, 2);
+  broken.forEach((r, i) => text(ctx, r.label, 24, 432 + i * 38, r.level < 0.35 ? RED : AMBER, 23));
+  if (broken.length > 0) return;
   text(ctx, `MACH ${state.mach.toFixed(2)}   G ${state.gLoad.toFixed(1)}`, 24, 432, WHITE, 23);
   text(ctx, `ALT ${Math.round(state.altitudeM)} M   FCS ${state.fccMode}`, 24, 470, WHITE, 23);
 }

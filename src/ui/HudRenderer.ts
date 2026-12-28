@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { damageReport } from '../physics/AirframeDamage';
 import { PlayableAircraftSpec } from '../aircraft/AircraftRegistry';
 import { TacticalDirector } from '../combat/TacticalDirector';
 import { ControlInputs, FlightState, VectorEntity } from '../types/sim';
@@ -105,6 +106,13 @@ export class HudRenderer {
       return;
     }
 
+    if (combat.playerDown) {
+      this.drawAceCombatRadioBanner(ctx, cx, combat, acCyan, acGreen, acAmber, acRed);
+      this.drawLossMessage(ctx, cx, this.height * 0.8, combat, acRed);
+      ctx.restore();
+      return;
+    }
+
     // 1. Top-Left NCW Link-16, IADS & EW Spectrum Telemetry
     this.drawTopLeftScoreTelemetry(ctx, combat, spec, acCyan, acGreen, acAmber, acMagenta);
 
@@ -180,6 +188,14 @@ export class HudRenderer {
     // 8. Bottom-Right Aircraft Planform, Custom Munition Stack & Electronic Warfare Suite Bar!
     this.drawAceCombatAircraftWidget(ctx, state, combat, spec, acGreen, acCyan, acAmber, acRed, acMagenta);
 
+    this.drawDamageList(ctx, state, acAmber, acRed);
+    if (state.autoPullUp || state.pullUpWarning) {
+      ctx.fillStyle = acRed;
+      ctx.textAlign = 'center';
+      ctx.font = '800 22px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+      ctx.fillText(state.autoPullUp ? 'AUTO PULL-UP' : 'PULL UP', cx, cy + 120);
+    }
+
     // 9. [N] Full-Screen Translucent NATO Link-16 C2 Battlespace Tactical Display Overlay!
     if (combat.showFullBattlespaceMap) {
       this.drawFullBattlespaceC2Overlay(ctx, cx, cy, state, combat, spec, acGreen, acCyan, acAmber, acRed, acMagenta);
@@ -248,7 +264,7 @@ export class HudRenderer {
     ctx.font = '700 12px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
     ctx.fillStyle = cyan;
     this.text(ctx, 
-      `${spec.shortName} // SCORE ${combat.score.toString().padStart(6, '0')} // WAVE ${combat.waveNumber} // ${Math.round(this.fpsSmoothed)} FPS`,
+      `${spec.shortName} // SCORE ${combat.score.toString().padStart(6, '0')} // WAVE ${combat.waveNumber} // ${combat.difficulty.label} // ${Math.round(this.fpsSmoothed)} FPS`,
       x,
       y
     );
@@ -266,6 +282,58 @@ export class HudRenderer {
         : `SPECTRUM: ${combat.ewMode} (BT ${(combat.burnThroughRangeM / 1000).toFixed(1)}KM) // [T] AWACS ORDER // [N] C2 MAP`;
     ctx.fillStyle = combat.playerRadarJammedLevel > 0.28 ? magenta : cyan;
     this.text(ctx, jamAlert, x, y + 30);
+    ctx.restore();
+  }
+
+  /** Broken systems, listed above the aircraft panel only when something is broken. */
+  private drawDamageList(ctx: CanvasRenderingContext2D, state: FlightState, amber: string, red: string): void {
+    const rows = damageReport(state.damage);
+    if (rows.length === 0 || state.hp <= 0) return;
+    const h = 24 + rows.length * 15;
+    const x = this.width - 270;
+    const y = this.height - 176 - h;
+    ctx.save();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(30, 6, 8, 0.72)';
+    ctx.fillRect(x, y, 252, h);
+    ctx.strokeStyle = red;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, 252, h);
+    ctx.font = '700 10px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+    ctx.fillStyle = red;
+    ctx.textAlign = 'left';
+    ctx.fillText('DAMAGE', x + 10, y + 14);
+    rows.forEach((r, i) => {
+      const ry = y + 30 + i * 15;
+      ctx.fillStyle = r.level < 0.35 ? red : amber;
+      ctx.fillText(r.label, x + 10, ry);
+      if (/LEAK|FIRE/.test(r.label)) return;
+      ctx.fillRect(x + 110, ry - 7, 90 * r.level, 6);
+      ctx.textAlign = 'right';
+      ctx.fillText(r.level <= 0.2 ? 'OUT' : `${Math.round(r.level * 100)}%`, x + 242, ry);
+      ctx.textAlign = 'left';
+    });
+    ctx.restore();
+  }
+
+  private drawLossMessage(ctx: CanvasRenderingContext2D, cx: number, cy: number, combat: TacticalDirector, red: string): void {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(8, 4, 6, 0.55)';
+    ctx.fillRect(0, cy - 62, this.width, 112);
+    ctx.fillStyle = red;
+    ctx.font = '800 34px "Inter", -apple-system, sans-serif';
+    ctx.fillText(combat.missionLost ? 'MISSION LOST' : 'JET LOST', cx, cy - 14);
+    ctx.fillStyle = '#e8f4ff';
+    ctx.font = '600 15px "Inter", -apple-system, sans-serif';
+    const spares = combat.sparesLeft;
+    const next = combat.missionLost
+      ? 'No jets left. The mission starts again.'
+      : Number.isFinite(spares)
+        ? `Taking a spare jet. ${spares} left after this one.`
+        : 'Taking a spare jet.';
+    ctx.fillText(combat.lossCause, cx, cy + 12);
+    ctx.fillText(next, cx, cy + 34);
     ctx.restore();
   }
 

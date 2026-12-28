@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { DIFFICULTIES, DifficultyProfile } from '../combat/Difficulty';
+import { newAirframe, stepAirframe } from './AirframeDamage';
 import { PLAYABLE_AIRCRAFT, PlayableAircraftSpec } from '../aircraft/AircraftRegistry';
 import { AircraftId, ControlInputs, FccMode, FlightState } from '../types/sim';
 import { sampleAtmosphere, tasToIasKnots } from './Atmosphere';
@@ -21,7 +23,15 @@ const MAX_TVC_RAD = THREE.MathUtils.degToRad(20); // +/- 20 deg 2D pitch vectori
 
 const GRAVITY = 9.80665;
 
+/** Jets that carry an automatic ground collision avoidance system in service. */
+const GCAS_FITTED = new Set<AircraftId>(['f16', 'f22', 'f35']);
+
 export class F22FlightModel {
+  /** 'off' keeps the briefing screen's autopilot jet from crashing. */
+  public groundRule: 'solid' | 'off' = 'solid';
+  public rules: Pick<DifficultyProfile, 'forgivingGround' | 'overstress' | 'groundAvoidance'> = DIFFICULTIES.real;
+  private gcasSec = 0;
+  private scrapeSec = 0;
   public state: FlightState;
   public spec: PlayableAircraftSpec = PLAYABLE_AIRCRAFT.f22;
 
@@ -73,6 +83,9 @@ export class F22FlightModel {
       hp: 110,
       maxHp: 110,
       fuelKg: 8200,
+      damage: newAirframe(),
+      crashed: false,
+      autoPullUp: false,
       surfaces: {
         leftStabilator: 0,
         rightStabilator: 0,
@@ -110,6 +123,9 @@ export class F22FlightModel {
     this.state.hp = this.spec.maxHp;
     this.state.maxHp = this.spec.maxHp;
     this.state.fuelKg = 8200;
+    this.state.damage = newAirframe();
+    this.state.crashed = false;
+    this.gcasSec = 0;
     this.state.accelMps2 = 0;
     this.state.sonicBoomPulse = 0;
     this.prevMach = startSpd / 330;
@@ -124,6 +140,71 @@ export class F22FlightModel {
     return this.state.fccMode;
   }
 
+  private hasGroundAvoidance(): boolean {
+    const g = this.rules.groundAvoidance;
+    return this.groundRule === 'solid' && (g === 'all' || (g === 'fitted' && GCAS_FITTED.has(this.spec.id)));
+  }
+
+  /** Out of control: no thrust, a slow roll and the nose dropping. */
+  private deadStick(inputs: ControlInputs): ControlInputs {
+    return { ...inputs, pitch: -0.12, roll: 0.55, yaw: 0.1, mouseActive: false, throttleDirect: 0 };
+  }
+
+  /** Rolls upright and pulls when the flight path meets the terrain in under two seconds. */
+  private avoidGround(
+    dt: number,
+    inputs: ControlInputs,
+    sample: (x: number, z: number) => number,
+    waterLevelM: number
+  ): ControlInputs {
+    const s = this.state;
+    this.gcasSec = Math.max(0, this.gcasSec - dt);
+    for (const t of [0.7, 1.3, 2]) {
+      const x = s.position.x + s.velocity.x * t;
+      const z = s.position.z + s.velocity.z * t;
+      if (s.position.y + s.velocity.y * t < Math.max(waterLevelM, sample(x, z)) + 12) {
+        this.gcasSec = 0.5;
+        break;
+      }
+    }
+    if (this.gcasSec <= 0) return inputs;
+    s.autoPullUp = true;
+    const upright = Math.abs(s.rollDeg) < 70;
+    return {
+      ...inputs,
+      mouseActive: false,
+      roll: THREE.MathUtils.clamp(-s.rollDeg / 35, -1, 1),
+      pitch: upright ? 1 : 0.15,
+      yaw: 0,
+    };
+  }
+
+  /** Returns true when the jet is destroyed. Only a gentle, wings-level touch can be survived. */
+  private strikeGround(groundY: number, sample: (x: number, z: number) => number, waterLevelM: number): boolean {
+    const s = this.state;
+    const h = (x: number, z: number) => Math.max(waterLevelM, sample(x, z));
+    const { x, z } = s.position;
+    const normal = new THREE.Vector3(h(x - 12, z) - h(x + 12, z), 24, h(x, z - 12) - h(x, z + 12)).normalize();
+    const closing = -s.velocity.dot(normal);
+    const survivable = this.rules.forgivingGround ? 45 : 5;
+    if (s.hp > 0 && closing < survivable && Math.abs(s.rollDeg) < 60) {
+      if (this.scrapeSec <= 0) {
+        this.scrapeSec = 1;
+        s.hp = Math.max(0, s.hp - s.maxHp * (this.rules.forgivingGround ? 0.15 : 0.35));
+        s.damage.events.push('Ground contact! Climb');
+      }
+      if (s.hp > 0) return false;
+    }
+    s.hp = 0;
+    s.crashed = true;
+    s.position.y = groundY + 1;
+    s.velocity.set(0, 0, 0);
+    s.angularVelocity.set(0, 0, 0);
+    s.speedTas = 0;
+    s.altitudeAglM = 0;
+    return true;
+  }
+
   public pulseWeaponBayDoors(): void {
     this.bayDoorTimer = 1.35;
   }
@@ -134,11 +215,18 @@ export class F22FlightModel {
     sampleTerrainHeight: (x: number, z: number) => number,
     waterLevelM: number
   ): void {
+    const s = this.state;
+    if (s.crashed) return;
     const clampedDt = Math.min(dt, 0.05);
+    if (this.groundRule !== 'off') stepAirframe(s, clampedDt, this.rules.overstress);
+    s.autoPullUp = false;
+    if (s.hp <= 0) inputs = this.deadStick(inputs);
+    else if (this.hasGroundAvoidance()) inputs = this.avoidGround(clampedDt, inputs, sampleTerrainHeight, waterLevelM);
     const subSteps = 3;
     const h = clampedDt / subSteps;
 
-    for (let i = 0; i < subSteps; i++) {
+    this.scrapeSec = Math.max(0, this.scrapeSec - clampedDt);
+    for (let i = 0; i < subSteps && !s.crashed; i++) {
       this.integrateSubStep(h, inputs, sampleTerrainHeight, waterLevelM);
     }
   }
@@ -158,11 +246,12 @@ export class F22FlightModel {
       s.throttle = THREE.MathUtils.clamp(s.throttle + inputs.throttleDelta * dt * 0.55, 0, 1);
     }
 
-    const targetRpm = 0.62 + s.throttle * 0.41;
+    const targetRpm = s.fuelKg <= 0 || s.hp <= 0 || s.damage.engine <= 0.05 ? 0.18 : 0.62 + s.throttle * 0.41 * (0.4 + 0.6 * s.damage.engine);
     const spoolRate = targetRpm > s.engineRpm ? 1.85 : 1.35;
     s.engineRpm += (targetRpm - s.engineRpm) * Math.min(1, spoolRate * dt);
 
-    const targetAb = s.throttle > 0.82 ? (s.throttle - 0.82) / 0.18 : 0;
+    const engine = s.fuelKg <= 0 || s.hp <= 0 ? 0 : s.damage.engine;
+    const targetAb = s.throttle > 0.82 && engine > 0.55 ? (s.throttle - 0.82) / 0.18 : 0;
     s.afterburner += (targetAb - s.afterburner) * Math.min(1, 5.5 * dt);
 
     const targetBrake = inputs.airbrake ? 1 : 0;
@@ -271,14 +360,15 @@ export class F22FlightModel {
         : s.mach < 1.25
           ? 1.28
           : 1.28 / Math.sqrt(Math.max(1.0, s.mach * s.mach - 0.55));
-    cL *= THREE.MathUtils.clamp(machFactor, 0.72, 1.32);
+    const wings = (s.damage.leftWing + s.damage.rightWing) / 2;
+    cL *= THREE.MathUtils.clamp(machFactor, 0.72, 1.32) * (0.55 + 0.45 * wings);
 
     // Transonic wave drag bump around Mach 0.95 - 1.22 (F-22 supercruise low wave drag!)
     const transonicBump = 0.016 * Math.exp(-Math.pow((s.mach - 1.06) / 0.16, 2));
     const inducedDrag = (cL * cL) / (Math.PI * (WING_SPAN_M * WING_SPAN_M / WING_AREA_M2) * 0.82);
     const highAlphaPlateDrag = absAlphaDeg > 22 ? 1.45 * Math.pow(Math.sin(alpha), 2) : 0;
     const brakeDrag = s.surfaces.airbrakeDeploy * 0.085 + s.surfaces.bayDoorsOpen * 0.012;
-    const cD = 0.0155 + inducedDrag + transonicBump + highAlphaPlateDrag + brakeDrag;
+    const cD = 0.0155 + inducedDrag + transonicBump + highAlphaPlateDrag + brakeDrag + (1 - wings) * 0.03;
 
     const cY = -0.82 * beta;
 
@@ -304,7 +394,7 @@ export class F22FlightModel {
     const abExtraN = this.spec.afterburnerEnabled
       ? (AB_THRUST_N - MIL_THRUST_N) * this.spec.abThrustMult
       : milN * 0.12;
-    const rawThrust = (dryFrac * milN + s.afterburner * abExtraN) * altDensityRatio * ramFactor;
+    const rawThrust = (dryFrac * milN + s.afterburner * abExtraN) * altDensityRatio * ramFactor * engine;
 
     const currentPitchRate = s.angularVelocity.x;
     const currentYawRate = s.angularVelocity.y;
@@ -327,8 +417,9 @@ export class F22FlightModel {
       }
     }
 
-    const targetPitchRate = cmdPitch * maxPitchRateCmd;
-    const targetRollRate = cmdRoll * (s.fccMode === 'PSM' ? 3.2 : 3.8) * this.spec.rollRateMult;
+    const grip = 0.3 + 0.7 * s.damage.controls;
+    const targetPitchRate = cmdPitch * maxPitchRateCmd * grip;
+    const targetRollRate = cmdRoll * (s.fccMode === 'PSM' ? 3.2 : 3.8) * this.spec.rollRateMult * grip;
     const targetYawRate = -cmdYaw * (s.fccMode === 'PSM' ? 0.95 : 0.62);
 
     const aeroAuthority = THREE.MathUtils.clamp(qBar / 14500, 0.08, 1.35);
@@ -383,7 +474,9 @@ export class F22FlightModel {
     // Roll: +rollError means roll RIGHT => negative Z angular acceleration!
     const aeroRollTorque =
       -(rollError * 1350000 * aeroAuthority - currentRollRate * 420000 * aeroAuthority) -
-      (s.fccMode === 'PSM' ? rollError * rawThrust * 0.55 : 0); // differential TVC/reaction feel at post-stall
+      (s.fccMode === 'PSM' ? rollError * rawThrust * 0.55 : 0) +
+      // The wing that lost skin drops.
+      (s.damage.rightWing - s.damage.leftWing) * 700000 * aeroAuthority; // differential TVC/reaction feel at post-stall
 
     const aeroYawTorque =
       yawError * 860000 * aeroAuthority -
@@ -443,6 +536,7 @@ export class F22FlightModel {
     s.altitudeM = s.position.y;
     s.altitudeAglM = s.position.y - groundY;
 
+    if (s.position.y < groundY + 4.5 && this.groundRule === 'solid' && this.strikeGround(groundY, sampleTerrainHeight, waterLevelM)) return;
     if (s.position.y < groundY + 4.5) {
       s.position.y = groundY + 4.5;
       if (s.velocity.y < 0) {

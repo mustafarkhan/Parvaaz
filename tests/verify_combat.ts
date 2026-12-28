@@ -244,9 +244,9 @@ const rate = (n: number, trial: () => boolean) => {
   const sample = (x: number, z: number) => sampleTheaterTerrainHeight('pacific', x, z);
   const { c } = setup('f15');
   c.startScenario('blue_spear_maritime', new THREE.Vector3(...cfg.spawnPos), cfg.spawnHeadingDeg, sample, cfg.waterLevelM);
-  const ships = c.vectors.filter((v) => v.isNaval);
-  const afloat = ships.every((v) => sample(v.position.x, v.position.z) < cfg.waterLevelM);
-  check(ships.length === 4 && afloat, 'Maritime mission puts four warships on open water', `${ships.length} ships`);
+  const ships = c.vectors.filter((v) => v.isNaval && v.faction === 'hostile');
+  const afloat = c.vectors.filter((v) => v.isNaval).every((v) => sample(v.position.x, v.position.z) < cfg.waterLevelM);
+  check(ships.length === 4 && afloat, 'Maritime mission puts four enemy warships on open water', `${ships.length} ships`);
   check(ships.some((v) => v.typeLabel.includes('CARRIER')), 'The enemy fleet sails with an aircraft carrier', ships.map((v) => v.typeLabel).join(', '));
 }
 
