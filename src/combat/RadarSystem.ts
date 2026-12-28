@@ -5,7 +5,7 @@ import { EwMode, FlightState, VectorEntity } from '../types/sim';
 export type RadarMode = 'RWS' | 'TWS' | 'STT' | 'ACM' | 'GMTI' | 'SEA';
 export const RADAR_MODES: RadarMode[] = ['TWS', 'RWS', 'STT', 'ACM', 'GMTI', 'SEA'];
 
-export type TrackSource = 'radar' | 'datalink' | 'esm' | 'space';
+export type TrackSource = 'radar' | 'datalink' | 'esm' | 'space' | 'sonar';
 
 export interface RadarTrack {
   id: string;
@@ -153,6 +153,14 @@ export class RadarSystem {
     for (const v of vectors) {
       if (!v.alive || v.faction !== 'hostile') {
         this.tracks.delete(v.id);
+        continue;
+      }
+      if (v.submerged) {
+        // Below the surface only sonar holds it, and only roughly.
+        if ((v.contactSec ?? 0) > 0) {
+          this.report(v, 'sonar', dt * 2, false);
+          if (v.contactOffset) this.tracks.get(v.id)!.position.add(v.contactOffset);
+        } else this.tracks.delete(v.id);
         continue;
       }
       // STT puts all energy on one target, so nothing else is refreshed by the radar.

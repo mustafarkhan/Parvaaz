@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { AirframeDamage } from '../physics/AirframeDamage';
+import type { ShipClass } from '../combat/ShipModels';
 
 export type FccMode = 'FBW' | 'PSM';
 export type MouseControlMode = 'director' | 'stick' | 'off';
@@ -40,7 +41,7 @@ export type BlocId = 'china_pak' | 'nato' | 'russia' | 'world';
 export type StartId = 'air' | 'base';
 export type TimeId = 'dawn' | 'day' | 'golden' | 'dusk' | 'night';
 export type WeatherId = 'clear' | 'fair' | 'overcast' | 'storm' | 'fog';
-export type GoalTarget = VectorKind | 'raider' | 'submarine';
+export type GoalTarget = VectorKind | 'raider' | 'submarine' | 'missile_boat' | 'sea_drone' | 'uuv' | 'recon';
 export type CockpitStyle = 'panoramic_5gen' | 'canard_3mfd' | 'russian_3mfd' | 'us_4gen_3mfd';
 
 export type QualityTier = 'fast' | 'balanced' | 'ultra';
@@ -202,7 +203,17 @@ export type VectorKind =
   | 'tank'
   | 'bunker'
   | 'ship'
-  | 'decoy';
+  | 'decoy'
+  /** Rocket artillery. */
+  | 'artillery'
+  /** Launcher of ballistic missiles. */
+  | 'ballistic'
+  /** Soldiers with shoulder-launched missiles. */
+  | 'manpad'
+  /** Anti-aircraft guns aimed by eye. */
+  | 'aaa'
+  | 'truck'
+  | 'ifv';
 
 export interface VectorEntity {
   id: string;
@@ -214,6 +225,26 @@ export interface VectorEntity {
   isGround: boolean;
   /** Surface combatant: found by the SEA radar mode and defended by its own SAMs and CIWS. */
   isNaval?: boolean;
+  shipClass?: ShipClass;
+  /** Below periscope depth: no radar, camera or missile reaches it, only sonar and torpedoes. */
+  submerged?: boolean;
+  /** Keel depth of a boat that can dive. Undefined for ships and boats that stay up. */
+  depthM?: number;
+  /** Seconds for which sonar or a launch plume still gives the position away. */
+  contactSec?: number;
+  /** How far off that position is. */
+  contactOffset?: THREE.Vector3;
+  /** Seconds until a submarine goes deep or comes back up. */
+  phaseSec?: number;
+  /** `loyal`: unmanned wingman. `recon`: enemy drone that watches and reports. */
+  role?: 'loyal' | 'recon';
+  /** Place in the formation. */
+  slot?: number;
+  /** Rockets of the current salvo still to fire. */
+  salvoLeft?: number;
+  /** Course over the ground in radians, and the one it is turning to. */
+  courseRad?: number;
+  steerRad?: number;
   /** Missiles left on the rails or in the cells. Undefined means the unit carries none. */
   roundsLeft?: number;
   /** Decoy programmes left (fighters). */
@@ -268,7 +299,7 @@ export interface VectorEntity {
 
 export interface MunitionEntity {
   id: string;
-  kind: 'AIM120' | 'AIM9X' | 'AGM88' | 'AGM65' | 'SAM' | 'BULLET' | 'AAA' | 'FLARE';
+  kind: 'AIM120' | 'AIM9X' | 'AGM88' | 'AGM65' | 'SAM' | 'BULLET' | 'AAA' | 'FLARE' | 'ROCKET' | 'BALLISTIC' | 'TORPEDO';
   munitionCode?: MunitionCode;
   ownerId: string;
   faction: VectorFaction;
@@ -300,6 +331,45 @@ export interface MunitionEntity {
   mesh?: THREE.Object3D;
 }
 
+/** Ground, sea, undersea and drone units beyond the basic wave. Counts are per wave or stage. */
+export interface WarForceCounts {
+  flakGuns?: number;
+  manpadTeams?: number;
+  rocketLaunchers?: number;
+  ballisticLaunchers?: number;
+  convoyTrucks?: number;
+  ifvs?: number;
+  reconDrones?: number;
+  missileBoats?: number;
+  seaDrones?: number;
+  attackSubs?: number;
+  underwaterDrones?: number;
+  /** The player's side. */
+  loyalWingmen?: number;
+  friendlyArmor?: number;
+  friendlyRockets?: number;
+  alliedShips?: number;
+}
+
+/** What a wave or a stage of a mission sends against the player. */
+export interface ForcePlan {
+  initialHostileFighters?: number;
+  initialDrones?: number;
+  initialSamSites?: number;
+  initialGroundArmor?: number;
+  hasIadsC2?: boolean;
+  hasEwJammer?: boolean;
+  initialShips?: number;
+  raiderDrones?: number;
+  hostileAwacs?: boolean;
+  forces?: WarForceCounts;
+}
+
+export interface MissionStage extends ForcePlan {
+  text: string;
+  targets: GoalTarget[];
+}
+
 export interface MissionScenario {
   id: string;
   title: string;
@@ -320,6 +390,7 @@ export interface MissionScenario {
   /** Slow one-way drones that fly into a friendly unit. */
   raiderDrones?: number;
   hostileAwacs?: boolean;
+  forces?: WarForceCounts;
   /** Conditions the mission is written for. The player can change them afterwards. */
   time?: TimeId;
   weather?: WeatherId;
@@ -328,7 +399,9 @@ export interface MissionScenario {
     text: string;
     targets: GoalTarget[];
     /** Losing this friendly unit loses the mission. */
-    protect?: 'friendly_sam';
+    protect?: 'friendly_sam' | 'friendly_ship';
+    /** Later phases, each with its own targets and forces. The mission is won after the last one. */
+    stages?: MissionStage[];
     /** Won by taking off, landing at the home base and stopping. */
     land?: boolean;
   };

@@ -216,6 +216,25 @@ export class EffectsSystem {
     });
   }
 
+  /** Black puff of a time-fuzed anti-aircraft shell. */
+  public flakBurst(pos: THREE.Vector3): void {
+    this.add({ pos: pos.clone(), life: 0.09, size0: 15, r: 1.4, g: 0.7, b: 0.25, alpha: 0.9, smoke: 0 });
+    for (let i = 0; i < 5; i++) {
+      const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5);
+      this.add({ pos: pos.clone().addScaledVector(v, 5), vel: v.multiplyScalar(26), life: 3.5 + Math.random() * 2, size0: 4, size1: 13, r: 0.014, g: 0.013, b: 0.013, alpha: 0.75, drag: 3 });
+    }
+  }
+
+  /** Dust thrown up behind a vehicle. */
+  public dust(pos: THREE.Vector3, vel: THREE.Vector3): void {
+    this.add({ pos: pos.clone().addScaledVector(vel, -0.35), vel: vel.clone().multiplyScalar(0.25), life: 3, size0: 2.2, size1: 11, r: 0.075, g: 0.063, b: 0.048, alpha: 0.24, rise: 0.8 });
+  }
+
+  /** Line of foam over a running torpedo. */
+  public bubbles(pos: THREE.Vector3): void {
+    this.add({ pos: pos.clone(), life: 7, size0: 2.5, size1: 7, r: 0.1, g: 0.11, b: 0.115, alpha: 0.4, drag: 3 });
+  }
+
   public waterSplash(pos: THREE.Vector3, radius: number): void {
     for (let i = 0; i < 14; i++) {
       const a = Math.random() * 6.28;

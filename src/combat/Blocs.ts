@@ -1,11 +1,27 @@
 import { AircraftId, BlocId } from '../types/sim';
-import type { ShipClass, ShipModelId } from './ShipModels';
+import type { ShipModelId } from './ShipModels';
 
 export interface BlocFighter {
   glb: AircraftId;
   label: string;
   rwr: string;
   hasEscortEw?: boolean;
+}
+
+/** Names of the units added by WarForces. The label also picks the model. */
+export interface WarLabels {
+  rockets: string;
+  ballistic: string;
+  manpad: string;
+  flak: string;
+  ifv: string;
+  truck: string;
+  missileBoat: string;
+  seaDrone: string;
+  attackSub: string;
+  uuv: string;
+  recon: string;
+  loyal: string;
 }
 
 /** One side of the war. The same forces are used whether the bloc is the player's own or the enemy. */
@@ -34,7 +50,8 @@ export interface BlocConfig {
   highShieldLabel: string;
   tankLabel: string;
   /** Fleets with a `carrier` sail it as the protected ship instead of `landing`. */
-  ships: Record<Exclude<ShipClass, 'carrier' | 'submarine'>, string> & { carrier?: string };
+  ships: Record<'destroyer' | 'frigate' | 'landing', string> & { carrier?: string };
+  war: WarLabels;
   /** Real models; a ship without one is built from parts. */
   carrierModel?: ShipModelId;
   destroyerModel?: ShipModelId;
@@ -75,6 +92,11 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     highShieldLabel: 'HQ-19 BATTERY',
     tankLabel: 'ZTZ-99A MAIN BATTLE TANK',
     ships: { destroyer: 'TYPE 052D DESTROYER', frigate: 'TYPE 054A FRIGATE', landing: 'TYPE 075 LANDING SHIP', carrier: 'TYPE 001 CARRIER LIAONING' },
+    war: {
+      rockets: 'PHL-11 ROCKET LAUNCHER', ballistic: 'DF-15B MISSILE LAUNCHER', manpad: 'QW-2 MISSILE TEAM', flak: 'TYPE 59 FLAK GUN',
+      ifv: 'ZBD-04 FIGHTING VEHICLE', truck: 'DONGFENG SUPPLY TRUCK', missileBoat: 'TYPE 022 MISSILE BOAT', seaDrone: 'JARI SEA DRONE',
+      attackSub: 'HANGOR-CLASS SUBMARINE', uuv: 'HSU-001 UNDERWATER DRONE', recon: 'BZK-005 SPOTTER DRONE', loyal: 'FH-97A',
+    },
     submarine: { label: 'TYPE 094 SUBMARINE', model: 'borei' },
     deckJet: 'j-35',
   },
@@ -111,6 +133,11 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     ships: { destroyer: 'ARLEIGH BURKE DESTROYER', frigate: 'FREMM FRIGATE', landing: 'MISTRAL LANDING SHIP', carrier: 'NIMITZ-CLASS CARRIER' },
     carrierModel: 'carrier_us',
     destroyerModel: 'burke',
+    war: {
+      rockets: 'M142 HIMARS', ballistic: 'HIMARS ATACMS LAUNCHER', manpad: 'STINGER MISSILE TEAM', flak: 'CENTURION PHALANX GUN',
+      ifv: 'BOXER FIGHTING VEHICLE', truck: 'M1165 HUMVEE', missileBoat: 'SKJOLD MISSILE BOAT', seaDrone: 'GARC SEA DRONE',
+      attackSub: 'TYPE 212 SUBMARINE', uuv: 'ORCA UNDERWATER DRONE', recon: 'BAYRAKTAR TB2 SPOTTER DRONE', loyal: 'YFQ-42A',
+    },
     submarine: { label: 'COLUMBIA-CLASS SUBMARINE', model: 'columbia' },
     deckJet: 'fa-18',
   },
@@ -148,6 +175,11 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     ships: { destroyer: 'LIDER-CLASS DESTROYER', frigate: 'SOVREMENNY-CLASS DESTROYER', landing: 'IVAN GREN LANDING SHIP', carrier: 'KUZNETSOV-CLASS CARRIER' },
     destroyerModel: 'lider',
     frigateModel: 'sovremenny',
+    war: {
+      rockets: 'BM-21 GRAD ROCKET LAUNCHER', ballistic: 'HWASONG MISSILE LAUNCHER', manpad: 'IGLA-S MISSILE TEAM', flak: 'S-60 FLAK GUN',
+      ifv: 'BMP-2 FIGHTING VEHICLE', truck: 'URAL SUPPLY TRUCK', missileBoat: 'KARAKURT MISSILE BOAT', seaDrone: 'IRANIAN SEA DRONE',
+      attackSub: 'KILO-CLASS SUBMARINE', uuv: 'POSEIDON UNDERWATER DRONE', recon: 'MOHAJER-6 SPOTTER DRONE', loyal: 'CATS WARRIOR',
+    },
     submarine: { label: 'BOREI-CLASS SUBMARINE', model: 'borei' },
     deckJet: 'su-27',
   },
@@ -183,6 +215,11 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     tankLabel: 'K2 BLACK PANTHER MBT',
     ships: { destroyer: 'SEJONG THE GREAT DESTROYER', frigate: 'MOGAMI-CLASS FRIGATE', landing: 'IZUMO-CLASS HELICOPTER CARRIER' },
     destroyerModel: 'sejong',
+    war: {
+      rockets: 'HIMARS ROCKET LAUNCHER', ballistic: 'HYUNMOO MISSILE LAUNCHER', manpad: 'CHIRON MISSILE TEAM', flak: 'BOFORS FLAK GUN',
+      ifv: 'BOXER CRV FIGHTING VEHICLE', truck: 'HUMVEE SUPPLY CAR', missileBoat: 'GUMDOKSURI MISSILE BOAT', seaDrone: 'MAGURA V5 SEA DRONE',
+      attackSub: 'SOSEONGNI-CLASS SUBMARINE', uuv: 'GHOST SHARK UNDERWATER DRONE', recon: 'BAYRAKTAR TB2 SPOTTER DRONE', loyal: 'MQ-28 GHOST BAT',
+    },
     submarine: { label: 'TAIGEI-CLASS SUBMARINE', model: 'washington' },
     deckJet: 'f-35',
   },

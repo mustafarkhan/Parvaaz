@@ -1,3 +1,4 @@
+import { hiddenUnderwater } from '../combat/WarForces';
 import { BaseOps } from '../combat/BaseOps';
 import * as THREE from 'three';
 import { damageReport } from '../physics/AirframeDamage';
@@ -285,8 +286,9 @@ export class HudRenderer {
     if (goal) {
       const done = combat.objectiveTotal - combat.objectivesLeft;
       const count = combat.objectiveTotal > 1 ? `   ${done} of ${combat.objectiveTotal}` : '';
-      notes.push(combat.missionWon ? ['Mission complete', '#b9ffd8'] : [goal.land && combat.objectiveTotal > 0 && combat.objectivesLeft === 0 ? 'Targets down. Go home and land' : `${goal.text}${count}`, '#ffffff']);
+      notes.push(combat.missionWon ? ['Mission complete', '#b9ffd8'] : [goal.land && combat.objectiveTotal > 0 && combat.objectivesLeft === 0 ? 'Targets down. Go home and land' : `${combat.goalText}${count}`, '#ffffff']);
     }
+    if (combat.war.hunting) notes.push([`Sonobuoys ${combat.war.buoysLeft}  [6]     Torpedoes ${combat.war.torpedoesLeft}  [7]`, cyan]);
     if (combat.playerRadarJammedLevel > 0.28) notes.push([`Radar jammed ${Math.round(combat.playerRadarJammedLevel * 100)}%   J to burn through`, magenta]);
     if (combat.hostileIadsLinked) notes.push(['Enemy air defences linked', amber]);
     if (!combat.friendlyAwacsOnline) notes.push(['AWACS offline', cyan]);
@@ -954,6 +956,10 @@ export class HudRenderer {
                 ? 'ADS'
                 : v.awacsPriorityTarget
                   ? 'ORDER'
+                  : v.submerged
+                    ? 'SUB?'
+                  : v.shipClass === 'sea_drone' || v.shipClass === 'missile_boat'
+                    ? 'BOAT'
                   : v.isNaval
                     ? 'SHIP'
                     : v.isGround
@@ -1113,7 +1119,7 @@ export class HudRenderer {
       ctx.setLineDash([2, 3]);
       for (const v of combat.vectors) {
         if (v.alive && v.faction === 'hostile' && v.id !== enemyC2.id && (v.kind === 'sam' || v.kind === 'shorad' || v.kind === 'ew_jammer')) {
-          const vp = toRadar(v.position.x, v.position.z);
+          const vp = toRadar(v.position.x + (v.submerged ? v.contactOffset?.x ?? 0 : 0), v.position.z + (v.submerged ? v.contactOffset?.z ?? 0 : 0));
           ctx.beginPath();
           ctx.moveTo(c2Pt.x, c2Pt.y);
           ctx.lineTo(vp.x, vp.y);
@@ -1138,8 +1144,8 @@ export class HudRenderer {
 
     // Plot Entities & Tiered ADS Threat Domes
     for (const v of combat.vectors) {
-      if (!v.alive) continue;
-      const p = toRadar(v.position.x, v.position.z);
+      if (!v.alive || hiddenUnderwater(v)) continue;
+      const p = toRadar(v.position.x + (v.submerged ? v.contactOffset?.x ?? 0 : 0), v.position.z + (v.submerged ? v.contactOffset?.z ?? 0 : 0));
 
       if (v.kind === 'sam') {
         const effRange = combat.getEffectiveAdsRangeM(v);
@@ -1176,6 +1182,16 @@ export class HudRenderer {
         ctx.strokeStyle = amber;
         ctx.strokeRect(p.x - 5.5, p.y - 5.5, 11, 11);
       }
+    }
+
+    // Sonobuoys, filled while they hear something
+    for (const b of combat.war.buoys) {
+      const p = toRadar(b.pos.x, b.pos.z);
+      ctx.strokeStyle = ctx.fillStyle = b.holding ? '#ffffff' : cyan;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 2.4, 0, Math.PI * 2);
+      if (b.holding) ctx.fill();
+      else ctx.stroke();
     }
 
     // Active Missiles
@@ -1279,8 +1295,8 @@ export class HudRenderer {
 
     // Plot EW Jamming Cones & ADS Threat Envelopes
     for (const v of combat.vectors) {
-      if (!v.alive) continue;
-      const pt = toNorthMap(v.position.x, v.position.z);
+      if (!v.alive || hiddenUnderwater(v)) continue;
+      const pt = toNorthMap(v.position.x + (v.submerged ? v.contactOffset?.x ?? 0 : 0), v.position.z + (v.submerged ? v.contactOffset?.z ?? 0 : 0));
 
       if (v.ewJammingActive) {
         const jr = ((v.ewJamRadiusM ?? 18000) / maxSpanM) * mapR;
@@ -1309,8 +1325,8 @@ export class HudRenderer {
 
     // Plot NTDS Symbols + Velocity Leaders + Callsign/Altitude Blocks
     for (const v of combat.vectors) {
-      if (!v.alive) continue;
-      const pt = toNorthMap(v.position.x, v.position.z);
+      if (!v.alive || hiddenUnderwater(v)) continue;
+      const pt = toNorthMap(v.position.x + (v.submerged ? v.contactOffset?.x ?? 0 : 0), v.position.z + (v.submerged ? v.contactOffset?.z ?? 0 : 0));
       const col =
         v.faction === 'friendly' ? cyan : v.ewJammingActive ? magenta : v.isGround ? amber : red;
 

@@ -3,9 +3,9 @@ import { createModelInstance } from '../world/ModelLibrary';
 import { daylight } from '../world/Conditions';
 
 /** Real ship models in public/models/units, origin at the waterline. */
-export type ShipModelId = 'carrier_us' | 'burke' | 'lider' | 'sejong' | 'hawaii' | 'sovremenny' | 'borei' | 'columbia' | 'washington';
+export type ShipModelId = 'carrier_us' | 'burke' | 'lider' | 'sejong' | 'hawaii' | 'sovremenny' | 'borei' | 'columbia' | 'washington' | 'sinpo' | 'corvette';
 
-export type ShipClass = 'destroyer' | 'frigate' | 'landing' | 'carrier' | 'submarine';
+export type ShipClass = 'destroyer' | 'frigate' | 'landing' | 'carrier' | 'submarine' | 'missile_boat' | 'sea_drone' | 'uuv';
 
 interface HullSpec {
   length: number;
@@ -21,6 +21,9 @@ export const SHIP_HULLS: Record<ShipClass, HullSpec> = {
   landing: { length: 210, beam: 30, freeboard: 18, sheer: 0.02 },
   carrier: { length: 304, beam: 38, freeboard: 17 },
   submarine: { length: 170, beam: 13, freeboard: 3 },
+  missile_boat: { length: 62, beam: 9, freeboard: 3 },
+  sea_drone: { length: 9, beam: 2.4, freeboard: 1 },
+  uuv: { length: 16, beam: 2.4, freeboard: 0 },
 };
 
 /** Flared hull lofted from cross-sections: a raked bow that narrows to the waterline and a flat transom. */
@@ -99,6 +102,8 @@ const SHIP_MODELS: Record<ShipModelId, { length: number; beam: number }> = {
   borei: { length: 158, beam: 10 },
   columbia: { length: 158, beam: 9 },
   washington: { length: 104, beam: 7 },
+  sinpo: { length: 67, beam: 7 },
+  corvette: { length: 62, beam: 9 },
 };
 
 /** Naval paint: welded plates, salt and rust streaks, doors, and the black and red bands at the waterline. */
@@ -208,6 +213,37 @@ export function createShipModel(cls: ShipClass, model?: ShipModelId): THREE.Grou
   if (model) {
     const { length, beam } = SHIP_MODELS[model];
     g.add(createModelInstance(`units/${model}`, undefined, dressShip), createWake(length - 16, beam));
+    return g;
+  }
+  if (cls === 'uuv') {
+    const skin = new THREE.MeshStandardMaterial({ color: 0x1d2428, roughness: 0.55, metalness: 0.2 });
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(1.2, h.length - 2.4, 10, 24), skin);
+    body.rotation.x = Math.PI / 2;
+    g.add(body);
+    for (const turn of [0, Math.PI / 2]) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.16, 1.3), skin);
+      fin.position.z = h.length * 0.42;
+      fin.rotation.z = turn;
+      g.add(fin);
+    }
+    return g;
+  }
+  if (cls === 'sea_drone') {
+    // Low grey boat with an engine cover, a camera mast and a satellite dome, driven at full speed into its target.
+    const skin = new THREE.MeshStandardMaterial({ color: 0x3c464c, roughness: 0.5, metalness: 0.15 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x14181a, roughness: 0.4, metalness: 0.3 });
+    const hull = new THREE.Mesh(buildHull({ length: 90, beam: 24, freeboard: 10, sheer: 0.35 }), skin);
+    hull.scale.setScalar(0.1);
+    const cover = new THREE.Mesh(slopedBlock(1.5, 0.55, 3.6, 0.3), skin);
+    cover.position.set(0, 1.2, 1.4);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.5, 8), dark);
+    mast.position.set(0, 2.1, 0.4);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), dark);
+    eye.position.set(0, 2.9, 0.4);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 14), new THREE.MeshStandardMaterial({ color: 0xaab0b2, roughness: 0.5 }));
+    dome.position.set(0, 1.55, 2.2);
+    g.add(hull, cover, mast, eye, dome, createWake(h.length, h.beam));
+    g.traverse((o) => void (o.castShadow = o.name !== 'wake'));
     return g;
   }
   if (cls === 'carrier') {

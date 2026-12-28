@@ -201,7 +201,7 @@ window.bake = async (url, cfg) => {
       // Only when the parts have texture coordinates, and never on glass.
       if (!m.transparent && m.map && cfg.maps !== 0) {
         const cap = cfg.maps ?? 1024;
-        mat.normalMap = dataMap(m.normalMap, cap); mat.normalScale.copy(m.normalScale);
+        mat.normalMap = dataMap(m.normalMap, cap); if (m.normalScale) mat.normalScale.copy(m.normalScale);
         if (m.roughnessMap) { mat.roughnessMap = mat.metalnessMap = dataMap(m.roughnessMap, cap / 2); mat.roughness = 1; mat.metalness = 1; }
       }
       if (cfg.canopy && m.transparent && m.opacity > 0.3 && m.opacity < 0.65) { mat.color.set(cfg.canopy); mat.opacity = 0.6; }

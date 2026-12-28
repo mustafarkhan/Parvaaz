@@ -1,3 +1,4 @@
+import { hiddenUnderwater } from '../combat/WarForces';
 import * as THREE from 'three';
 import { PLAYABLE_AIRCRAFT } from '../aircraft/AircraftRegistry';
 import { DIFFICULTIES, DifficultyId } from '../combat/Difficulty';
@@ -409,7 +410,7 @@ export class TacticalMapModal {
     }
 
     for (const v of combat.vectors) {
-      if (!v.alive) continue;
+      if (!v.alive || hiddenUnderwater(v)) continue;
       const pt = worldToMap(v.position.x, v.position.z);
 
       if (v.ewJammingActive) {

@@ -132,6 +132,21 @@ before any release.
 | `su-30.glb` | [Su-30SM Air-to-Air, Russian Air Force (WARNO)](https://sketchfab.com/3d-models/su-30sm-air-to-air-russian-air-force-warno-a4add4bd6da340d19ff5f2bd34a64f45) | [rran81](https://sketchfab.com/rran81) |
 | `tu-22m.glb` | [Tu-22M3 Backfire, Russian Air Force (WARNO)](https://sketchfab.com/3d-models/tu-22m3-backfire-russian-air-force-warno-64df56ecff0945a9b6419083c4ee48fb) | [rran81](https://sketchfab.com/rran81) |
 
+Ground, sea and drone units added on the `DEVELOPMENT` branch, all CC BY 4.0 through Objaverse:
+
+| File | Title | Author |
+|---|---|---|
+| `units/himars.glb` | [M142 HIMARS](https://sketchfab.com/3d-models/53c53a112c674d29a2afdbddbe3cecb5) | Denys.Cherkasov |
+| `units/scud.glb` | [Desert SCUD Missile Launcher](https://sketchfab.com/3d-models/fe6d547e73694367ab47f663413dd5d1) | JacobGroneman |
+| `units/bmp2.glb` | [BMP-2 photogrammetry 3D scan](https://sketchfab.com/3d-models/fe516c430c3849fd995c9c8b89d587d1) | pervonharke |
+| `units/humvee.glb` | [HMMWV M998 Humvee (photo scan)](https://sketchfab.com/3d-models/20eb10c39cb44cce9f2498d586d75769) | pervonharke |
+| `units/boxer.glb` | [Infantry Fighting Vehicle - IFV](https://sketchfab.com/3d-models/b269c080bfef4203bc4e25b554b01709) | tomm8 |
+| `units/bofors.glb` | [Mobile Anti Aircraft Gun 40mm](https://sketchfab.com/3d-models/2ca7a58415fb472399716013d4d34785) | artfletch |
+| `units/phalanx.glb` | [Phalanx CIWS (Close-in Weapons System)](https://sketchfab.com/3d-models/6c038d4e66634fc4832be5b2d8697a0d) | DenisGLabrecque |
+| `units/corvette.glb` | [Sumter Class Coastal Patrol Frigate](https://sketchfab.com/3d-models/da2da0b5a510491eaefb5594396591b4) | Planetrix23 |
+| `units/sinpo.glb` | [Sinpo-class submarine](https://sketchfab.com/3d-models/88c903a4cc814abebf26ee8804eae199) | ArtBlender |
+| `units/tb2.glb` | [Bayraktar TB2 Military Ukrainian Navi](https://sketchfab.com/3d-models/0f888399a49444ad84cc8d6b89b449e7) | idmental.id |
+
 ## 7. Terrain (`public/terrain`)
 - **Colour:** [Sentinel-2 cloudless](https://s2maps.eu) by [EOX IT Services GmbH](https://eox.at) (contains modified
   Copernicus Sentinel data 2016), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Resampled and cropped.

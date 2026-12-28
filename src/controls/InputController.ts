@@ -32,6 +32,8 @@ export class InputController {
   public onCycleEwMode?: () => void;
   public onCycleRadarMode?: () => void;
   public onLaunchDecoy?: () => void;
+  public onDropSonobuoy?: () => void;
+  public onDropTorpedo?: () => void;
   public onCounterspace?: () => void;
   public onCycleMfd?: (tile: 0 | 1 | 2) => void;
   public onAwacsCommand?: (cmd?: 'bogey_dope' | 'wingman_engage' | 'ew_sead_fix' | 'sitrep') => void;
@@ -197,6 +199,12 @@ export class InputController {
           break;
         case 'Digit5':
           this.onToggleNightVision?.();
+          break;
+        case 'Digit6':
+          this.onDropSonobuoy?.();
+          break;
+        case 'Digit7':
+          this.onDropTorpedo?.();
           break;
         case 'Tab':
           e.preventDefault();

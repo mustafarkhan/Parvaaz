@@ -355,6 +355,8 @@ class AlpineRaptorEngine {
     const ground = Math.max(cfg.waterLevelM, this.world.sampleHeight(spawnPos.x, spawnPos.z));
     spawnPos.y = Math.max(spawnPos.y, ground + 680);
 
+    const forces = [scenario?.forces, ...(scenario?.goal?.stages ?? []).map((s) => s.forces)];
+    this.world.showHomeSubmarines(!forces.some((f) => (f?.attackSubs ?? 0) > 0) && !scenario?.goal?.targets.includes('submarine'));
     this.flight.resetSortie(spawnPos, headingDeg, cfg.spawnSpeedMps);
     this.inputs.syncAimToHeading(headingDeg, 2);
 
@@ -453,6 +455,14 @@ class AlpineRaptorEngine {
     this.inputs.onLaunchDecoy = () => {
       const ok = this.combat.launchDecoy(this.flight.state);
       this.sound.playAvionicsBeep(ok ? 620 : 300, 0.08, 0.04);
+    };
+    this.inputs.onDropSonobuoy = () => {
+      const ok = this.combat.war.dropSonobuoy(this.flight.state);
+      this.sound.playAvionicsBeep(ok ? 540 : 300, 0.08, 0.04);
+    };
+    this.inputs.onDropTorpedo = () => {
+      const ok = this.combat.war.dropTorpedo(this.flight.state);
+      this.sound.playAvionicsBeep(ok ? 440 : 300, 0.12, 0.05);
     };
     this.inputs.onCounterspace = () => {
       const ok = this.combat.triggerCounterspace();

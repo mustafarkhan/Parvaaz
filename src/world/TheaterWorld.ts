@@ -866,6 +866,7 @@ export class TheaterWorld {
       for (const [x, z] of [[900, 2050], [-350, 2300]]) {
         const sub = createShipModel('submarine', own.submarine.model);
         sub.position.set(x, wl, z);
+        sub.name = 'home_submarine';
         this.landmarksGroup.add(sub);
       }
 
@@ -933,6 +934,11 @@ export class TheaterWorld {
     }
     g.add(berm, surface, tower, cab);
     return g;
+  }
+
+  /** The surfaced boats of the home fleet stay in port when the mission is to find an enemy one. */
+  public showHomeSubmarines(show: boolean): void {
+    for (const o of this.landmarksGroup.children) if (o.name === 'home_submarine') o.visible = show;
   }
 
   public updateTerrainFollow(focusPos: THREE.Vector3): void {

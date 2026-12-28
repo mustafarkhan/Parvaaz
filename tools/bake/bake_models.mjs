@@ -70,6 +70,17 @@ export const MODELS = {
   'units/iron_dome_truck': { src: 'iron_dome', nose: [0, 1], exact: true, ground: true, clipX: [-0.1, 9], length: 10.8, tex: 1024, thin: [0.22, 0.004], rough: 0.8, metal: 0.1 },
   'units/iron_dome': { src: 'iron_dome_system', nose: [0, 1], exact: true, ground: true, length: 7.6, tex: 1024, thin: [0.22, 0.004], rough: 0.8, metal: 0.1 },
   'units/carrier_cn': { src: 'carrier_cn', nose: [0, -1], exact: true, ground: true, length: 304.5, tex: 2048, thin: [0.45, 0.0005], rough: 0.8, metal: 0.1 },
+  // Rocket artillery, missile launchers, infantry vehicles, guns, patrol ships and drones.
+  'units/himars': { src: 'himars', nose: [0, -1], exact: true, ground: true, clipX: [-4, 4], length: 7.6, tex: 1024, thin: [0.4, 0.002], rough: 0.85, metal: 0.08, grade: { sat: 0.75, gain: 0.7 } },
+  'units/scud': { src: 'scud', nose: [0, 1], exact: true, ground: true, length: 13.4, tex: 256, maps: 0, weld: true, thin: [0.06, 0.04], rough: 0.85, metal: 0.08, grade: { sat: 0.8, gain: 0.34, mix: [0.9, 1, 0.78], amount: 0.6 } },
+  'units/bmp2': { src: 'bmp2', nose: [0, 1], exact: true, ground: true, lower: 0.16, length: 6.9, tex: 1024, thin: [0.06, 0.02], rough: 0.9, metal: 0.05, grade: { sat: 0.9, gain: 0.5, mix: [0.94, 1, 0.8], amount: 0.45 } },
+  'units/boxer': { src: 'boxer', nose: [0, 1], exact: true, ground: true, length: 7.9, tex: 1024, rough: 0.85, metal: 0.08, grade: { sat: 0.85, gain: 0.8 } },
+  'units/humvee': { src: 'humvee', nose: [0, 1], exact: true, ground: true, length: 4.9, tex: 1024, thin: [0.1, 0.02], rough: 0.9, metal: 0.05, grade: { sat: 0.8, gain: 0.75 } },
+  'units/bofors': { src: 'bofors', nose: [0, -1], exact: true, ground: true, length: 8.2, tex: 2048, thin: [0.06, 0.02], rough: 0.85, metal: 0.1, grade: { sat: 0.8, gain: 0.8 } },
+  'units/phalanx': { src: 'phalanx', nose: [0, 1], exact: true, ground: true, length: 3.9, grade: { sat: 1, gain: 0.62 }, rough: 0.7, metal: 0.1 },
+  'units/corvette': { src: 'corvette', nose: [-1, 0], exact: true, length: 62, keepY: true, grade: { sat: 0.8, gain: 0.5 }, rough: 0.65, metal: 0.12 },
+  'units/sinpo': { src: 'sinpo', nose: [0, 1], exact: true, length: 67, keepY: true, tex: 1024, thin: [0.5, 0.001], rough: 0.55, metal: 0.1, grade: { sat: 0.15, gain: 0.35 } },
+  'units/tb2': { src: 'tb2', nose: [0, 1], exact: true, length: 6.5, tex: 1024, thin: [0.04, 0.002], rough: 0.6, metal: 0.1, grade: { sat: 0.5, gain: 0.62 } },
   // The missile file holds six rounds side by side; `pick` is the x range of one.
   'weapons/short': { src: 'missiles', nose: [0, 1], exact: true, pick: [11.5, 21], length: 3.0 },
   'weapons/long': { src: 'missiles', nose: [0, 1], exact: true, pick: [2.2, 11.5], length: 4.1 },

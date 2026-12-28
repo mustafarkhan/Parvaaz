@@ -46,6 +46,15 @@ Pick your side and your enemy in the hangar. Each side brings its own jets, miss
 
 Time of day (dawn, day, golden hour, dusk, night) and weather (clear, fair, overcast, storm, fog) can be set for any mission. Cloud and rain shorten the reach of heat seekers and cameras, storms shake the jet, and **5** switches night vision on. Missions are in `src/combat/Missions.ts`; most have a goal that wins them, and the drone attack can be lost.
 
+### War on land, at sea and under it
+
+- **Ground:** tanks fight tanks, convoys drive to the front, rocket artillery and ballistic missile launchers fire at your bases. Flak bursts at your height up to 3.6 km, and soldiers with shoulder-launched missiles fire without any radar warning.
+- **Sea:** missile boats, explosive sea drones and allied destroyers and frigates that defend themselves.
+- **Under water:** submarines and underwater drones are on no radar. Fly low, drop sonobuoys with **6** until two hear the same boat, then drop a homing torpedo with **7**. They also give themselves away when they fire.
+- **Drones:** spotter drones pass your position on until you shoot them down, and unmanned wingmen fly and fight beside you.
+
+Iron Valley, Tidebreaker and Grand Operation run in phases: finish one and the next begins. The units are in `src/combat/WarForces.ts`.
+
 ### Take-off, landing and carriers
 
 Choose **START: RUNWAY** or **CARRIER** in the hangar, or fly a mission that begins there: First Solo, Scramble, Flight Deck.
@@ -93,6 +102,9 @@ Hits break what is nearest the burst: engine, hydraulics, either wing, radar or 
 |---|---|
 | `I` | Radar mode: TWS, RWS, STT, ACM, GMTI (ground), SEA (ships) |
 | `O` | Launch a decoy (two per loadout) |
+| `5` | Night vision |
+| `6` | Drop a sonobuoy (12) |
+| `7` | Drop a homing torpedo (3) |
 | `P` | Dazzle the hostile reconnaissance satellite |
 | `[` `]` `\` | Change the left, centre and right cockpit display |
 
