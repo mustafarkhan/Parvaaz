@@ -278,8 +278,7 @@
       stage = theater;
     }
     s.world.currentTheater.sunAzimuthDeg = azimuth ?? s.world.currentTheater.sunAzimuthDeg;
-    s.world.setSunElevation(sun);
-    if (clouds !== undefined) s.world.setCloudCoverage(clouds);
+    s.world.setSky(sun, clouds);
   };
 
   const draw = s.composer.render.bind(s.composer);

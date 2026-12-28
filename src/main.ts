@@ -24,15 +24,22 @@ import { InputController } from './controls/InputController';
 import { F22FlightModel } from './physics/F22FlightModel';
 import { CANOPY_POST_FRAGMENT_SHADER, GRADE_FRAGMENT_SHADER, SANITIZE_FRAGMENT_SHADER } from './shaders/SimShaders';
 import { DistantDetail } from './world/DistantDetail';
-import { AircraftId, CameraMode, MouseControlMode, QualityTier, TheaterId } from './types/sim';
+import { AircraftId, BlocId, CameraMode, MouseControlMode, QualityTier, TheaterId, TimeId, WeatherId } from './types/sim';
+import { BLOCS, rivalOf } from './combat/Blocs';
+import { daylight } from './world/Conditions';
 import { HudRenderer } from './ui/HudRenderer';
 import { TacticalMapModal } from './ui/TacticalMapModal';
-import { THEATERS, TheaterWorld } from './world/TheaterWorld';
+import { TheaterWorld } from './world/TheaterWorld';
 
 class CanopyPostEffect extends Effect {
   constructor() {
     super('CanopyPostEffect', CANOPY_POST_FRAGMENT_SHADER, {
-      uniforms: new Map<string, THREE.Uniform<number>>([
+      uniforms: new Map<string, THREE.Uniform<number | THREE.Vector2>>([
+        ['uRain', new THREE.Uniform(0)],
+        ['uDay', new THREE.Uniform(1)],
+        ['uNightVision', new THREE.Uniform(0)],
+        ['uHeading', new THREE.Uniform(new THREE.Vector2(0.5, 0.5))],
+        ['uAspect', new THREE.Uniform(1.6)],
         ['uTime', new THREE.Uniform(0)],
         ['uCockpitMode', new THREE.Uniform(0)],
         ['uSunGlare', new THREE.Uniform(0)],
@@ -83,6 +90,7 @@ class AlpineRaptorEngine {
   private readonly tacticalModal: TacticalMapModal;
 
   private activeAircraftId: AircraftId = 'f22';
+  private nightVision = false;
   private maxDpr = 1.45;
   private slowFrames = { time: 0, count: 0 };
   private lastFrameMs = performance.now();
@@ -141,7 +149,7 @@ class AlpineRaptorEngine {
 
     this.composer.addPass(
       new GlowPass(
-        [this.combat.group, this.aircraftMesh.root, this.aircraftMesh.vortexSceneGroup],
+        [this.combat.group, this.aircraftMesh.root, this.aircraftMesh.vortexSceneGroup, this.world.bolt],
         this.cameraRig.camera,
         () => this.world.cloudBuffers()
       )
@@ -184,7 +192,8 @@ class AlpineRaptorEngine {
     }
     if (level && level in DIFFICULTIES) this.setDifficulty(level as DifficultyId);
     this.tacticalModal.showDifficulty(this.combat.difficulty.id);
-    this.selectPlayableAircraft('f22');
+    const [side, enemy] = this.savedSides();
+    this.chooseSides(side, enemy);
     this.loadTheaterAndSortie('alpine', 'alpine_cap');
 
     window.addEventListener('resize', () => this.onResize());
@@ -215,6 +224,39 @@ class AlpineRaptorEngine {
       this.combat.activeScenario.id,
       this.combat.customLoadout
     );
+  }
+
+  private savedSides(): [BlocId, BlocId] {
+    try {
+      const [a, b] = (localStorage.getItem('parvaaz.sides') ?? '').split(',');
+      if (a in BLOCS && b in BLOCS) return [a as BlocId, b as BlocId];
+    } catch {
+      // Private browsing.
+    }
+    return ['nato', 'russia'];
+  }
+
+  private chooseSides(side: BlocId, enemy: BlocId): void {
+    this.combat.side = side;
+    this.combat.enemy = enemy === side ? rivalOf(side) : enemy;
+    this.world.side = side;
+    this.tacticalModal.showSides(side, this.combat.enemy);
+    const { roster } = BLOCS[side];
+    this.selectPlayableAircraft(roster.includes(this.activeAircraftId) ? this.activeAircraftId : roster[0]);
+    try {
+      localStorage.setItem('parvaaz.sides', `${side},${this.combat.enemy}`);
+    } catch {
+      // Private browsing: the choice lasts for this visit only.
+    }
+  }
+
+  private setConditions(time: TimeId, weather: WeatherId): void {
+    this.world.setConditions(time, weather);
+    const w = this.world.weatherProfile;
+    const dark = this.world.isNight || weather === 'fog' ? 1.4 : 1;
+    this.combat.conditions = { heatRange: w.heatRange, opticalRange: w.opticalRange, gunScatter: dark };
+    this.flight.gustMps = w.gustMps;
+    this.tacticalModal.showConditions(time, weather);
   }
 
   private setDifficulty(id: DifficultyId): void {
@@ -351,6 +393,13 @@ class AlpineRaptorEngine {
       this.sound.playAvionicsBeep(open ? 780 : 540, 0.06, 0.035);
     };
 
+    this.inputs.onToggleNightVision = () => {
+      this.nightVision = !this.nightVision;
+      this.sound.playAvionicsBeep(this.nightVision ? 820 : 500, 0.05, 0.03);
+    };
+    this.combat.onMissionWon = () => this.sound.playAvionicsBeep(880, 0.4, 0.05);
+    this.world.onLightning = (d) => setTimeout(() => this.sound.triggerExplosion(d), Math.min(6000, d / 0.34));
+
     this.inputs.onCycleEwMode = () => {
       const mode = this.combat.cycleEwMode();
       this.sound.playAvionicsBeep(mode === 'ECM_JAM' ? 860 : mode === 'ECCM_BURN' ? 720 : 480, 0.08, 0.045);
@@ -375,7 +424,7 @@ class AlpineRaptorEngine {
       this.sound.playAvionicsBeep(660, 0.04, 0.03);
     };
     // Shot down: hold on the wreck for a moment, then take the spare jet from the start point.
-    this.combat.onPlayerDestroyed = () => {
+    this.combat.onPlayerDestroyed = this.combat.onMissionFailed = () => {
       const sortie = ++this.sortieSeq;
       setTimeout(() => {
         if (sortie !== this.sortieSeq) return;
@@ -476,8 +525,8 @@ class AlpineRaptorEngine {
       this.sound.playAvionicsBeep(760, 0.06, 0.035);
     };
 
-    this.tacticalModal.onSelectOpforPreset = (preset) => {
-      this.combat.opforPreset = preset;
+    this.tacticalModal.onSelectSides = (side, enemy) => {
+      this.chooseSides(side, enemy);
       this.loadTheaterAndSortie(this.world.currentTheater.id, this.combat.activeScenario.id);
       this.sound.playAvionicsBeep(640, 0.05, 0.03);
     };
@@ -491,12 +540,12 @@ class AlpineRaptorEngine {
     };
 
     this.tacticalModal.onSelectScenario = (scenarioId) => {
+      const m = MISSION_SCENARIOS.find((s) => s.id === scenarioId);
+      this.setConditions(m?.time ?? 'day', m?.weather ?? 'fair');
       this.loadTheaterAndSortie(this.world.currentTheater.id, scenarioId);
     };
 
-    this.tacticalModal.onSelectSunElevation = (deg) => {
-      this.world.setSunElevation(deg);
-    };
+    this.tacticalModal.onSelectConditions = (time, weather) => this.setConditions(time, weather);
 
     this.tacticalModal.onSelectDifficulty = (id) => {
       this.setDifficulty(id);
@@ -673,17 +722,28 @@ class AlpineRaptorEngine {
 
     const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.cameraRig.camera.quaternion);
     const sunDot = Math.max(0, camFwd.dot(this.world.sunDirection));
-    const cloudAlt = THEATERS[this.world.currentTheater.id].cloudAltitudeM;
+    const cloudAlt = this.world.cloudBaseM + 300;
     const cloudProximity =
       this.world.cloudCoverage > 0.08
         ? Math.exp(-Math.pow((this.flight.state.altitudeM - cloudAlt) / 420, 2))
         : 0;
 
+    const w = this.world.weatherProfile;
     const u = this.canopyEffect.uniforms;
     u.get('uTime')!.value = this.elapsedSec;
     u.get('uCockpitMode')!.value = isCockpit ? 1.0 : 0.0;
-    u.get('uSunGlare')!.value = Math.pow(sunDot, 3.2);
-    u.get('uCloudWetness')!.value = cloudProximity;
+    u.get('uSunGlare')!.value = Math.pow(sunDot, 3.2) * w.sun * daylight.value.g;
+    const raining = inHangar ? 0 : w.rain * (1 - THREE.MathUtils.smoothstep(this.flight.state.altitudeM, cloudAlt, cloudAlt + 700));
+    u.get('uRain')!.value = raining;
+    u.get('uDay')!.value = daylight.value.g;
+    u.get('uNightVision')!.value = this.nightVision && !inHangar ? 1 : 0;
+    u.get('uAspect')!.value = this.cameraRig.camera.aspect;
+    if (raining > 0) {
+      const v = this.flight.state.velocity;
+      const at = this.cameraRig.camera.position.clone().addScaledVector(v, 1000 / Math.max(1, v.length())).project(this.cameraRig.camera);
+      if (at.z < 1) (u.get('uHeading')!.value as THREE.Vector2).set(at.x * 0.5 + 0.5, at.y * 0.5 + 0.5);
+    }
+    u.get('uCloudWetness')!.value = Math.max(cloudProximity, raining);
     u.get('uGLoad')!.value = this.flight.state.gLoad;
     u.get('uSpeedMach')!.value = this.flight.state.mach;
 

@@ -222,7 +222,8 @@ assert(
 // Start full NCW & EW Scenario ("OP SKY SHIELD")
 fm.applyAircraftSpec('j10c');
 combat.applyAircraftLoadout('j10c');
-combat.opforPreset = 'russian_iads';
+combat.side = 'china_pak';
+combat.enemy = 'russia';
 fm.resetSortie(new THREE.Vector3(0, 2200, 0), 0, 250);
 combat.startScenario('alpine_cap', fm.state.position, 0, flatTerrain, 0);
 

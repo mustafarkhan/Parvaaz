@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { drawAfterSky } from '../shaders/GlowPass';
+import { daylight } from '../world/Conditions';
 
 const MAX_PARTICLES = 3600;
 
@@ -51,6 +52,7 @@ const FRAG = /* glsl */ `
   varying vec4 vColor;
   varying float vSmoke;
   varying float vSeed;
+  uniform vec3 uDaylight;
   float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
   float n(vec2 p) {
     vec2 i = floor(p);
@@ -67,7 +69,7 @@ const FRAG = /* glsl */ `
     if (vSmoke < 0.01) body = pow(max(0.0, 1.0 - d), 1.8) * 1.6;
     float lit = mix(1.0, 0.62 + 0.55 * puff + 0.22 * vUv2.y, vSmoke);
     float a = body * vColor.a;
-    gl_FragColor = vec4(vColor.rgb * lit * a, a * vSmoke);
+    gl_FragColor = vec4(vColor.rgb * mix(vec3(1.0), uDaylight, step(0.5, vSmoke)) * lit * a, a * vSmoke);
   }
 `;
 
@@ -95,6 +97,7 @@ export class EffectsSystem {
     this.geo.setAttribute('aSmokeRot', dyn(this.smokeRot, 2));
     this.geo.instanceCount = 0;
     const mat = new THREE.ShaderMaterial({
+      uniforms: { uDaylight: daylight },
       vertexShader: VERT,
       fragmentShader: FRAG,
       transparent: true,

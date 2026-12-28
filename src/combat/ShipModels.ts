@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { createModelInstance } from '../world/ModelLibrary';
+import { daylight } from '../world/Conditions';
 
 /** Real ship models in public/models/units, origin at the waterline. */
-export type ShipModelId = 'burke' | 'lider' | 'sejong' | 'hawaii' | 'sovremenny' | 'borei' | 'columbia' | 'washington';
+export type ShipModelId = 'carrier_us' | 'burke' | 'lider' | 'sejong' | 'hawaii' | 'sovremenny' | 'borei' | 'columbia' | 'washington';
 
 export type ShipClass = 'destroyer' | 'frigate' | 'landing' | 'carrier' | 'submarine';
 
@@ -89,6 +90,7 @@ const NOISE = /* glsl */ `
 `;
 
 const SHIP_MODELS: Record<ShipModelId, { length: number; beam: number }> = {
+  carrier_us: { length: 317, beam: 41 },
   burke: { length: 155, beam: 20 },
   lider: { length: 190, beam: 24 },
   sejong: { length: 166, beam: 21 },
@@ -155,7 +157,7 @@ function createWake(length: number, beam: number): THREE.Mesh {
   geo.rotateX(-Math.PI / 2);
   geo.translate(0, 0.5, reach / 2 - length * 0.53);
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uSize: { value: new THREE.Vector3(length, beam, reach) } },
+    uniforms: { uDaylight: daylight, uTime: { value: 0 }, uSize: { value: new THREE.Vector3(length, beam, reach) } },
     transparent: true,
     depthWrite: false,
     vertexShader: /* glsl */ `
@@ -165,6 +167,7 @@ function createWake(length: number, beam: number): THREE.Mesh {
       varying vec3 vP;
       uniform float uTime;
       uniform vec3 uSize;
+      uniform vec3 uDaylight;
       ${NOISE}
       void main() {
         float s = vP.z + uSize.x * 0.5;
@@ -178,7 +181,7 @@ function createWake(length: number, beam: number): THREE.Mesh {
         float churn = smoothstep(uSize.y * (0.42 + 0.12 * along), 0.0, x) * smoothstep(0.96, 1.04, along) * exp(-(along - 1.0) * 1.1);
         float a = clamp(bow * 1.3 + arm * 0.7 + churn, 0.0, 1.0) * smoothstep(0.28, 0.72, n + 0.18 * churn);
         a *= 1.0 - smoothstep(2.6, 3.3, along);
-        gl_FragColor = vec4(vec3(0.075, 0.082, 0.088), a * 0.85);
+        gl_FragColor = vec4(vec3(0.075, 0.082, 0.088) * uDaylight, a * 0.85);
       }`,
   });
   const wake = new THREE.Mesh(geo, mat);

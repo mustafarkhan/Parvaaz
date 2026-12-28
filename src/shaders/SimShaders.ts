@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { daylight } from '../world/Conditions';
 
 /**
  * Vertex-Only Terrain Height Function (6 octaves on a 240x240 radial clipmap = ~0.2ms GPU time!).
@@ -874,6 +875,7 @@ export const VAPOR_FRAGMENT_SHADER = /* glsl */ `
 
   uniform float uIntensity;
   uniform float uTime;
+  uniform vec3 uDaylight;
 
   void main() {
     if (uIntensity < 0.005) discard;
@@ -881,7 +883,7 @@ export const VAPOR_FRAGMENT_SHADER = /* glsl */ `
     float edgeY = sin(clamp(vUv.y, 0.0, 1.0) * 3.14159);
     float wisp = 0.75 + 0.25 * sin(vUv.x * 28.0 + uTime * 26.0) * cos(vUv.y * 18.0 - uTime * 34.0);
     float alpha = uIntensity * edgeX * edgeY * wisp * 0.45;
-    gl_FragColor = vec4(vec3(0.16, 0.17, 0.19), clamp(alpha, 0.0, 0.55));
+    gl_FragColor = vec4(vec3(0.16, 0.17, 0.19) * uDaylight, clamp(alpha, 0.0, 0.55));
   }
 `;
 
@@ -908,6 +910,11 @@ export const CANOPY_POST_FRAGMENT_SHADER = /* glsl */ `
   uniform float uCloudWetness;
   uniform float uGLoad;
   uniform float uSpeedMach;
+  uniform float uRain;
+  uniform float uNightVision;
+  uniform vec2 uHeading;
+  uniform float uAspect;
+  uniform float uDay;
 
   float canopyHash(vec2 p) {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -939,6 +946,30 @@ export const CANOPY_POST_FRAGMENT_SHADER = /* glsl */ `
         float bead = smoothstep(0.10, 0.0, abs(f.x)) * smoothstep(0.5, 0.1, abs(f.y));
         col *= 1.0 + 0.22 * bead * step(0.90, seed) * uCloudWetness;
       }
+    }
+
+    if (uRain > 0.01) {
+      // Drops come out of the point the jet is flying towards.
+      vec2 from = (uv - uHeading) * vec2(uAspect, 1.0);
+      float away = length(from), turn = atan(from.y, from.x);
+      float fall = 0.0;
+      for (int i = 0; i < 3; i++) {
+        float lanes = 150.0 + 110.0 * float(i);
+        float lane = floor((turn + 3.1416) / 6.2832 * lanes);
+        float seed = canopyHash(vec2(lane, float(i) * 17.0));
+        float across = abs(fract((turn + 3.1416) / 6.2832 * lanes) - 0.5) * 2.0;
+        float run = fract(log(away + 0.02) * 0.9 - uTime * (2.2 + 2.0 * seed) + seed * 9.0);
+        fall += smoothstep(0.35, 0.0, across) * smoothstep(0.86, 0.99, run) * step(0.62, seed) * smoothstep(0.08, 0.6, away);
+      }
+      col += (0.16 * col + 0.003 * uDay) * fall * uRain;
+    }
+
+    if (uNightVision > 0.5) {
+      // An image intensifier: green, grainy, bright spots bloom, and a round field of view.
+      float light = dot(col, vec3(0.4, 0.5, 0.1)) * 13.0;
+      light = light / (1.0 + light * 1.6) * 0.17;
+      light *= 0.9 + 0.2 * canopyHash(floor(uv * vec2(900.0 * uAspect, 900.0)) + floor(uTime * 24.0));
+      col = vec3(0.32, 1.0, 0.42) * light * (1.0 - smoothstep(0.46, 0.62, length(centered * vec2(uAspect * 0.62, 1.0))));
     }
 
     float overG = clamp((uGLoad - 7.0) / 3.2, 0.0, 0.78);
@@ -996,6 +1027,7 @@ export function createVaporMaterial(): THREE.ShaderMaterial {
     vertexShader: AFTERBURNER_VERTEX_SHADER,
     fragmentShader: VAPOR_FRAGMENT_SHADER,
     uniforms: {
+      uDaylight: daylight,
       uIntensity: { value: 0.0 },
       uTime: { value: 0.0 },
     },
@@ -1017,6 +1049,48 @@ const CLOUD_NEAR_M = '90.0';
  * Clouds are ray-marched in large blocks, so a jet in the depth buffer leaves a blocky hole around itself.
  * The march therefore ignores near objects, and this keeps clouds off them at full resolution instead.
  */
+const NIGHT_AND_FOG = /* glsl */ `
+uniform vec3 uDaylight;
+uniform float uNight;
+uniform float uFlash;
+uniform vec3 uFogColor;
+/** Light lost per metre at the water line, the height over which it thins out, and the water line. */
+uniform vec3 uFog;
+
+float starHash(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+
+vec3 stars(const vec3 ray, const vec3 eye) {
+  float up = dot(ray, normalize(eye));
+  if (up < 0.0) return vec3(0.0);
+  vec3 q = ray * 130.0, id = floor(q);
+  float r = starHash(id);
+  if (r < 0.92) return vec3(0.0);
+  vec3 at = id + 0.25 + 0.5 * vec3(starHash(id + 7.1), starHash(id + 3.7), starHash(id + 9.3));
+  float size = 0.1 + 0.12 * smoothstep(0.985, 1.0, r);
+  float glow = smoothstep(size, 0.0, length(cross(at, ray)));
+  vec3 tint = mix(vec3(1.0, 0.8, 0.62), vec3(0.7, 0.84, 1.0), starHash(id + 1.9));
+  return tint * glow * (0.03 + 0.3 * pow(starHash(id + 5.5), 4.0)) * smoothstep(0.0, 0.28, up);
+}
+
+// By moonlight the eye hardly sees colour, and what it sees leans to blue.
+vec3 moonTint(const vec3 colour, const float amount) {
+  return mix(colour, dot(colour, vec3(0.3, 0.5, 0.2)) * vec3(0.72, 0.96, 1.5), 0.75 * uNight * amount);
+}
+
+vec3 groundFog(const vec3 colour, const vec3 path) {
+  if (uFog.x <= 0.0) return colour;
+  float far = max(length(path), 1.0);
+  float climb = path.y / uFog.y;
+  float start = exp(-max(0.0, inverseViewMatrix[3].y - uFog.z) / uFog.y);
+  float thin = abs(climb) < 0.001 ? 1.0 : (1.0 - exp(-clamp(climb, -30.0, 30.0))) / climb;
+  return mix(uFogColor * (1.0 + 2.0 * uFlash), colour, exp(-min(40.0, uFog.x * far * start * thin)));
+}
+`;
+
 export function keepCloudsOffNearObjects(aerialPerspectiveShader: string): string {
   const from = 'vec4 overlay = texture(overlayBuffer, uv);';
   if (!aerialPerspectiveShader.includes(from)) throw new Error('Aerial perspective shader changed: cannot mask clouds');
@@ -1029,7 +1103,35 @@ export function keepCloudsOffNearObjects(aerialPerspectiveShader: string): strin
   // kilometres, which removed all the blue and left an orange band, so only the nearest part counts.
   const shaded = 'shadowLength = texture(shadowLengthBuffer, uv).r;';
   if (!aerialPerspectiveShader.includes(shaded)) throw new Error('Aerial perspective shader changed: cannot limit cloud shadow');
-  return aerialPerspectiveShader.replace(shaded, 'shadowLength = min(texture(shadowLengthBuffer, uv).r, 5.0);').replace(
+  const declared = 'uniform mat4 inverseViewMatrix;';
+  const haze = 'radiance = radiance + inscatter;';
+  const overlaid = 'outputColor.rgb = outputColor.rgb * (1.0 - overlay.a) + overlay.rgb;';
+  const skyDone = 'fragmentAngle\n    );\n    outputColor.a = 1.0;';
+  const skyEnd = '#endif // HAS_OVERLAY\n    return;';
+  // Fully solid cloud skips everything below, night and mist included.
+  const solid = 'if (overlay.a == 1.0) {';
+  const pieces = [declared, haze, skyDone, skyEnd, solid];
+  if (pieces.some((p) => !aerialPerspectiveShader.includes(p)) || aerialPerspectiveShader.split(overlaid).length !== 3) {
+    throw new Error('Aerial perspective shader changed: cannot add night and fog');
+  }
+  const last = aerialPerspectiveShader.lastIndexOf('}');
+  return `${aerialPerspectiveShader.slice(0, last)}
+  vec3 path = worldPosition - inverseViewMatrix[3].xyz;
+  outputColor.rgb = groundFog(moonTint(outputColor.rgb, smoothstep(60.0, 400.0, length(path))), path);
+}
+`
+    .replace(declared, `${declared}\n${NIGHT_AND_FOG}`)
+    .replace(solid, 'if (false) {')
+    .replace(haze, 'radiance = radiance + inscatter * uDaylight;')
+    .split(overlaid).join('outputColor.rgb = outputColor.rgb * (1.0 - overlay.a) + overlay.rgb * uDaylight * (1.0 + uFlash);')
+    .replace(skyDone, `${skyDone}
+    // At night the sun's disc stands in for the moon.
+    outputColor.rgb = uNight > 0.5 ? min(moonTint(outputColor.rgb * uDaylight, 1.0), vec3(0.28)) + stars(rayDirection, vCameraPosition) : outputColor.rgb;
+    outputColor.rgb *= 1.0 + 0.6 * uFlash;`)
+    .replace(skyEnd, `#endif // HAS_OVERLAY
+    outputColor.rgb = groundFog(outputColor.rgb, transpose(mat3(worldToECEFMatrix)) * rayDirection * 60000.0);
+    return;`)
+    .replace(shaded, 'shadowLength = min(texture(shadowLengthBuffer, uv).r, 5.0);').replace(
     sky,
     `{
       float camR = length(vCameraPosition);

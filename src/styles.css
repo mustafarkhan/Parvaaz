@@ -200,7 +200,9 @@ kbd {
 
 .hangar-top-controls {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .pill-group {
@@ -281,7 +283,7 @@ kbd {
 
 .coalition-tabs {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 4px;
 }
 
@@ -300,6 +302,24 @@ kbd {
   color: var(--ac-cyan);
   border-color: var(--ac-cyan);
   background: rgba(143, 216, 255, 0.15);
+}
+
+.coalition-tabs.enemies {
+  grid-template-columns: repeat(3, 1fr);
+}
+.coalition-tab.enemy.active {
+  color: #ff8088;
+  border-color: #ff5a63;
+  background: rgba(255, 90, 99, 0.14);
+}
+.bloc-members {
+  color: var(--text-dim);
+  font-size: 10px;
+  line-height: 1.35;
+}
+.pill-row {
+  display: flex;
+  gap: 3px;
 }
 
 .aircraft-roster {
@@ -626,4 +646,9 @@ kbd {
   font-size: 11px;
   color: inherit;
   opacity: 0.7;
+}
+
+/* Eleven missions fit when only the chosen one is spelled out. */
+.select-card:not(.active) .card-desc {
+  display: none;
 }

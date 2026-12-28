@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { makeHudGlass } from '../world/Conditions';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { alsoSeesGlow } from '../shaders/GlowPass';
 import { PlayableAircraftSpec } from './AircraftRegistry';
@@ -142,13 +143,7 @@ export class CockpitRig3D {
     const bezelMat = new THREE.MeshStandardMaterial({ color: 0x08090b, roughness: 0.48, metalness: 0.2 });
     const buttonMat = new THREE.MeshStandardMaterial({ color: 0x1b1e22, emissive: new THREE.Color(0x16443a), emissiveIntensity: 0.02, roughness: 0.55, metalness: 0.1 });
     // Nearly clear: a real combiner only takes a hint of green.
-    const hudGlassMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0.012, 0.05, 0.032),
-      transparent: true,
-      opacity: 0.12,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
+    const hudGlassMat = makeHudGlass();
 
     // 1. Sleek Sculpted Anti-Glare Coaming Brow (frames top of instrument panel without hiding GLB cockpit consoles!)
     const shield = new THREE.Shape();

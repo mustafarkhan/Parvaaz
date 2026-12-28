@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { makeHudGlass } from '../world/Conditions';
 import { createPropellerDiscs } from './Propellers';
 import { drawAfterSky } from '../shaders/GlowPass';
 import { addAirframeDetail } from './AirframeDetail';
@@ -211,13 +212,7 @@ export class F22Model {
                 });
                 mesh.castShadow = false;
               } else if (mName.includes('hud') || fullNm.includes('hud')) {
-                mesh.material = new THREE.MeshBasicMaterial({
-                  color: 0x3dff9b,
-                  transparent: true,
-                  opacity: 0.18,
-                  side: THREE.DoubleSide,
-                  depthWrite: false,
-                });
+                mesh.material = makeHudGlass();
                 mesh.castShadow = false;
               } else if (std && std.isMeshStandardMaterial) {
                 for (const tex of [std.map, std.normalMap, std.roughnessMap, std.metalnessMap]) {

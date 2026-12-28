@@ -35,6 +35,17 @@ npm run engagements # how each kind of fight turns out at every difficulty level
   built from measured elevation and Sentinel-2 imagery (`tools/bake/bake_terrain.py`). PBR materials, physically based atmosphere and
   volumetric clouds, SMAA, bloom.
 
+### Sides, conditions and missions
+
+Pick your side and your enemy in the hangar. Each side brings its own jets, missile batteries, tanks, ships, submarine and drones (`src/combat/Blocs.ts`):
+
+- China, Pakistan and allies
+- NATO
+- Russia, India, Iran, North Korea and allies
+- The rest of the world
+
+Time of day (dawn, day, golden hour, dusk, night) and weather (clear, fair, overcast, storm, fog) can be set for any mission. Cloud and rain shorten the reach of heat seekers and cameras, storms shake the jet, and **5** switches night vision on. Missions are in `src/combat/Missions.ts`; most have a goal that wins them, and the drone attack can be lost.
+
 ### Difficulty levels
 
 Choose the level at the top of the hangar. Changing it restarts the mission.

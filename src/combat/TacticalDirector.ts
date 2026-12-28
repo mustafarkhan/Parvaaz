@@ -14,7 +14,8 @@ import {
   MissionScenario,
   MunitionCode,
   MunitionEntity,
-  OpforPresetId,
+  BlocId,
+  GoalTarget,
   RadioCommsMessage,
   VectorEntity,
   VectorFaction,
@@ -35,86 +36,10 @@ import { RadarEnvironment, RadarMode, RadarSystem, RadarTrack } from './RadarSys
 import { createShipModel, ShipClass, ShipModelId } from './ShipModels';
 import { createMissileModel, missileModelFor } from './MissileModels';
 import { SpaceLayer } from './SpaceLayer';
+import { BLOCS, rivalOf } from './Blocs';
+import { MISSION_SCENARIOS } from './Missions';
 
-export const MISSION_SCENARIOS: MissionScenario[] = [
-  {
-    id: 'alpine_cap',
-    title: 'OP SKY SHIELD // COMBINED-ARMS NCW & EW OFFENSIVE',
-    tag: 'AIR + IADS + EW JAMMERS',
-    description:
-      'Full Link-16 & Electronic Warfare battlespace: AWACS Sky Eye, Reaper JTAC, Friendly CAP Wingman & Patriot ADS vs Multi-Gen Fighters, S-400/HQ-9B ADS, Krasukha-4 EW Jammer & Armor.',
-    initialHostileFighters: 2,
-    initialDrones: 2,
-    initialSamSites: 1,
-    initialGroundArmor: 3,
-    hasIadsC2: true,
-    hasEwJammer: true,
-    friendlyCapCount: 1,
-    respawnWaves: true,
-  },
-  {
-    id: 'iron_weasel_sead',
-    title: 'OP IRON WEASEL // IADS DEAD, EW SUPPRESSION & CAS',
-    tag: 'S-400 / HQ-9 + KRASUKHA-4',
-    description:
-      'Burn through Krasukha-4 DRFM jamming with ECCM [J], destroy the Big-Bird C2 & multi-layered S-400 / Buk-M3 / Pantsir ADS with ARMs, then smash the armor column.',
-    initialHostileFighters: 2,
-    initialDrones: 1,
-    initialSamSites: 2,
-    initialGroundArmor: 4,
-    hasIadsC2: true,
-    hasEwJammer: true,
-    friendlyCapCount: 1,
-    respawnWaves: true,
-  },
-  {
-    id: 'blue_spear_maritime',
-    title: 'OP BLUE SPEAR // ANTI-SURFACE ACTION',
-    tag: 'WARSHIPS + CAP + JAMMING',
-    description:
-      'Break a surface action group in the Western Pacific. Destroyers and frigates share an air-defence umbrella with close-in guns, so fire sea-skimming missiles in salvos and use decoys [O] to empty their launch cells.',
-    initialHostileFighters: 2,
-    initialDrones: 0,
-    initialSamSites: 0,
-    initialGroundArmor: 0,
-    hasIadsC2: false,
-    hasEwJammer: false,
-    friendlyCapCount: 1,
-    respawnWaves: true,
-    theater: 'pacific',
-    initialShips: 4,
-  },
-  {
-    id: 'red_flag_gauntlet',
-    title: 'COALITION ACE FURBALL // MULTINATIONAL AIR DOMINANCE',
-    tag: '4 ELITE FIGHTERS + ADS',
-    description:
-      'High-intensity BVR-to-WVR air superiority clash against J-20, Eurofighter, Rafale, Su-57 & Su-35 flights backed by mobile SAMs and airborne EW pods.',
-    initialHostileFighters: 4,
-    initialDrones: 2,
-    initialSamSites: 1,
-    initialGroundArmor: 2,
-    hasIadsC2: false,
-    hasEwJammer: true,
-    friendlyCapCount: 1,
-    respawnWaves: true,
-  },
-  {
-    id: 'free_mach_run',
-    title: 'FREE FLIGHT, COCKPIT AVIONICS & TARGET RANGE',
-    tag: 'NON-HOSTILE SANDBOX',
-    description:
-      'Non-firing supersonic canyon runs, 3D cockpit MFD testing, EW radar trials, and live weapon practice against airborne drones.',
-    initialHostileFighters: 0,
-    initialDrones: 4,
-    initialSamSites: 0,
-    initialGroundArmor: 0,
-    hasIadsC2: false,
-    hasEwJammer: false,
-    friendlyCapCount: 1,
-    respawnWaves: true,
-  },
-];
+export { MISSION_SCENARIOS };
 
 /** A friendly missile flying at an enemy missile. */
 interface Interceptor {
@@ -132,125 +57,6 @@ const MISSILE_SHIELDS = {
   low: { reachM: 8500, minAltM: 0, maxAltM: 7000, rounds: 20, reloadSec: 5, pk: 0.7, accel: 420, topSpeed: 1500 },
   high: { reachM: 17000, minAltM: 1500, maxAltM: 40000, rounds: 8, reloadSec: 13, pk: 0.65, accel: 700, topSpeed: 2300 },
 } as const;
-
-interface OpforPackageConfig {
-  id: OpforPresetId;
-  label: string;
-  fighters: Array<{ glb: AircraftId; label: string; rwr: string; hasEscortEw?: boolean }>;
-  c2Label: string;
-  ewLabel: string;
-  longSamLabel: string;
-  longSamRangeM: number;
-  medSamLabel: string;
-  medSamRangeM: number;
-  shoradLabel: string;
-  tankLabel: string;
-  /** Fleets with a `carrier` sail it as the protected ship instead of `landing`. */
-  ships: Record<Exclude<ShipClass, 'carrier' | 'submarine'>, string> & { carrier?: string };
-  /** Sails on the surface with the fleet: unarmed, but a prize. */
-  submarine?: { label: string; model: ShipModelId };
-  /** Real model for the fleet's destroyer; without one the ship is built from parts. */
-  destroyerModel?: ShipModelId;
-  frigateModel?: ShipModelId;
-}
-
-export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
-  russian_iads: {
-    id: 'russian_iads',
-    label: 'VKS & S-400 TRIUMF IADS',
-    fighters: [
-      { glb: 'su57', label: 'SU-57 FELON', rwr: '57', hasEscortEw: true },
-      { glb: 'su35', label: 'SU-35S FLANKER-E', rwr: '35', hasEscortEw: true },
-      { glb: 'mig31', label: 'MIG-31BM FOXHOUND', rwr: '31', hasEscortEw: true },
-      { glb: 'su30', label: 'SU-30SM FLANKER-H', rwr: '30', hasEscortEw: true },
-      { glb: 'su27', label: 'SU-27SM3 FLANKER', rwr: '27' },
-      { glb: 'mig29', label: 'MIG-29S FULCRUM', rwr: '29' },
-      { glb: 'su34', label: 'SU-34 FULLBACK', rwr: '34', hasEscortEw: true },
-      { glb: 'tu148', label: 'TU-148 INTERCEPTOR', rwr: '48' },
-    ],
-    c2Label: '91N6E BIG-BIRD C2',
-    ewLabel: '1L267 KRASUKHA-4 EW',
-    longSamLabel: 'S-400 TRIUMF (SA-21)',
-    longSamRangeM: 21500,
-    medSamLabel: 'BUK-M3 (SA-17)',
-    medSamRangeM: 14200,
-    shoradLabel: 'PANTSIR-S1 (SA-22)',
-    tankLabel: 'T-90M PRORYV MBT',
-    destroyerModel: 'lider',
-    frigateModel: 'sovremenny',
-    submarine: { label: 'BOREI-CLASS SUBMARINE', model: 'borei' },
-    ships: { destroyer: 'LIDER-CLASS DESTROYER', frigate: 'SOVREMENNY-CLASS DESTROYER', landing: 'IVAN GREN LANDING SHIP', carrier: 'KUZNETSOV-CLASS CARRIER' },
-  },
-  eastern_a2ad: {
-    id: 'eastern_a2ad',
-    label: 'DRAGON A2/AD & HQ-9B NET',
-    fighters: [
-      { glb: 'j20', label: 'J-20A MIGHTY DRAGON', rwr: '20', hasEscortEw: true },
-      { glb: 'j35', label: 'J-35 BLUE SHARK', rwr: 'J5' },
-      { glb: 'j10c', label: 'J-10C VIGOROUS DRAGON', rwr: '10', hasEscortEw: true },
-      { glb: 'jf17', label: 'JF-17C BLOCK III', rwr: 'JF' },
-    ],
-    c2Label: 'JY-27A VHF ANTI-STEALTH C2',
-    ewLabel: 'JN-1101 BROADBAND EW',
-    longSamLabel: 'HQ-9B LONG-RANGE ADS',
-    longSamRangeM: 20500,
-    medSamLabel: 'HQ-11 (FM-3000) MEDIUM SAM',
-    medSamRangeM: 13800,
-    shoradLabel: 'PGZ-09 / HQ-17A SHORAD',
-    tankLabel: 'ZTZ-99A MAIN BATTLE TANK',
-    ships: { destroyer: 'TYPE 052D DESTROYER', frigate: 'TYPE 054A FRIGATE', landing: 'TYPE 075 LANDING SHIP', carrier: 'TYPE 001 CARRIER LIAONING' },
-  },
-  euro_nato: {
-    id: 'euro_nato',
-    label: 'EURO-NATO TYPHOON/RAFALE & PATRIOT',
-    fighters: [
-      { glb: 'eurofighter', label: 'TYPHOON TRANCHE 4', rwr: 'EF', hasEscortEw: true },
-      { glb: 'rafale', label: 'RAFALE F4 SPECTRA', rwr: 'RF', hasEscortEw: true },
-      { glb: 'gripen', label: 'JAS 39C GRIPEN', rwr: '39', hasEscortEw: true },
-      { glb: 'mirage2000', label: 'MIRAGE 2000-5F', rwr: 'M2' },
-      { glb: 'f35', label: 'F-35A BLOCK 4', rwr: '35' },
-      { glb: 'f16', label: 'F-16V BLOCK 70', rwr: '16' },
-      { glb: 'fa18', label: 'F/A-18F SUPER HORNET', rwr: '18', hasEscortEw: true },
-    ],
-    c2Label: 'AN/MPQ-65 PATRIOT C2',
-    ewLabel: 'SCORPIUS-G DRFM EW',
-    longSamLabel: 'MIM-104F PATRIOT PAC-3',
-    longSamRangeM: 21000,
-    medSamLabel: 'IRIS-T SLM / NASAMS-3',
-    medSamRangeM: 14000,
-    shoradLabel: 'SKYRANGER 30 SHORAD',
-    tankLabel: 'LEOPARD 2A8 MBT',
-    destroyerModel: 'burke',
-    submarine: { label: 'COLUMBIA-CLASS SUBMARINE', model: 'columbia' },
-    ships: { destroyer: 'ARLEIGH BURKE DESTROYER', frigate: 'FREMM FRIGATE', landing: 'MISTRAL LANDING SHIP' },
-  },
-  red_flag_mixed: {
-    id: 'red_flag_mixed',
-    label: 'GLOBAL COALITION RED-FLAG MIX',
-    fighters: [
-      { glb: 'j20', label: 'J-20A MIGHTY DRAGON', rwr: '20', hasEscortEw: true },
-      { glb: 'eurofighter', label: 'EUROFIGHTER TYPHOON', rwr: 'EF', hasEscortEw: true },
-      { glb: 'su57', label: 'SU-57 FELON', rwr: '57', hasEscortEw: true },
-      { glb: 'rafale', label: 'RAFALE F4 OMNIROLE', rwr: 'RF', hasEscortEw: true },
-      { glb: 'su35', label: 'SU-35S FLANKER-E', rwr: '35' },
-      { glb: 'mig29', label: 'MIG-29S FULCRUM', rwr: '29' },
-      { glb: 'gripen', label: 'JAS 39C GRIPEN', rwr: '39', hasEscortEw: true },
-      { glb: 'mig31', label: 'MIG-31BM FOXHOUND', rwr: '31' },
-    ],
-    c2Label: '91N6E / JY-27 JOINT C2',
-    ewLabel: 'KRASUKHA-4 STRATEGIC EW',
-    longSamLabel: 'S-400 / HQ-9B COMPOSITE ADS',
-    longSamRangeM: 21500,
-    medSamLabel: 'PATRIOT / BUK-M3 ADS',
-    medSamRangeM: 14500,
-    shoradLabel: 'PANTSIR-S1 / TOR-M2',
-    tankLabel: 'T-90M / ZTZ-99A ARMOR',
-    destroyerModel: 'sejong',
-    frigateModel: 'sovremenny',
-    submarine: { label: 'BOREI-CLASS SUBMARINE', model: 'borei' },
-    ships: { destroyer: 'SEJONG THE GREAT DESTROYER', frigate: 'SOVREMENNY-CLASS DESTROYER', landing: 'TYPE 075 LANDING SHIP', carrier: 'TYPE 001 CARRIER LIAONING' },
-  },
-};
 
 /** Radar cross-section in m², compressed so stealth matters without making fights invisible. */
 const FIGHTER_RCS: Partial<Record<AircraftId, number>> = {
@@ -297,7 +103,15 @@ export class TacticalDirector {
   public commsFeed: RadioCommsMessage[] = [];
 
   public activeScenario: MissionScenario = MISSION_SCENARIOS[0];
-  public opforPreset: OpforPresetId = 'red_flag_mixed';
+  public side: BlocId = 'nato';
+  public enemy: BlocId = 'russia';
+  /** What the weather does to sensors. Set by the game; tests fly in fair weather. */
+  public conditions = { heatRange: 1, opticalRange: 1, gunScatter: 1 };
+  public missionWon = false;
+  /** Seconds the result stays on screen. */
+  public resultSec = 0;
+  public objectiveTotal = 0;
+  private guardedId: string | null = null;
   public playerSpec: PlayableAircraftSpec = PLAYABLE_AIRCRAFT.f22;
   public customLoadout: CustomLoadoutSelection = { ...PLAYABLE_AIRCRAFT.f22.defaultWeapons };
 
@@ -354,6 +168,8 @@ export class TacticalDirector {
   public shotDownCount = 0;
 
   public onPlayerDestroyed?: () => void;
+  public onMissionWon?: () => void;
+  public onMissionFailed?: () => void;
   public onMissileLaunched?: () => void;
   public onFlareDeployed?: () => void;
   public onExplosion?: (distanceM: number) => void;
@@ -490,7 +306,7 @@ export class TacticalDirector {
       this.ewMode === 'STBY' ? 'ECM_JAM' : this.ewMode === 'ECM_JAM' ? 'ECCM_BURN' : 'STBY';
     const msg =
       this.ewMode === 'ECM_JAM'
-        ? `<< ${this.playerSpec.ewSuiteName}: ACTIVE DRFM ECM JAMMING ON — Suppressing enemy S-400/HQ-9 & fighter radar locks! >>`
+        ? `<< ${this.playerSpec.ewSuiteName}: ACTIVE DRFM ECM JAMMING ON — Suppressing enemy missile batteries and fighter radar locks! >>`
         : this.ewMode === 'ECCM_BURN'
           ? `<< ${this.playerSpec.radarName}: FREQUENCY-AGILE ECCM BURN-THROUGH & HOME-ON-JAM [HOJ] ENGAGED! >>`
           : `<< ${this.playerSpec.ewSuiteName}: LPI PASSIVE ESM STANDBY — Low-observable signature & capacitor recharge. >>`;
@@ -743,11 +559,17 @@ export class TacticalDirector {
     this.waveNumber = 1;
     this.kills = 0;
     this.score = 0;
+    this.missionWon = false;
+    this.resultSec = 0;
+    this.objectiveTotal = 0;
+    this.guardedId = null;
+    if (this.enemy === this.side) this.enemy = rivalOf(this.side);
+    const own = BLOCS[this.side];
 
     // 1. Friendly Link-16 AWACS "SKY EYE"
     this.spawnVector({
       callsign: 'SKY EYE',
-      typeLabel: 'E-3G SENTRY AWACS',
+      typeLabel: own.awacsLabel,
       rwrCode: 'AW',
       faction: 'friendly',
       kind: 'awacs',
@@ -761,7 +583,7 @@ export class TacticalDirector {
     // 2. Friendly MQ-9 Reaper JTAC Laser-Designation ISR UAV
     this.spawnVector({
       callsign: 'REAPER 4-1',
-      typeLabel: 'MQ-9B JTAC ISR',
+      typeLabel: own.uavLabel,
       rwrCode: 'JT',
       faction: 'friendly',
       kind: 'uav',
@@ -772,7 +594,7 @@ export class TacticalDirector {
       orbitRadiusM: 3200,
     });
 
-    // 3. Friendly Patriot PAC-3 / HQ-9 Allied Forward Air Defense Battery + M1A2 Armor Spearhead!
+    // 3. Friendly forward air-defence battery, missile shields and armour
     const friendlySamSpot = this.findDryGroundSpot(
       playerPos.x - 1800,
       playerPos.z + 2200,
@@ -780,9 +602,9 @@ export class TacticalDirector {
       sampleTerrain,
       waterLevelM
     );
-    this.spawnVector({
-      callsign: 'GUARDIAN PAC-3',
-      typeLabel: 'ALLIED PATRIOT ADS',
+    const battery = this.spawnVector({
+      callsign: 'GUARDIAN',
+      typeLabel: own.longSamLabel,
       rwrCode: 'PT',
       faction: 'friendly',
       kind: 'sam',
@@ -795,10 +617,8 @@ export class TacticalDirector {
 
     const hdg = THREE.MathUtils.degToRad(playerHeadingDeg);
     const sites: Array<{ callsign: string; typeLabel: string; rwrCode: string; shield: keyof typeof MISSILE_SHIELDS; ahead: number; right: number }> = [
-      { callsign: 'SHIELD IRON DOME', typeLabel: 'IRON DOME BATTERY', rwrCode: 'ID', shield: 'low', ahead: 2600, right: 1000 },
-      this.opforPreset === 'russian_iads' || this.opforPreset === 'red_flag_mixed'
-        ? { callsign: 'SENTINEL ARROW', typeLabel: 'ARROW-3 BATTERY', rwrCode: 'AR', shield: 'high', ahead: -1200, right: 1900 }
-        : { callsign: 'SENTINEL THAAD', typeLabel: 'THAAD BATTERY', rwrCode: 'TH', shield: 'high', ahead: -1200, right: 1900 },
+      { callsign: 'SHIELD', typeLabel: own.lowShieldLabel, rwrCode: 'PD', shield: 'low', ahead: 2600, right: 1000 },
+      { callsign: 'SENTINEL', typeLabel: own.highShieldLabel, rwrCode: 'HA', shield: 'high', ahead: -1200, right: 1900 },
     ];
     for (const site of sites) {
       const spot = this.findDryGroundSpot(
@@ -831,7 +651,7 @@ export class TacticalDirector {
     );
     this.spawnVector({
       callsign: 'HAMMER 2-1',
-      typeLabel: 'M1A2 SEPv3 ARMOR',
+      typeLabel: own.tankLabel,
       rwrCode: 'FR',
       faction: 'friendly',
       kind: 'tank',
@@ -871,8 +691,35 @@ export class TacticalDirector {
       waterLevelM
     );
     this.spawnSurfaceGroup(playerPos, playerHeadingDeg, sampleTerrain, waterLevelM);
+    this.spawnSpecials(playerPos, playerHeadingDeg);
 
+    const goal = this.activeScenario.goal;
+    if (goal?.protect === 'friendly_sam') this.guardedId = battery.id;
     this.assignAwacsPriorityTarget(playerPos, true);
+    if (goal) this.pushRadio('COMMAND', `<< Your mission: ${goal.text}. >>`, 'info');
+  }
+
+  public get objectivesLeft(): number {
+    return this.vectors.filter((v) => v.objective && v.alive).length;
+  }
+
+  private judgeMission(dt: number): void {
+    this.resultSec = Math.max(0, this.resultSec - dt);
+    const goal = this.activeScenario.goal;
+    if (!goal || this.missionWon || this.missionLost || this.playerDown) return;
+    if (this.guardedId && !this.vectors.some((v) => v.id === this.guardedId && v.alive)) {
+      this.missionLost = true;
+      this.lossCause = 'THE UNIT YOU WERE DEFENDING IS GONE';
+      this.pushRadio('COMMAND', '<< We lost the battery. Mission failed. >>', 'alert');
+      this.onMissionFailed?.();
+    } else if (this.objectiveTotal > 0 && this.objectivesLeft === 0) {
+      this.missionWon = true;
+      this.resultSec = 12;
+      this.score += 3000;
+      this.sparesLeft = Infinity;
+      this.pushRadio('COMMAND', '<< Mission complete! Well flown. Pick the next one in the hangar [M]. >>', 'kill');
+      this.onMissionWon?.();
+    }
   }
 
   public spawnVector(opts: {
@@ -893,6 +740,7 @@ export class TacticalDirector {
     orbitRadiusM?: number;
     shipClass?: ShipClass;
     shipModel?: ShipModelId;
+    raidTargetId?: string;
   }): VectorEntity {
     const id = `vec_${this.nextEntitySeq++}`;
     const q = new THREE.Quaternion().setFromAxisAngle(
@@ -905,7 +753,7 @@ export class TacticalDirector {
     const isGround = ['c2_radar', 'ew_jammer', 'sam', 'shorad', 'tank', 'bunker'].includes(opts.kind);
     const hpMap: Record<VectorKind, number> = {
       fighter: 105,
-      drone: 60,
+      drone: opts.raidTargetId ? 24 : 60,
       awacs: 280,
       uav: 90,
       carrier: 800,
@@ -925,6 +773,7 @@ export class TacticalDirector {
       : opts.kind === 'decoy'
         ? createMissileModel('strake')
         : this.createVectorMesh(opts.faction, opts.kind, opts.typeLabel, opts.aircraftGlbKey);
+    if (opts.raidTargetId) mesh.scale.setScalar(0.3);
     mesh.position.copy(opts.position);
     if (this.terrain && mesh.getObjectByName('earth_pad')) {
       this.terrain.uClear.value[this.clearings++ % MAX_CLEARINGS].set(opts.position.x, opts.position.z, 44);
@@ -998,8 +847,55 @@ export class TacticalDirector {
       mesh,
     };
 
+    entity.raidTargetId = opts.raidTargetId;
+    const what: GoalTarget = opts.raidTargetId ? 'raider' : opts.shipClass === 'submarine' ? 'submarine' : opts.kind;
+    if (opts.faction === 'hostile' && this.activeScenario.goal?.targets.includes(what)) {
+      entity.objective = true;
+      this.objectiveTotal++;
+    }
     this.vectors.push(entity);
     return entity;
+  }
+
+  /** The enemy radar plane, well behind its fighters, and one-way drones aimed at a friendly unit. */
+  private spawnSpecials(playerPos: THREE.Vector3, headingDeg: number): void {
+    const pkg = BLOCS[this.enemy];
+    const base = THREE.MathUtils.degToRad(headingDeg);
+    const ahead = (dist: number, az: number, y: number) =>
+      new THREE.Vector3(playerPos.x + Math.sin(base + az) * dist, y, playerPos.z - Math.cos(base + az) * dist);
+    if (this.activeScenario.hostileAwacs) {
+      this.spawnVector({
+        callsign: 'RED EYE',
+        typeLabel: pkg.awacsLabel,
+        rwrCode: 'AW',
+        faction: 'hostile',
+        kind: 'awacs',
+        position: ahead(29000, 0.12, Math.max(5200, playerPos.y + 2600)),
+        headingDeg: 90,
+        speedMps: 180,
+        orbitRadiusM: 5200,
+      });
+    }
+    const victim =
+      this.vectors.find((v) => v.alive && v.faction === 'friendly' && v.isNaval) ??
+      this.vectors.find((v) => v.alive && v.ncwNodeRole === 'friendly_sam');
+    const raiders = this.activeScenario.raiderDrones ?? 0;
+    for (let i = 0; i < raiders && victim; i++) {
+      const pos = ahead(11500 + (i % 5) * 900, (i / Math.max(1, raiders - 1) - 0.5) * 0.7, 0);
+      pos.y = victim.position.y + 420 + (i % 3) * 130;
+      this.spawnVector({
+        callsign: `LANCE ${this.waveNumber}-${i + 1}`,
+        typeLabel: pkg.raiderDroneLabel,
+        rwrCode: 'DR',
+        faction: 'hostile',
+        kind: 'drone',
+        aircraftGlbKey: 'b2',
+        raidTargetId: victim.id,
+        position: pos,
+        headingDeg: (headingDeg + 180) % 360,
+        speedMps: 72,
+      });
+    }
   }
 
   /** Destroyer in the van, frigates screening, carrier or landing ship protected in the middle. */
@@ -1011,7 +907,7 @@ export class TacticalDirector {
   ): void {
     const count = this.activeScenario.initialShips ?? 0;
     if (count === 0) return;
-    const pkg = OPFOR_PACKAGES[this.opforPreset];
+    const pkg = BLOCS[this.enemy];
     const isOpenWater = (x: number, z: number) => {
       for (let k = 0; k < 8; k++) {
         const a = (k / 8) * Math.PI * 2;
@@ -1043,14 +939,14 @@ export class TacticalDirector {
         faction: 'hostile',
         kind: 'ship',
         shipClass: slot.cls,
-        shipModel: slot.cls === 'destroyer' ? pkg.destroyerModel : slot.cls === 'frigate' ? pkg.frigateModel : undefined,
+        shipModel: slot.cls === 'destroyer' ? pkg.destroyerModel : slot.cls === 'frigate' ? pkg.frigateModel : slot.cls === 'carrier' ? pkg.carrierModel : undefined,
         adsBaseRangeM: slot.cls === 'destroyer' ? 17500 : slot.cls === 'frigate' ? 12000 : 5000,
         position: centre!.clone().add(new THREE.Vector3(slot.x, 0, slot.z)),
         headingDeg: 0,
         speedMps: 8,
       });
     });
-    if (pkg.submarine && count > 1) {
+    if (count > 1) {
       this.spawnVector({
         callsign: `SURFACE ${this.waveNumber}-S`,
         typeLabel: pkg.submarine.label,
@@ -1074,12 +970,12 @@ export class TacticalDirector {
       if (!isOpenWater(x, z)) continue;
       this.spawnVector({
         callsign: 'RESOLUTE',
-        typeLabel: pkg.destroyerModel === 'burke' ? 'ALLIED DESTROYER' : 'ALLIED STRIKE CRUISER',
+        typeLabel: BLOCS[this.side].ships.destroyer,
         rwrCode: 'AD',
         faction: 'friendly',
         kind: 'ship',
         shipClass: 'destroyer',
-        shipModel: pkg.destroyerModel === 'burke' ? 'sejong' : 'hawaii',
+        shipModel: BLOCS[this.side].destroyerModel,
         adsBaseRangeM: 15000,
         position: new THREE.Vector3(x, waterLevelM, z),
         headingDeg,
@@ -1169,7 +1065,7 @@ export class TacticalDirector {
   ): void {
     if (numFighters > 0) numFighters += this.difficulty.extraFighters;
     if (numSams > 0) numSams += this.difficulty.extraSams;
-    const pkg = OPFOR_PACKAGES[this.opforPreset];
+    const pkg = BLOCS[this.enemy];
     const fwdRad = THREE.MathUtils.degToRad(playerHeadingDeg);
     const fwdX = Math.sin(fwdRad);
     const fwdZ = -Math.cos(fwdRad);
@@ -1212,8 +1108,8 @@ export class TacticalDirector {
       const sy = Math.max(ground + 520, 1420 + (i % 2) * 360);
 
       this.spawnVector({
-        callsign: `OKHOTNIK-UAV ${i + 1}`,
-        typeLabel: 'S-70 / GJ-11 UCAV',
+        callsign: `GHOST ${i + 1}`,
+        typeLabel: pkg.strikeDroneLabel,
         rwrCode: 'UC',
         faction: 'hostile',
         kind: 'drone',
@@ -1385,6 +1281,8 @@ export class TacticalDirector {
           { key: right, pos: [11, -0.6, -6] as [number, number, number], rotY: -0.35, tint },
         ];
         if (has('IRON DOME')) return site('iron_dome_truck', 'iron_dome');
+        if (has('PANTSIR')) return site('sam_radar', 'shorad');
+        if (has('HQ-19')) return site('sam_radar', 'hq19');
         if (has('THAAD')) return site('sam_radar', 'thaad', 'thaad', undefined).map((p) => (p.key === 'sam_radar' ? { ...p, tint: sandTint } : p));
         if (has('ARROW-3')) return site('sam_radar', 'arrow3').map((p) => (p.key === 'sam_radar' ? { ...p, tint: sandTint } : p));
         if (has('S-400')) return site('s400_radar', 's400_tel', has('HQ-9') ? 'hq9' : 's400_tel');
@@ -1406,9 +1304,7 @@ export class TacticalDirector {
       case 'shorad':
         return [{ key: 'shorad', pos: [0, -2.5, 0], tint: friendly ? sandTint : undefined }];
       case 'tank':
-        return friendly
-          ? [{ key: 'tank_m1', pos: [0, -2.5, 0] }]
-          : [{ key: 'tank_t90', pos: [0, -2.5, 0] }];
+        return [{ key: /M1A2|LEOPARD|K2/.test(typeLabel) ? 'tank_m1' : 'tank_t90', pos: [0, -2.5, 0] }];
       case 'awacs':
         return [{ key: 'awacs', pos: [0, 0, 0] }];
       case 'uav':
@@ -1594,7 +1490,7 @@ export class TacticalDirector {
 
     if (kind === 'sam') {
       const isFriendly = faction === 'friendly';
-      const isPatriot = isFriendly || typeLabel.includes('PATRIOT') || typeLabel.includes('NASAMS');
+      const isPatriot = typeLabel.includes('PATRIOT') || typeLabel.includes('NASAMS');
       const oliveMat = new THREE.MeshStandardMaterial({
         color: isFriendly ? 0x6f6a52 : 0x3b4634,
         roughness: 0.66,
@@ -1709,7 +1605,7 @@ export class TacticalDirector {
           clearInterval(checkTimer);
           g.clear();
           const clone = this.glbCache.get(key)!.clone(true);
-          if (kind === 'drone' || kind === 'uav') clone.scale.setScalar(0.68);
+          if (kind === 'drone' || kind === 'uav') clone.scale.setScalar(key === 'b2' ? 0.36 : 0.68);
           g.add(clone);
         }
       }, 250);
@@ -2158,6 +2054,7 @@ export class TacticalDirector {
       this.onPlayerDestroyed?.();
     }
 
+    this.judgeMission(dt);
     const aliveHostiles = this.vectors.filter((v) => v.alive && v.faction === 'hostile').length;
     if (aliveHostiles === 0 && this.activeScenario.respawnWaves) {
       this.waveNumber++;
@@ -2182,6 +2079,7 @@ export class TacticalDirector {
         waterLevelM
       );
       this.spawnSurfaceGroup(player.position, player.headingDeg, sampleTerrain, waterLevelM);
+      this.spawnSpecials(player.position, player.headingDeg);
       this.assignAwacsPriorityTarget(player.position, false);
       this.pushRadio(
         'AWACS SKY EYE',
@@ -2261,6 +2159,12 @@ export class TacticalDirector {
     (this.ewJamLines.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
   }
 
+  /** Heat seekers and cameras see less far in cloud and rain. Radar and satellite guidance are not affected. */
+  private seekerWeather(): number {
+    if (this.selectedWeapon === 'AIM9X') return this.conditions.heatRange;
+    return this.selectedWeapon === 'AGM65' ? this.conditions.opticalRange : 1;
+  }
+
   private updateRadarLock(dt: number, player: FlightState): void {
     const playerFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(player.quaternion);
     const wepSpec = this.getActiveSlotMunitionSpec();
@@ -2277,7 +2181,7 @@ export class TacticalDirector {
 
         const toV = v.position.clone().sub(player.position);
         const dist = toV.length();
-        if (dist > wepSpec.maxRangeKm * 1000 * 1.18) continue;
+        if (dist > wepSpec.maxRangeKm * 1000 * 1.18 * this.seekerWeather()) continue;
         const angle = Math.acos(THREE.MathUtils.clamp(toV.divideScalar(dist).dot(playerFwd), -1, 1));
         if (angle < THREE.MathUtils.degToRad(66)) {
           let roleBonus = 0;
@@ -2316,7 +2220,7 @@ export class TacticalDirector {
     );
 
     const maxCone = this.selectedWeapon === 'AIM9X' ? 75 : 65;
-    const maxRange = Math.max(11000, wepSpec.maxRangeKm * 1000 * 1.15);
+    const maxRange = Math.max(11000, wepSpec.maxRangeKm * 1000 * 1.15) * this.seekerWeather();
 
     // Home-On-Jam (HOJ) locks INSTANTLY onto active EW jammers when using ARMs or ECCM!
     const isHojLock =
@@ -2865,6 +2769,7 @@ export class TacticalDirector {
     sampleTerrain: (x: number, z: number) => number,
     waterLevelM: number
   ): void {
+    const hostileEyes = this.vectors.some((v) => v.alive && v.faction === 'hostile' && v.kind === 'awacs');
     for (const v of this.vectors) {
       if (!v.alive) continue;
       v.aiTimer += dt;
@@ -2883,6 +2788,11 @@ export class TacticalDirector {
           v.alive = false;
           if (v.mesh) this.group.remove(v.mesh);
         }
+        continue;
+      }
+
+      if (v.raidTargetId) {
+        this.flyRaider(v, dt, player, sampleTerrain, waterLevelM);
         continue;
       }
 
@@ -2939,7 +2849,6 @@ export class TacticalDirector {
           this.updateMissileShield(v, dt);
         } else if (v.isNaval) this.updatePointDefence(v, dt);
         if (v.faction === 'friendly' && !v.missileShield && (v.kind === 'sam' || v.isNaval) && v.fireCooldown <= 0) {
-          // Friendly Patriot PAC-3 battery engages intruding hostile aircraft within 18.5 km!
           const intruder = this.vectors.find(
             (h) =>
               h.alive &&
@@ -2951,7 +2860,7 @@ export class TacticalDirector {
           if (intruder) {
             v.fireCooldown = 16;
             this.launchFriendlySupportMissile(v, intruder);
-            this.pushRadio(v.callsign, `<< ${v.isNaval ? 'Destroyer' : 'Allied Patriot PAC-3'} engaging ${intruder.callsign}! >>`, 'info', 'ALLIED ADS');
+            this.pushRadio(v.callsign, `<< ${v.typeLabel} engaging ${intruder.callsign}! >>`, 'info', 'ALLIED ADS');
           }
         }
         continue;
@@ -3000,7 +2909,8 @@ export class TacticalDirector {
         const playerRcs =
           this.playerSpec.stats.stealth >= PLAYER_RCS_STEALTH ? (this.ewMode === 'STBY' ? 0.07 : 0.4) : 2.5;
         const detectRange =
-          22000 * Math.pow(playerRcs, 0.25) * (this.ewMode === 'ECM_JAM' ? 0.6 : 1) * (this.playerExposedSec > 0 ? 1.4 : 1);
+          22000 * Math.pow(playerRcs, 0.25) * (this.ewMode === 'ECM_JAM' ? 0.6 : 1) * (this.playerExposedSec > 0 ? 1.4 : 1) *
+          (hostileEyes ? 1.25 : 1);
         v.crankSec = Math.max(0, (v.crankSec ?? 0) - dt);
 
         const threatened = this.munitions.some(
@@ -3097,6 +3007,34 @@ export class TacticalDirector {
     }
   }
 
+  /** Follows the ground towards its target, then dives into it. */
+  private flyRaider(v: VectorEntity, dt: number, player: FlightState, sampleTerrain: (x: number, z: number) => number, waterLevelM: number): void {
+    const target = this.vectors.find((t) => t.id === v.raidTargetId && t.alive) ?? this.vectors.find((t) => t.alive && t.faction === 'friendly' && (t.isGround || t.isNaval));
+    const dir = target ? target.position.clone().sub(v.position) : v.velocity.clone();
+    const flat = Math.hypot(dir.x, dir.z);
+    if (target && dir.length() < 30) {
+      v.alive = false;
+      if (v.mesh) this.group.remove(v.mesh);
+      if (this.lockedTargetId === v.id) this.lockedTargetId = null;
+      this.spawnExplosion(v.position, 20, player.position);
+      this.damageVector(target, 48, player.position, v.typeLabel, false);
+      if (target.alive) this.pushRadio('AWACS SKY EYE', `<< A drone got through and hit ${target.callsign}! >>`, 'alert');
+      return;
+    }
+    if (flat > 900) {
+      const ahead = v.position.clone().addScaledVector(v.velocity, 4);
+      const ground = Math.max(waterLevelM, sampleTerrain(v.position.x, v.position.z), sampleTerrain(ahead.x, ahead.z));
+      dir.y = THREE.MathUtils.clamp((ground + 230 - v.position.y) / 250, -0.35, 0.8) * flat;
+    }
+    const want = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), dir.normalize(), new THREE.Vector3(0, 1, 0)));
+    v.quaternion.slerp(want, Math.min(1, 1.6 * dt));
+    v.velocity.set(0, 0, -v.speedMps).applyQuaternion(v.quaternion);
+    v.position.addScaledVector(v.velocity, dt);
+    v.position.y = Math.max(v.position.y, Math.max(waterLevelM, sampleTerrain(v.position.x, v.position.z)) + 6);
+    v.mesh?.position.copy(v.position);
+    v.mesh?.quaternion.copy(v.quaternion);
+  }
+
   private spawnTracerBurst(from: VectorEntity, at: THREE.Vector3): void {
     const muzzle = from.position.clone().add(new THREE.Vector3(0, from.isNaval ? 16 : 4, 0));
     for (let k = 0; k < 4; k++) {
@@ -3155,7 +3093,7 @@ export class TacticalDirector {
     const dist = shorad.position.distanceTo(player.position);
     const tof = dist / 920;
     const lead = player.position.clone().addScaledVector(player.velocity, tof);
-    const scatter = 0.04 * this.difficulty.gunScatter;
+    const scatter = 0.04 * this.difficulty.gunScatter * this.conditions.gunScatter;
     for (let k = 0; k < 3; k++) {
       const dir = lead
         .clone()
@@ -3821,7 +3759,7 @@ export class TacticalDirector {
       } else if (target.ncwNodeRole === 'iads_c2') {
         this.pushRadio(
           'AWACS SKY EYE',
-          `<< Enemy ${target.typeLabel} severed${award}! Hostile S-400/HQ-9 SAM network degraded to autonomous range! >>`,
+          `<< Enemy ${target.typeLabel} severed${award}! Their missile batteries are on their own now! >>`,
           'kill'
         );
       } else if (target.isNaval) {

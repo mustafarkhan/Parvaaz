@@ -27,6 +27,7 @@ export class InputController {
   public onToggleMissileCam?: () => void;
   public onToggleRadarZoom?: () => void;
   public onToggleBattlespaceMap?: () => void;
+  public onToggleNightVision?: () => void;
   public onToggleNcwLinks?: () => void;
   public onCycleEwMode?: () => void;
   public onCycleRadarMode?: () => void;
@@ -193,6 +194,9 @@ export class InputController {
           break;
         case 'Digit4':
           this.onSelectWeapon?.(4);
+          break;
+        case 'Digit5':
+          this.onToggleNightVision?.();
           break;
         case 'Tab':
           e.preventDefault();

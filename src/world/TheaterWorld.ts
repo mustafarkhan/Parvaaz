@@ -21,9 +21,12 @@ import {
   STBN_TEXTURE_HEIGHT,
   STBN_TEXTURE_WIDTH,
 } from '@takram/three-geospatial';
-import { QualityTier, TheaterConfig, TheaterId } from '../types/sim';
+import { BlocId, QualityTier, TheaterConfig, TheaterId, TimeId, WeatherId } from '../types/sim';
 import { castTerrainShadows, getRealTerrain, loadRealTerrain, sampleHeights } from './RealTerrain';
 import { Forest } from './Forest';
+import { daylight, setDaylight, TIMES, WEATHER, WeatherProfile } from './Conditions';
+import { drawAfterSky } from '../shaders/GlowPass';
+import { BLOCS } from '../combat/Blocs';
 import { createShipModel } from '../combat/ShipModels';
 import { createModelInstance } from './ModelLibrary';
 import {
@@ -280,6 +283,23 @@ export class TheaterWorld {
   public sunDirection = new THREE.Vector3(0.4, 0.42, -0.75).normalize();
   public sunElevationDeg = 24;
   public cloudCoverage = 0.42;
+  public time: TimeId = 'day';
+  public weather: WeatherId = 'fair';
+  /** Whose ships lie at anchor off the home coast. */
+  public side: BlocId = 'nato';
+  /** Called with the distance in metres when lightning strikes. */
+  public onLightning?: (distanceM: number) => void;
+  private readonly sky = {
+    uDaylight: daylight as THREE.Uniform<THREE.Color>,
+    uNight: new THREE.Uniform(0),
+    uFlash: new THREE.Uniform(0),
+    uFogColor: new THREE.Uniform(new THREE.Color()),
+    uFog: new THREE.Uniform(new THREE.Vector3(0, 400, 0)),
+  };
+  public readonly bolt: THREE.LineSegments;
+  private readonly nightScratch = new THREE.Vector3();
+  private nextStrikeSec = 6;
+  private lastUpdateSec = 0;
 
   // Takram Geospatial Bruneton Atmosphere & Volumetric Cloud Effects
   public readonly sunLight: SunDirectionalLight;
@@ -344,6 +364,18 @@ export class TheaterWorld {
     });
     const aerial = this.aerialPerspective as unknown as { getFragmentShader(): string; setFragmentShader(s: string): void };
     aerial.setFragmentShader(keepCloudsOffNearObjects(aerial.getFragmentShader()));
+    for (const [name, uniform] of Object.entries(this.sky)) this.aerialPerspective.uniforms.set(name, uniform as THREE.Uniform);
+
+    const boltGeo = new THREE.BufferGeometry();
+    boltGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(160 * 3), 3));
+    this.bolt = new THREE.LineSegments(
+      boltGeo,
+      new THREE.LineBasicMaterial({ color: new THREE.Color(5, 5.6, 7), transparent: true, depthWrite: false })
+    );
+    this.bolt.frustumCulled = false;
+    this.bolt.visible = false;
+    drawAfterSky(this.bolt, 20);
+    this.group.add(this.bolt);
 
     // 3. Takram Volumetric CloudsEffect (default 'medium' temporal-upscaled = 60-95+ FPS on MacBooks!)
     this.cloudsEffect = new CloudsEffect(camera);
@@ -659,29 +691,127 @@ export class TheaterWorld {
     }
   }
 
-  public setSunElevation(deg: number): void {
-    this.sunElevationDeg = THREE.MathUtils.clamp(deg, 1.5, 75);
+  public get weatherProfile(): WeatherProfile {
+    return WEATHER[this.weather];
+  }
+
+  public get isNight(): boolean {
+    return Boolean(TIMES[this.time].night);
+  }
+
+  public get cloudBaseM(): number {
+    return this.currentTheater.cloudAltitudeM - 300 - this.weatherProfile.cloudDropM;
+  }
+
+  public setConditions(time: TimeId, weather: WeatherId): void {
+    this.time = time;
+    this.weather = weather;
+    this.applyConditions();
+  }
+
+  /** Exact sun height and cloud cover for the film tool, until the next change of conditions. */
+  public setSky(elevationDeg: number, coverage = this.cloudCoverage): void {
+    this.sunElevationDeg = elevationDeg;
+    this.cloudCoverage = this.cloudsEffect.coverage = coverage;
     this.updateGeospatialFrameAndSun();
     this.bakeHdrBrunetonEnvironment();
   }
 
-  public setCloudCoverage(coverage01: number): void {
-    this.cloudCoverage = THREE.MathUtils.clamp(coverage01, 0, 0.92);
+  private applyConditions(): void {
+    const cfg = this.currentTheater;
+    const w = this.weatherProfile;
+    this.sunElevationDeg = TIMES[this.time].elevationDeg ?? cfg.sunElevationDeg;
+    setDaylight(this.isNight);
+    this.sky.uNight.value = this.isNight ? 1 : 0;
+
+    this.cloudCoverage = w.coverage ?? cfg.cloudCoverage;
     this.cloudsEffect.coverage = this.cloudCoverage;
+    this.cloudsEffect.cloudLayers[0].altitude = this.cloudBaseM;
+    this.cloudsEffect.cloudLayers[1].altitude = cfg.cloudAltitudeM + 900 - w.cloudDropM;
+
+    // Mist is lit by the whole sky: grey by day, warmer and darker with a low sun, blue under the moon.
+    const high = THREE.MathUtils.smoothstep(this.sunElevationDeg, 1, 22);
+    this.sky.uFogColor.value
+      .setRGB(THREE.MathUtils.lerp(0.022, 0.052, high), THREE.MathUtils.lerp(0.018, 0.053, high), THREE.MathUtils.lerp(0.02, 0.056, high))
+      .multiplyScalar(0.45 + 0.55 * w.sky * (0.5 + 0.5 * w.sun))
+      .multiply(daylight.value)
+      .multiplyScalar(this.isNight ? 2.4 : 1);
+    this.sky.uFog.value.set(w.fogPerM, w.fogHeightM, this.valleyFloorM());
+
+    this.sunLight.intensity = this.isNight ? Math.max(0.5, w.sun) : w.sun;
+    this.skyLight.intensity = this.skyShare;
+    this.scene.environmentIntensity = daylight.value.g * this.skyShare;
+    this.updateGeospatialFrameAndSun();
+    this.bakeHdrBrunetonEnvironment();
+  }
+
+  /** Scattered light that gets through. Under a storm at night eyes adapt, so it never goes fully black. */
+  private get skyShare(): number {
+    const { sky } = this.weatherProfile;
+    return this.isNight ? Math.max(1.5, sky) : sky;
+  }
+
+  /** Height of the lower ground around the start point, where mist collects. */
+  private valleyFloorM(): number {
+    const { spawnPos, waterLevelM } = this.currentTheater;
+    const h: number[] = [];
+    for (let i = -6; i <= 6; i++) for (let k = -6; k <= 6; k++) h.push(this.sampleHeight(spawnPos[0] + i * 1800, spawnPos[2] - 5000 + k * 1800));
+    h.sort((a, b) => a - b);
+    return Math.max(waterLevelM, h[Math.floor(h.length * 0.2)]);
+  }
+
+  /** A flash that lights the clouds, with a forked bolt from the cloud base to the ground. */
+  private strike(around: THREE.Vector3): void {
+    const a = Math.random() * Math.PI * 2;
+    const dist = 2500 + Math.random() * 7000;
+    const p = new THREE.Vector3(around.x + Math.cos(a) * dist, this.cloudBaseM + 150, around.z + Math.sin(a) * dist);
+    const ground = Math.max(this.currentTheater.waterLevelM, this.sampleHeight(p.x, p.z));
+    const at = this.bolt.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const step = (p.y - ground) / 44;
+    let n = 0;
+    const line = (from: THREE.Vector3, to: THREE.Vector3): void => {
+      if (n + 2 > at.count) return;
+      at.setXYZ(n++, from.x, from.y, from.z);
+      at.setXYZ(n++, to.x, to.y, to.z);
+    };
+    for (let i = 0; i < 44; i++) {
+      const q = p.clone().add(new THREE.Vector3((Math.random() - 0.5) * step * 1.7, -step, (Math.random() - 0.5) * step * 1.7));
+      line(p, q);
+      if (i % 11 === 5) {
+        let b = q.clone();
+        const lean = (Math.random() - 0.5) * 2.4;
+        for (let k = 0; k < 8; k++) {
+          const c = b.clone().add(new THREE.Vector3((lean + Math.random() - 0.5) * step, -step * 0.7, (Math.random() - 0.5) * step * 1.4));
+          line(b, c);
+          b = c;
+        }
+      }
+      p.copy(q);
+    }
+    this.bolt.geometry.setDrawRange(0, n);
+    at.needsUpdate = true;
+    this.sky.uFlash.value = this.isNight ? 14 : 2.2;
+    this.onLightning?.(dist);
+  }
+
+  private updateLightning(dt: number, around: THREE.Vector3): void {
+    const flash = this.sky.uFlash;
+    flash.value = flash.value < 0.02 ? 0 : flash.value * Math.exp(-dt * 7) * (Math.random() < 0.25 ? 0.7 : 1);
+    this.bolt.visible = flash.value > (this.isNight ? 1.2 : 0.25);
+    this.skyLight.intensity = this.skyShare * (1 + 0.5 * flash.value);
+    if (!this.weatherProfile.lightning) return;
+    this.nextStrikeSec -= dt;
+    if (this.nextStrikeSec > 0) return;
+    this.nextStrikeSec = 4 + Math.random() * 11;
+    this.strike(around);
   }
 
   public applyTheater(id: TheaterId): TheaterConfig {
     this.currentTheater = THEATERS[id];
     const cfg = this.currentTheater;
 
-    this.sunElevationDeg = cfg.sunElevationDeg;
-    this.cloudCoverage = cfg.cloudCoverage;
-    this.cloudsEffect.coverage = cfg.cloudCoverage;
-
     // Configure Takram Volumetric Cloud Layers to match theater altitude!
-    this.cloudsEffect.cloudLayers[0].altitude = cfg.cloudAltitudeM - 300;
     this.cloudsEffect.cloudLayers[0].height = 950;
-    this.cloudsEffect.cloudLayers[1].altitude = cfg.cloudAltitudeM + 900;
     this.cloudsEffect.cloudLayers[1].height = 1400;
 
     const biomeIndex = id === 'alpine' ? 0 : id === 'canyon' ? 1 : 2;
@@ -694,8 +824,7 @@ export class TheaterWorld {
     this.terrainUniforms.uWaterLevel.value = cfg.waterLevelM;
     this.waterMesh.position.y = cfg.waterLevelM;
 
-    this.updateGeospatialFrameAndSun();
-    this.bakeHdrBrunetonEnvironment();
+    this.applyConditions();
     this.buildTheaterLandmarks(id);
     this.updateTerrainFollow(new THREE.Vector3(...cfg.spawnPos));
 
@@ -708,17 +837,19 @@ export class TheaterWorld {
     const wl = this.currentTheater.waterLevelM;
 
     if (id === 'pacific') {
-      const carrier = createModelInstance('units/carrier_us');
+      const own = BLOCS[this.side];
+      const american = this.side === 'nato' || this.side === 'world';
+      const carrier = american ? createModelInstance('units/carrier_us') : createShipModel('carrier');
       carrier.position.set(450, wl, 1200);
-      for (const [x, z, deg] of [[27, -30, 150], [28, -14, 150], [28, 2, 150], [28, 18, 150], [28, 34, 150], [9, -112, 90]]) {
-        const jet = createModelInstance('fa-18');
+      if (american) for (const [x, z, deg] of [[27, -30, 150], [28, -14, 150], [28, 2, 150], [28, 18, 150], [28, 34, 150], [9, -112, 90]]) {
+        const jet = createModelInstance(own.deckJet);
         jet.position.set(x, 24.75, z);
         jet.rotation.y = THREE.MathUtils.degToRad(deg);
         carrier.add(jet);
       }
       this.landmarksGroup.add(carrier);
-      for (const [model, x, z] of [['columbia', 900, 2050], ['washington', -350, 2300]] as const) {
-        const sub = createShipModel('submarine', model);
+      for (const [x, z] of [[900, 2050], [-350, 2300]]) {
+        const sub = createShipModel('submarine', own.submarine.model);
         sub.position.set(x, wl, z);
         this.landmarksGroup.add(sub);
       }
@@ -727,7 +858,7 @@ export class TheaterWorld {
         [-950, 400],
         [1650, 350],
       ]) {
-        const ddg = createShipModel('destroyer', 'burke');
+        const ddg = createShipModel('destroyer', own.destroyerModel);
         ddg.position.set(ox, wl, oz);
         this.landmarksGroup.add(ddg);
       }
@@ -821,8 +952,12 @@ export class TheaterWorld {
     // Update Takram Bruneton SunDirectionalLight & SkyLightProbe around player aircraft
     this.sunLight.target.position.copy(playerPos);
     this.sunLight.update();
+    this.sunLight.color.multiply(daylight.value);
     this.skyLight.position.copy(playerPos);
     this.skyLight.update();
+    if (this.isNight) for (const c of this.skyLight.sh.coefficients) c.multiply(this.nightScratch.set(daylight.value.r, daylight.value.g, daylight.value.b));
+    this.updateLightning(THREE.MathUtils.clamp(timeSec - this.lastUpdateSec, 0, 0.1), playerPos);
+    this.lastUpdateSec = timeSec;
 
     this.updateTerrainFollow(playerPos);
     this.forest.update(

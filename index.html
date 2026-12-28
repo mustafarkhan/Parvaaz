@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SKY SHIELD // Multinational 5th-Gen Air, EW &amp; Network-Centric Combat Simulator</title>
+    <title>Parvaaz</title>
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
@@ -37,7 +37,7 @@
           <div><kbd>Mouse</kbd> Aim Director • <kbd>Alt+Mouse</kbd> Cockpit Free-Look</div>
           <div><kbd>W</kbd><kbd>S</kbd> Pitch • <kbd>A</kbd><kbd>D</kbd> Roll • <kbd>Q</kbd><kbd>E</kbd> Rudder Yaw</div>
           <div><kbd>Shift</kbd>/<kbd>Ctrl</kbd> Throttle &amp; Afterburner • <kbd>B</kbd> Airbrake</div>
-          <div><kbd>1</kbd> BVR • <kbd>2</kbd> WVR • <kbd>3</kbd> A2G Strike • <kbd>4</kbd> SEAD / ARM</div>
+          <div><kbd>1</kbd> BVR • <kbd>2</kbd> WVR • <kbd>3</kbd> A2G Strike • <kbd>4</kbd> SEAD / ARM • <kbd>5</kbd> Night Vision</div>
           <div><kbd>F</kbd>/<kbd>RMB</kbd> Launch Missile • <kbd>Space</kbd>/<kbd>LMB</kbd> Cannon</div>
           <div><kbd>J</kbd> Cycle EW Suite (<code>STBY</code> / <code>ECM JAM</code> / <code>ECCM HOJ</code>)</div>
           <div><kbd>T</kbd> AWACS Priority BRAA Order • <kbd>Alt+1..4</kbd> Wingman/ELINT</div>
@@ -53,18 +53,19 @@
       <div id="tactical-modal" class="hangar-overlay">
         <div class="hangar-topbar">
           <div class="hangar-brand">
-            <span class="ac-tag">MULTINATIONAL C4ISR &amp; ELECTRONIC WARFARE // SORTIE HANGAR</span>
+            <span class="ac-tag">PARVAAZ // HANGAR</span>
             <h1 id="hangar-jet-title">F-22A RAPTOR</h1>
             <div id="hangar-jet-role" class="hangar-sub">5TH-GEN STEALTH AIR DOMINANCE</div>
           </div>
 
           <div class="hangar-top-controls">
-            <div class="pill-group" id="tod-group" title="Time of Day (Bruneton Sun Elevation)">
+            <div class="pill-group" title="Time of day">
               <span class="group-lbl">TIME</span>
-              <button data-sun="6" class="ac-pill">DAWN</button>
-              <button data-sun="26" class="ac-pill active">DAY</button>
-              <button data-sun="11" class="ac-pill">GOLDEN</button>
-              <button data-sun="3" class="ac-pill">DUSK</button>
+              <span id="tod-pills" class="pill-row"></span>
+            </div>
+            <div class="pill-group" title="Weather">
+              <span class="group-lbl">WEATHER</span>
+              <span id="weather-pills" class="pill-row"></span>
             </div>
             <div class="pill-group" id="difficulty-group" title="Difficulty. Changing it restarts the mission.">
               <span class="group-lbl">LEVEL</span>
@@ -83,8 +84,9 @@
 
         <!-- Left Blade: Coalition Roster & Compatible Weapon Armory -->
         <aside class="hangar-left-blade">
-          <div class="blade-header">01 // AIRFRAME &amp; COMPATIBLE ARMORY</div>
+          <div class="blade-header">01 // YOUR SIDE, JET &amp; WEAPONS</div>
           <div id="coalition-tabs" class="coalition-tabs"></div>
+          <div id="side-members" class="bloc-members"></div>
           <div id="aircraft-list" class="aircraft-roster"></div>
 
           <div class="armory-box">
@@ -104,17 +106,13 @@
 
         <!-- Right Blade: Theater, OpFor Coalition/ADS, NCW Operation & Battlespace Map -->
         <aside class="hangar-right-blade">
-          <div class="blade-header">02 // THEATER, OPFOR ADS &amp; NCW MISSION</div>
+          <div class="blade-header">02 // WHERE, AGAINST WHOM &amp; WHICH MISSION</div>
           <div id="theater-list" class="theater-pills"></div>
 
           <div class="opfor-row">
-            <label for="select-opfor-pkg">ADVERSARY FORCE &amp; ADS</label>
-            <select id="select-opfor-pkg">
-              <option value="red_flag_mixed" selected>Global Coalition Mix (J-20 / Typhoon / Su-57 / S-400 / Krasukha)</option>
-              <option value="russian_iads">Russian VKS &amp; S-400 Triumf / Buk-M3 / Krasukha-4 EW</option>
-              <option value="eastern_a2ad">Eastern Dragon J-20 / J-35 / J-10C / JF-17 &amp; HQ-9B ADS</option>
-              <option value="euro_nato">Euro-NATO Typhoon / Rafale / F-35 &amp; Patriot PAC-3 ADS</option>
-            </select>
+            <label>YOUR ENEMY</label>
+            <div id="enemy-tabs" class="coalition-tabs enemies"></div>
+            <div id="enemy-members" class="bloc-members"></div>
           </div>
 
           <div id="mission-list" class="mission-roster"></div>

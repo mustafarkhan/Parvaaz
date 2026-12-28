@@ -111,7 +111,7 @@ export class HudRenderer {
       return;
     }
 
-    if (combat.playerDown) {
+    if (combat.playerDown || combat.missionLost) {
       this.drawAceCombatRadioBanner(ctx, cx, combat, acCyan, acGreen, acAmber, acRed);
       this.drawLossMessage(ctx, cx, this.height * 0.8, combat, acRed);
       ctx.restore();
@@ -196,6 +196,7 @@ export class HudRenderer {
     if (!inCockpit) this.drawAceCombatAircraftWidget(ctx, state, combat, spec, acGreen, acCyan, acAmber, acRed, acMagenta);
 
     this.drawDamageList(ctx, state, acAmber, acRed);
+    if (combat.missionWon && combat.resultSec > 0) this.drawWinMessage(ctx, cx, this.height * 0.8, combat, acGreen);
     if (state.autoPullUp || state.pullUpWarning) {
       ctx.fillStyle = acRed;
       ctx.textAlign = 'center';
@@ -277,6 +278,12 @@ export class HudRenderer {
 
     // Only what matters right now, one short line each.
     const notes: Array<[string, string]> = [];
+    const goal = combat.activeScenario.goal;
+    if (goal) {
+      const done = combat.objectiveTotal - combat.objectivesLeft;
+      const count = combat.objectiveTotal > 1 ? `   ${done} of ${combat.objectiveTotal}` : '';
+      notes.push(combat.missionWon ? ['Mission complete', '#b9ffd8'] : [`${goal.text}${count}`, '#ffffff']);
+    }
     if (combat.playerRadarJammedLevel > 0.28) notes.push([`Radar jammed ${Math.round(combat.playerRadarJammedLevel * 100)}%   J to burn through`, magenta]);
     if (combat.hostileIadsLinked) notes.push(['Enemy air defences linked', amber]);
     if (!combat.friendlyAwacsOnline) notes.push(['AWACS offline', cyan]);
@@ -319,6 +326,22 @@ export class HudRenderer {
     ctx.restore();
   }
 
+  private drawWinMessage(ctx: CanvasRenderingContext2D, cx: number, cy: number, combat: TacticalDirector, green: string): void {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, combat.resultSec);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(4, 10, 8, 0.55)';
+    ctx.fillRect(0, cy - 62, this.width, 112);
+    ctx.fillStyle = green;
+    ctx.font = '600 38px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
+    ctx.fillText('MISSION COMPLETE', cx, cy - 14);
+    ctx.fillStyle = '#e8f4ff';
+    ctx.font = '600 15px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
+    ctx.fillText(`${combat.activeScenario.title.split(' // ')[0]}   ${combat.kills} ${combat.kills === 1 ? 'kill' : 'kills'}   ${combat.score} points`, cx, cy + 12);
+    ctx.fillText('Press M for the next mission, or keep flying.', cx, cy + 34);
+    ctx.restore();
+  }
+
   private drawLossMessage(ctx: CanvasRenderingContext2D, cx: number, cy: number, combat: TacticalDirector, red: string): void {
     ctx.save();
     ctx.textAlign = 'center';
@@ -331,7 +354,7 @@ export class HudRenderer {
     ctx.font = '600 15px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
     const spares = combat.sparesLeft;
     const next = combat.missionLost
-      ? 'No jets left. The mission starts again.'
+      ? `${combat.playerDown ? 'No jets left. ' : ''}The mission starts again.`
       : Number.isFinite(spares)
         ? `Taking a spare jet. ${spares} left after this one.`
         : 'Taking a spare jet.';

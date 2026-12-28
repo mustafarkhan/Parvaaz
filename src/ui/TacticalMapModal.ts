@@ -4,14 +4,17 @@ import { DIFFICULTIES, DifficultyId } from '../combat/Difficulty';
 import { MISSION_SCENARIOS, TacticalDirector } from '../combat/TacticalDirector';
 import {
   AircraftId,
-  CoalitionId,
+  BlocId,
   CustomLoadoutSelection,
   FlightState,
   MunitionCode,
-  OpforPresetId,
   QualityTier,
   TheaterId,
+  TimeId,
+  WeatherId,
 } from '../types/sim';
+import { BLOC_IDS, BLOCS } from '../combat/Blocs';
+import { TIMES, WEATHER } from '../world/Conditions';
 import { MUNITION_REGISTRY } from '../weapons/WeaponRegistry';
 import { sampleTheaterTerrainHeight, THEATERS } from '../world/TheaterWorld';
 
@@ -26,16 +29,19 @@ export class TacticalMapModal {
   private cachedCenterX = Infinity;
   private cachedCenterZ = Infinity;
   private readonly mapSpanM = 40000;
-  private activeCoalitionFilter: 'all' | CoalitionId = 'all';
+  private side: BlocId = 'nato';
+  private enemy: BlocId = 'russia';
+  private time: TimeId = 'day';
+  private weather: WeatherId = 'fair';
 
   public onSelectAircraft?: (id: AircraftId) => void;
   public onSelectLoadoutSlot?: (slot: 1 | 2 | 3 | 4, code: MunitionCode) => void;
   public onApplyLoadoutPreset?: (selection: CustomLoadoutSelection) => void;
   public onSelectTheater?: (id: TheaterId) => void;
   public onSelectScenario?: (scenarioId: string) => void;
-  public onSelectOpforPreset?: (preset: OpforPresetId) => void;
+  public onSelectSides?: (side: BlocId, enemy: BlocId) => void;
   public onToggleVoiceRadio?: (enabled: boolean) => void;
-  public onSelectSunElevation?: (deg: number) => void;
+  public onSelectConditions?: (time: TimeId, weather: WeatherId) => void;
   public onSelectDifficulty?: (id: DifficultyId) => void;
   public onSelectQuality?: (tier: QualityTier) => void;
   public onTeleportToWorldXZ?: (wx: number, wz: number) => void;
@@ -52,10 +58,50 @@ export class TacticalMapModal {
     this.topoOffscreen.height = this.mapCanvas.height;
 
     this.bindMapAndPills();
+    this.showSides(this.side, this.enemy);
+    this.showConditions(this.time, this.weather);
   }
 
   public showDifficulty(id: DifficultyId): void {
     document.querySelectorAll<HTMLElement>('#difficulty-group .ac-pill').forEach((b) => b.classList.toggle('active', b.dataset.level === id));
+  }
+
+  /** Your side on the left, the three possible opponents on the right. */
+  public showSides(side: BlocId, enemy: BlocId): void {
+    this.side = side;
+    this.enemy = enemy;
+    this.fillPills('coalition-tabs', 'coalition-tab', BLOC_IDS.map((id) => [id, BLOCS[id].short, BLOCS[id].members]), side, (id) =>
+      this.onSelectSides?.(id as BlocId, this.enemy)
+    );
+    this.fillPills('enemy-tabs', 'coalition-tab enemy', BLOC_IDS.filter((id) => id !== side).map((id) => [id, BLOCS[id].short, BLOCS[id].members]), enemy, (id) =>
+      this.onSelectSides?.(this.side, id as BlocId)
+    );
+    document.getElementById('side-members')!.textContent = BLOCS[side].members;
+    document.getElementById('enemy-members')!.textContent = BLOCS[enemy].members;
+  }
+
+  public showConditions(time: TimeId, weather: WeatherId): void {
+    this.time = time;
+    this.weather = weather;
+    this.fillPills('tod-pills', 'ac-pill', (Object.keys(TIMES) as TimeId[]).map((id) => [id, TIMES[id].label, '']), time, (id) =>
+      this.onSelectConditions?.(id as TimeId, this.weather)
+    );
+    this.fillPills('weather-pills', 'ac-pill', (Object.keys(WEATHER) as WeatherId[]).map((id) => [id, WEATHER[id].label, WEATHER[id].summary]), weather, (id) =>
+      this.onSelectConditions?.(this.time, id as WeatherId)
+    );
+  }
+
+  private fillPills(hostId: string, cls: string, items: string[][], active: string, onPick: (id: string) => void): void {
+    document.getElementById(hostId)!.replaceChildren(
+      ...items.map(([id, label, title]) => {
+        const b = document.createElement('button');
+        b.className = `${cls} ${id === active ? 'active' : ''}`;
+        b.textContent = label;
+        b.title = title;
+        b.addEventListener('click', () => onPick(id));
+        return b;
+      })
+    );
   }
 
   public isOpen(): boolean {
@@ -81,33 +127,11 @@ export class TacticalMapModal {
     if (roleEl) roleEl.textContent = `${spec.originFlag} // ${spec.roleTag}`;
     if (descEl) descEl.textContent = spec.description;
 
-    // 1. Coalition filter tabs
-    const tabsEl = document.getElementById('coalition-tabs')!;
-    tabsEl.innerHTML = '';
-    const filters: Array<['all' | CoalitionId, string]> = [
-      ['all', `ALL (${Object.keys(PLAYABLE_AIRCRAFT).length})`],
-      ['us_nato', 'USA'],
-      ['eastern_dragon', 'CHN/PAK'],
-      ['euro_canard', 'EURO'],
-      ['russian_vks', 'RUS'],
-    ];
-    for (const [fId, fLbl] of filters) {
-      const btn = document.createElement('button');
-      btn.className = `coalition-tab ${this.activeCoalitionFilter === fId ? 'active' : ''}`;
-      btn.textContent = fLbl;
-      btn.addEventListener('click', () => {
-        this.activeCoalitionFilter = fId;
-        this.buildHangarUi(activeAircraft, activeTheater, activeScenarioId, currentLoadout);
-      });
-      tabsEl.appendChild(btn);
-    }
-
-    // 2. Filtered Aircraft Roster
+    // 1. Aircraft of the chosen side
     const jetList = document.getElementById('aircraft-list')!;
     jetList.innerHTML = '';
-    for (const id of Object.keys(PLAYABLE_AIRCRAFT) as AircraftId[]) {
+    for (const id of BLOCS[this.side].roster) {
       const j = PLAYABLE_AIRCRAFT[id];
-      if (this.activeCoalitionFilter !== 'all' && j.coalition !== this.activeCoalitionFilter) continue;
 
       const row = document.createElement('div');
       row.className = `jet-card ${id === activeAircraft ? 'active' : ''}`;
@@ -260,21 +284,8 @@ export class TacticalMapModal {
       this.onResumeSortie?.();
     });
 
-    document.getElementById('select-opfor-pkg')?.addEventListener('change', (e) => {
-      this.onSelectOpforPreset?.((e.target as HTMLSelectElement).value as OpforPresetId);
-    });
-
     document.getElementById('chk-awacs-voice')?.addEventListener('change', (e) => {
       this.onToggleVoiceRadio?.((e.target as HTMLInputElement).checked);
-    });
-
-    document.querySelectorAll('#tod-group .ac-pill').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('#tod-group .ac-pill').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        const deg = Number((btn as HTMLElement).dataset.sun || 26);
-        this.onSelectSunElevation?.(deg);
-      });
     });
 
     document.querySelectorAll<HTMLElement>('#difficulty-group .ac-pill').forEach((btn) => {

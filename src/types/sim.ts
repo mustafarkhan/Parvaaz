@@ -35,7 +35,11 @@ export type AircraftId =
   | 'b2';
 
 export type CoalitionId = 'us_nato' | 'eastern_dragon' | 'euro_canard' | 'russian_vks';
-export type OpforPresetId = 'russian_iads' | 'eastern_a2ad' | 'euro_nato' | 'red_flag_mixed';
+/** The four sides of the war. */
+export type BlocId = 'china_pak' | 'nato' | 'russia' | 'world';
+export type TimeId = 'dawn' | 'day' | 'golden' | 'dusk' | 'night';
+export type WeatherId = 'clear' | 'fair' | 'overcast' | 'storm' | 'fog';
+export type GoalTarget = VectorKind | 'raider' | 'submarine';
 export type CockpitStyle = 'panoramic_5gen' | 'canard_3mfd' | 'russian_3mfd' | 'us_4gen_3mfd';
 
 export type QualityTier = 'fast' | 'balanced' | 'ultra';
@@ -216,6 +220,10 @@ export interface VectorEntity {
   crankSec?: number;
   /** Position within the current missile salvo. */
   salvoShot?: number;
+  /** Attack drone: the friendly unit it flies into. */
+  raidTargetId?: string;
+  /** Counts towards the mission goal. */
+  objective?: boolean;
   /** Seconds until a warship fires at the allied destroyer. */
   strikeTimer?: number;
   ncwNodeRole?: 'awacs' | 'jtac' | 'iads_c2' | 'ew_node' | 'friendly_sam' | 'surface_force';
@@ -303,6 +311,19 @@ export interface MissionScenario {
   theater?: TheaterId;
   /** Hostile surface combatants. */
   initialShips?: number;
+  /** Slow one-way drones that fly into a friendly unit. */
+  raiderDrones?: number;
+  hostileAwacs?: boolean;
+  /** Conditions the mission is written for. The player can change them afterwards. */
+  time?: TimeId;
+  weather?: WeatherId;
+  /** Without a goal the mission is an endless series of waves. */
+  goal?: {
+    text: string;
+    targets: GoalTarget[];
+    /** Losing this friendly unit loses the mission. */
+    protect?: 'friendly_sam';
+  };
 }
 
 export interface RadioCommsMessage {

@@ -30,6 +30,10 @@ export class F22FlightModel {
   /** 'off' keeps the briefing screen's autopilot jet from crashing. */
   public groundRule: 'solid' | 'off' = 'solid';
   public rules: Pick<DifficultyProfile, 'forgivingGround' | 'overstress' | 'groundAvoidance'> = DIFFICULTIES.real;
+  /** Strength of the wind gusts in metres per second. */
+  public gustMps = 0;
+  private gustClock = 0;
+  private readonly gust = new THREE.Vector3();
   private gcasSec = 0;
   private scrapeSec = 0;
   public state: FlightState;
@@ -268,7 +272,15 @@ export class F22FlightModel {
     // 2. Atmosphere & Body-Frame Airspeed
     const atm = sampleAtmosphere(s.position.y);
     this._invQuat.copy(s.quaternion).invert();
-    this._vBody.copy(s.velocity).applyQuaternion(this._invQuat);
+    this._vBody.copy(s.velocity);
+    if (this.gustMps > 0 && this.groundRule === 'solid') {
+      // Layered swells of moving air: slow heaves with sharp bumps on top.
+      const t = (this.gustClock += dt);
+      const heave = Math.sin(t * 0.9) * 0.4 + Math.sin(t * 2.7 + 1.3) * 0.35 + Math.sin(t * 7.1 + 0.4) * 0.3 + Math.sin(t * 12.7) * 0.18;
+      const side = Math.sin(t * 1.3 + 2.1) * 0.5 + Math.sin(t * 4.3) * 0.35 + Math.sin(t * 9.7 + 1.1) * 0.2;
+      this._vBody.sub(this.gust.set(side, heave, side * 0.4).multiplyScalar(this.gustMps));
+    }
+    this._vBody.applyQuaternion(this._invQuat);
 
     const speedSq = this._vBody.lengthSq();
     const prevTas = s.speedTas;
