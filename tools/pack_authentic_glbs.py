@@ -891,14 +891,4 @@ if __name__ == "__main__":
         subdivide=1,
     )
 
-    print("7. Packing 8 authentic 3D military ground ADS, armor, AWACS & Reaper UAV .glb models...")
-    pack_unit_obj_to_glb(f"{RAW_DIR}/obj/awacs.obj",        os.path.join(UNITS_DIR, "awacs.glb"),        [0.76, 0.80, 0.85, 1.0], 0.45, 0.42, target_len_m=46.0)
-    pack_unit_obj_to_glb(f"{RAW_DIR}/obj/reaper.obj",       os.path.join(UNITS_DIR, "reaper.glb"),       [0.52, 0.56, 0.60, 1.0], 0.35, 0.50, target_len_m=11.0)
-    pack_unit_obj_to_glb(f"{RAW_DIR}/obj/sam_radar.obj",    os.path.join(UNITS_DIR, "sam_radar.glb"),    [0.30, 0.36, 0.27, 1.0], 0.42, 0.58, target_len_m=14.0)
-    pack_unit_obj_to_glb(f"{RAW_DIR}/obj/sam_launcher.obj", os.path.join(UNITS_DIR, "sam_launcher.glb"), [0.28, 0.34, 0.25, 1.0], 0.36, 0.62, target_len_m=13.5)
-    pack_unit_obj_to_glb(f"{RAW_DIR}/obj/tel_truck.obj",    os.path.join(UNITS_DIR, "tel_truck.glb"),    [0.27, 0.33, 0.25, 1.0], 0.38, 0.60, target_len_m=16.5)
-    pack_unit_obj_to_glb(f"{RAW_DIR}/obj/shorad.obj",       os.path.join(UNITS_DIR, "shorad.glb"),       [0.31, 0.37, 0.28, 1.0], 0.38, 0.60, target_len_m=8.2)
-    pack_unit_obj_to_glb(f"{RAW_DIR}/obj/tank_m1.obj",      os.path.join(UNITS_DIR, "tank_m1.glb"),      [0.62, 0.56, 0.42, 1.0], 0.32, 0.66, target_len_m=9.8)
-    pack_unit_obj_to_glb(f"{RAW_DIR}/obj/tank_t90.obj",     os.path.join(UNITS_DIR, "tank_t90.glb"),     [0.26, 0.32, 0.24, 1.0], 0.35, 0.64, target_len_m=9.5)
-
     render_authentic_fleet_qa()

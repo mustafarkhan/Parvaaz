@@ -210,6 +210,7 @@ const rate = (n: number, trial: () => boolean) => {
   const ships = c.vectors.filter((v) => v.isNaval);
   const afloat = ships.every((v) => sample(v.position.x, v.position.z) < cfg.waterLevelM);
   check(ships.length === 4 && afloat, 'Maritime mission puts four warships on open water', `${ships.length} ships`);
+  check(ships.some((v) => v.typeLabel.includes('CARRIER')), 'The enemy fleet sails with an aircraft carrier', ships.map((v) => v.typeLabel).join(', '));
 }
 
 {

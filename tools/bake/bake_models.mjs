@@ -32,6 +32,17 @@ export const MODELS = {
   'j-20': { src: 'j20', noseX: true, nose: [0, 1], exact: true, length: 21.2, canopy: 0x2a2820, grade: { sat: 1, gain: 1.12 } },
   'su-30': { src: 'su30', noseX: true, nose: [1, 0], exact: true, length: 21.94, canopy: 0x20262c, drop: '^ *Plumes' },
   'units/burke': { src: 'burke', nose: [0, 1], exact: true, length: 155.3, keepY: true, rough: 0.7, metal: 0.15, grade: { sat: 0.9, gain: 1.35 } },
+  // Ground units, support aircraft and carriers. `ground` puts the lowest point at y = 0.
+  'units/tank_t90': { src: 'tank_t90', nose: [1, 0], exact: true, ground: true, length: 9.53, thin: [0.12, 0.003], rough: 0.8, metal: 0.1 },
+  'units/tank_m1': { src: 'tank_m1', nose: [-1, 0], exact: true, ground: true, length: 9.77, tex: 2048, rough: 0.8, metal: 0.1 },
+  'units/reaper': { src: 'reaper', nose: [1, 0], exact: true, length: 9.6, tex: 1024 },
+  'units/awacs': { src: 'awacs', nose: [-1, 0.93], length: 46.6 },
+  'units/sam_launcher': { src: 'buk', nose: [0, -1], exact: true, ground: true, length: 11.6, tex: 2048, rough: 0.8, metal: 0.1 },
+  'units/sam_radar': { src: 'radar_van', nose: [1, 0], exact: true, ground: true, length: 7.2, tex: 512, thin: [0.12, 0.002], cull: [[-1.1, 0.9, -2.5, 1.1, 2.75, 2.8]], rough: 0.8, metal: 0.1 },
+  'units/truck': { src: 'kamaz', nose: [0, 1], exact: true, ground: true, length: 7.8, tex: 1024, rough: 0.85, metal: 0.1 },
+  'units/shorad': { src: 'btr', nose: [-1, 0], exact: true, ground: true, length: 7.65, tex: 1024, rough: 0.85, metal: 0.1, grade: { sat: 0.8, gain: 0.8, mix: [0.42, 0.5, 0.36], amount: 0.5 } },
+  'units/carrier_us': { src: 'carrier_us', nose: [0, 1], exact: true, ground: true, length: 332.8, tex: 2048, rough: 0.8, metal: 0.1 },
+  'units/carrier_cn': { src: 'carrier_cn', nose: [0, -1], exact: true, ground: true, length: 304.5, tex: 2048, thin: [0.45, 0.0005], rough: 0.8, metal: 0.1 },
   // The missile file holds six rounds side by side; `pick` is the x range of one.
   'weapons/short': { src: 'missiles', nose: [0, 1], exact: true, pick: [11.5, 21], length: 3.0 },
   'weapons/long': { src: 'missiles', nose: [0, 1], exact: true, pick: [2.2, 11.5], length: 4.1 },

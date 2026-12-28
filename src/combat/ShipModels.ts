@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { createModelInstance } from '../world/ModelLibrary';
 
-export type ShipClass = 'destroyer' | 'frigate' | 'landing';
+export type ShipClass = 'destroyer' | 'frigate' | 'landing' | 'carrier';
 
 interface HullSpec {
   length: number;
@@ -12,6 +13,7 @@ export const SHIP_HULLS: Record<ShipClass, HullSpec> = {
   destroyer: { length: 157, beam: 17, freeboard: 8 },
   frigate: { length: 134, beam: 16, freeboard: 7 },
   landing: { length: 210, beam: 28, freeboard: 13 },
+  carrier: { length: 304, beam: 38, freeboard: 17 },
 };
 
 /** Flared hull lofted from cross-sections: a raked bow that narrows to the waterline and a flat transom. */
@@ -75,6 +77,12 @@ function slopedBlock(w: number, h: number, l: number, inset: number): THREE.Buff
 export function createShipModel(cls: ShipClass): THREE.Group {
   const h = SHIP_HULLS[cls];
   const g = new THREE.Group();
+  if (cls === 'carrier') {
+    const hull = createModelInstance('units/carrier_cn');
+    hull.position.y = -9; // The model's keel is at y = 0.
+    g.add(hull);
+    return g;
+  }
   const hullMat = new THREE.MeshStandardMaterial({
     color: 0x7d868c,
     roughness: 0.62,

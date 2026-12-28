@@ -622,8 +622,15 @@ export class TheaterWorld {
     const wl = this.currentTheater.waterLevelM;
 
     if (id === 'pacific') {
-      const carrier = this.createCarrierMesh();
-      carrier.position.set(450, wl + 1, 1200);
+      const carrier = createModelInstance('units/carrier_us');
+      carrier.position.set(450, wl - 7, 1200); // The model's keel is at y = 0.
+      for (const [x, z, deg] of [[27, -30, 150], [28, -14, 150], [28, 2, 150], [28, 18, 150], [28, 34, 150], [9, -112, 90]]) {
+        const jet = createModelInstance('f-35');
+        jet.scale.setScalar(0.1); // The jet models are ten times life size.
+        jet.position.set(x, 29.2, z);
+        jet.rotation.y = THREE.MathUtils.degToRad(deg);
+        carrier.add(jet);
+      }
       this.landmarksGroup.add(carrier);
 
       for (const [ox, oz] of [
@@ -755,27 +762,6 @@ export class TheaterWorld {
     inst.count = placed;
     inst.instanceMatrix.needsUpdate = true;
     return inst;
-  }
-
-  private createCarrierMesh(): THREE.Group {
-    const g = new THREE.Group();
-    const hullMat = new THREE.MeshStandardMaterial({ color: 0x454f5b, metalness: 0.45, roughness: 0.52 });
-    const deckMat = new THREE.MeshStandardMaterial({ color: 0x262b32, roughness: 0.75 });
-    const lineMat = new THREE.MeshStandardMaterial({ color: 0xf2e8cf, roughness: 0.6 });
-
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(42, 22, 325), hullMat);
-    hull.position.y = 10;
-    const flightDeck = new THREE.Mesh(new THREE.BoxGeometry(76, 3, 335), deckMat);
-    flightDeck.position.y = 22;
-    const island = new THREE.Mesh(new THREE.BoxGeometry(12, 24, 38), hullMat);
-    island.position.set(27, 34, 35);
-    const runwayStripe = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 290), lineMat);
-    runwayStripe.rotation.x = -Math.PI / 2;
-    runwayStripe.rotation.z = 0.09;
-    runwayStripe.position.set(-8, 23.7, 0);
-
-    g.add(hull, flightDeck, island, runwayStripe);
-    return g;
   }
 
   public updateTerrainFollow(focusPos: THREE.Vector3): void {

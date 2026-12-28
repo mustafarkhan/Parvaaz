@@ -31,12 +31,24 @@ Created by **[bohmerang](https://sketchfab.com/bohmerang)** under
   [42manako](https://sketchfab.com/42manako) under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
   Changed by `tools/bake/bake_models.mjs`: scaled to real length, brightened, canopy tinted.
 
-## 3. Tacview 3D object meshes (`Vyrtuoz/Tacview` data repository)
-Repacked into glTF with crease-angle normals and PBR materials:
-- `units/awacs.glb` (A-50), `units/reaper.glb` (MQ-9), `units/sam_radar.glb` (SA-10 76N6),
-  `units/sam_launcher.glb` (SAM launcher), `units/shorad.glb` (ZSU-23-4), `units/tel_truck.glb` (CJ-10 TEL),
-  `units/tank_m1.glb` (M1), `units/tank_t90.glb` (T-80U mesh used for T-90M / ZTZ-99A)
-- **License: governed by Tacview's terms — verify before public/commercial redistribution.**
+## 3. Ground units, support aircraft and carriers — CC BY 4.0
+Used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), obtained through the
+[Objaverse](https://huggingface.co/datasets/allenai/objaverse) dataset. None of their pages mentions another game as the
+source. Changed by `tools/bake/bake_models.mjs`: turned to a common heading, scaled, textures reduced, parts merged, dense
+meshes thinned.
+
+| File | Title | Author |
+|---|---|---|
+| `units/tank_t90.glb` | [T-90](https://sketchfab.com/models/9bb8af8876a6478aa92089eff058d4db) | [alexxx_xarchenko](https://sketchfab.com/alexxx_xarchenko) |
+| `units/tank_m1.glb` | [M1 Abrams](https://sketchfab.com/models/2577a4eccbc74b2da6dba5bfd09b7511) | [Artem.Goyko](https://sketchfab.com/Artem.Goyko) |
+| `units/reaper.glb` | [MQ-9 Reaper](https://sketchfab.com/models/eff549610fee4f20904f7b388a3a0830) | [TVHowell](https://sketchfab.com/TVHowell) |
+| `units/awacs.glb` | [E3d](https://sketchfab.com/models/72e914f9064546f7a0185bc2e80185e4) | [manilov.ap](https://sketchfab.com/manilov.ap) |
+| `units/sam_launcher.glb` | [BUK Missile System](https://sketchfab.com/models/7663f9fca2ce485da8c0fafcf2d40d10) | [azlan](https://sketchfab.com/azlan) |
+| `units/sam_radar.glb` | [Anti-aircraft gun fire control radar vehicle](https://sketchfab.com/models/7605ca0df95544b9a0584e1f91413703) | [lizhiqiang89](https://sketchfab.com/lizhiqiang89) |
+| `units/truck.glb` | [Kamaz 5330](https://sketchfab.com/models/e86a62f4b8c84e03b2c6e32c51474bc7) | [davidbroutian](https://sketchfab.com/davidbroutian) |
+| `units/shorad.glb` | [BTR 80](https://sketchfab.com/models/004c8509eb1e4aad8093eba9b4707e79), repainted; the gun and missile turret is first-party | [davidbroutian](https://sketchfab.com/davidbroutian) |
+| `units/carrier_us.glb` | [Gerald Ford Aircraft Carrier](https://sketchfab.com/models/324120997379466caad30917911bcd8b) | [Uxxman](https://sketchfab.com/Uxxman) |
+| `units/carrier_cn.glb` | [Aircraft carrier](https://sketchfab.com/models/d82f913d5d3e47129ad5676856b7b41b) | [huangzf](https://sketchfab.com/huangzf) |
 
 ## 4. First-party
 - All shaders,
@@ -44,7 +56,7 @@ Repacked into glTF with crease-angle normals and PBR materials:
 
 ## Rebuilding
 `node tools/fetch_authentic_assets.mjs` (downloads sources to `/tmp/parvaaz_raw`) then
-`python3 tools/pack_authentic_glbs.py` (packs the aircraft and units of sections 1 to 3 and writes a QA sheet). These scripts
+`python3 tools/pack_authentic_glbs.py` (packs the aircraft of section 1 and writes a QA sheet). These scripts
 also rebuild older `j-20.glb`, `j-35.glb`, `j-10c.glb` and `jf-17.glb` files: run `tools/bake/bake_models.mjs` afterwards.
 - Warship models (`src/combat/ShipModels.ts`), smoke and explosion effects, and `public/clouds/blue_noise_128.bin`
   (`tools/bake_blue_noise.py`).

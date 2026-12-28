@@ -123,7 +123,8 @@ interface OpforPackageConfig {
   medSamRangeM: number;
   shoradLabel: string;
   tankLabel: string;
-  ships: Record<ShipClass, string>;
+  /** Fleets with a `carrier` sail it as the protected ship instead of `landing`. */
+  ships: Record<Exclude<ShipClass, 'carrier'>, string> & { carrier?: string };
 }
 
 export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
@@ -147,7 +148,7 @@ export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
     medSamRangeM: 14200,
     shoradLabel: 'PANTSIR-S1 (SA-22)',
     tankLabel: 'T-90M PRORYV MBT',
-    ships: { destroyer: 'UDALOY-CLASS DESTROYER', frigate: 'ADMIRAL GORSHKOV FRIGATE', landing: 'IVAN GREN LANDING SHIP' },
+    ships: { destroyer: 'UDALOY-CLASS DESTROYER', frigate: 'ADMIRAL GORSHKOV FRIGATE', landing: 'IVAN GREN LANDING SHIP', carrier: 'KUZNETSOV-CLASS CARRIER' },
   },
   eastern_a2ad: {
     id: 'eastern_a2ad',
@@ -166,7 +167,7 @@ export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
     medSamRangeM: 13800,
     shoradLabel: 'PGZ-09 / HQ-17A SHORAD',
     tankLabel: 'ZTZ-99A MAIN BATTLE TANK',
-    ships: { destroyer: 'TYPE 052D DESTROYER', frigate: 'TYPE 054A FRIGATE', landing: 'TYPE 075 LANDING SHIP' },
+    ships: { destroyer: 'TYPE 052D DESTROYER', frigate: 'TYPE 054A FRIGATE', landing: 'TYPE 075 LANDING SHIP', carrier: 'TYPE 001 CARRIER LIAONING' },
   },
   euro_nato: {
     id: 'euro_nato',
@@ -210,7 +211,7 @@ export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
     medSamRangeM: 14500,
     shoradLabel: 'PANTSIR-S1 / TOR-M2',
     tankLabel: 'T-90M / ZTZ-99A ARMOR',
-    ships: { destroyer: 'TYPE 052D DESTROYER', frigate: 'ADMIRAL GORSHKOV FRIGATE', landing: 'TYPE 075 LANDING SHIP' },
+    ships: { destroyer: 'TYPE 052D DESTROYER', frigate: 'ADMIRAL GORSHKOV FRIGATE', landing: 'TYPE 075 LANDING SHIP', carrier: 'TYPE 001 CARRIER LIAONING' },
   },
 };
 
@@ -324,13 +325,13 @@ export class TacticalDirector {
   private pendingJets = new Set<AircraftId>();
   private glbCache = new Map<AircraftId, THREE.Group>();
   private unitGlbCache = new Map<string, THREE.Group>();
-  private unitTintMats = new Map<number, THREE.MeshStandardMaterial>();
+  private unitTintMats = new Map<string, THREE.MeshStandardMaterial>();
   private static readonly UNIT_GLB_KEYS = [
     'awacs',
     'reaper',
     'sam_radar',
     'sam_launcher',
-    'tel_truck',
+    'truck',
     'shorad',
     'tank_m1',
     'tank_t90',
@@ -778,7 +779,7 @@ export class TacticalDirector {
       shorad: 95,
       tank: 135,
       bunker: 230,
-      ship: opts.shipClass === 'frigate' ? 420 : 720,
+      ship: opts.shipClass === 'carrier' ? 1300 : opts.shipClass === 'frigate' ? 420 : 720,
       decoy: 12,
     };
     const isNaval = opts.kind === 'ship';
@@ -861,7 +862,7 @@ export class TacticalDirector {
     return entity;
   }
 
-  /** Destroyer in the van, frigates screening, landing ship protected in the middle. */
+  /** Destroyer in the van, frigates screening, carrier or landing ship protected in the middle. */
   private spawnSurfaceGroup(
     playerPos: THREE.Vector3,
     headingDeg: number,
@@ -892,13 +893,13 @@ export class TacticalDirector {
       { cls: 'destroyer', x: 0, z: -1300 },
       { cls: 'frigate', x: -1150, z: 200 },
       { cls: 'frigate', x: 1150, z: 200 },
-      { cls: 'landing', x: 0, z: 500 },
+      { cls: pkg.ships.carrier ? 'carrier' : 'landing', x: 0, z: 500 },
     ];
     slots.slice(0, count).forEach((slot, i) => {
       this.spawnVector({
         callsign: `SURFACE ${this.waveNumber}-${i + 1}`,
-        typeLabel: pkg.ships[slot.cls],
-        rwrCode: slot.cls === 'landing' ? 'LS' : 'DD',
+        typeLabel: pkg.ships[slot.cls]!,
+        rwrCode: slot.cls === 'carrier' ? 'CV' : slot.cls === 'landing' ? 'LS' : 'DD',
         faction: 'hostile',
         kind: 'ship',
         shipClass: slot.cls,
@@ -1173,19 +1174,19 @@ export class TacticalDirector {
       }
       case 'c2_radar':
         return [
-          { key: 'sam_radar', pos: [0, -0.6, 2], scale: 1.25 },
-          { key: 'tel_truck', pos: [13, -0.6, -4], rotY: 0.5 },
+          { key: 'sam_radar', pos: [0, -0.6, 2], scale: 1.5 },
+          { key: 'truck', pos: [13, -0.6, -4], rotY: 0.5 },
         ];
       case 'ew_jammer':
-        return [{ key: 'tel_truck', pos: [0, -0.6, 0], scale: 1.1 }];
+        return [{ key: 'truck', pos: [0, -0.6, 0], scale: 1.1 }];
       case 'shorad':
-        return [{ key: 'shorad', pos: [0, -2.5, 0], scale: 1.15, tint: friendly ? sandTint : undefined }];
+        return [{ key: 'shorad', pos: [0, -2.5, 0], tint: friendly ? sandTint : undefined }];
       case 'tank':
         return friendly
           ? [{ key: 'tank_m1', pos: [0, -2.5, 0] }]
           : [{ key: 'tank_t90', pos: [0, -2.5, 0] }];
       case 'awacs':
-        return [{ key: 'awacs', pos: [0, -3.0, 0] }];
+        return [{ key: 'awacs', pos: [0, 0, 0] }];
       case 'uav':
         return [{ key: 'reaper', pos: [0, 0, 0] }];
       default:
@@ -1193,12 +1194,48 @@ export class TacticalDirector {
     }
   }
 
+  /** Twin 30 mm guns, two six-tube missile packs and a search radar, sized to sit on the wheeled carrier model. */
+  private createGunMissileTurret(armor: THREE.Material, dark: THREE.Material): THREE.Group {
+    const t = new THREE.Group();
+    t.userData.keepWithGlb = true;
+    t.position.set(0, -0.55, 0.9);
+    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number): THREE.Mesh => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      t.add(m);
+      return m;
+    };
+    add(new THREE.CylinderGeometry(0.95, 1.05, 0.3, 20), dark, 0, 0.1, 0);
+    add(new THREE.BoxGeometry(1.3, 1.15, 1.9), armor, 0, 0.8, 0);
+    add(new THREE.CylinderGeometry(0.42, 0.42, 0.18, 20), dark, 0, 0.95, -1.0).rotation.x = Math.PI / 2;
+    const tilt = 0.22;
+    for (const side of [-1, 1]) {
+      add(new THREE.CylinderGeometry(0.05, 0.06, 2.6, 8), dark, side * 0.8, 0.95, -1.5).rotation.x = Math.PI / 2 - tilt;
+      for (let i = 0; i < 6; i++) {
+        const tube = add(
+          new THREE.CylinderGeometry(0.11, 0.11, 2.7, 10),
+          armor,
+          side * (1.0 + (i % 2) * 0.25),
+          1.0 + Math.floor(i / 2) * 0.25,
+          -0.1
+        );
+        tube.rotation.x = Math.PI / 2 - tilt;
+      }
+    }
+    add(new THREE.CylinderGeometry(0.08, 0.1, 0.7, 8), dark, 0, 1.7, 0.6);
+    add(new THREE.BoxGeometry(1.5, 0.75, 0.14), armor, 0, 2.3, 0.6).name = 'rotating_radar';
+    return t;
+  }
+
   private getUnitTintMaterial(src: THREE.Material, tint: number): THREE.MeshStandardMaterial {
-    let m = this.unitTintMats.get(tint);
+    const key = `${src.uuid}:${tint}`;
+    let m = this.unitTintMats.get(key);
     if (!m) {
       m = (src as THREE.MeshStandardMaterial).clone();
       m.color.setHex(tint);
-      this.unitTintMats.set(tint, m);
+      if (m.map) m.color.multiplyScalar(2.4); // The skin already darkens the paint.
+      this.unitTintMats.set(key, m);
     }
     return m;
   }
@@ -1275,24 +1312,26 @@ export class TacticalDirector {
     if (kind === 'ew_jammer') {
       // 1L267 Krasukha-4 / Broadband Mobile Electronic Warfare Jammer System!
       const truckMat = new THREE.MeshStandardMaterial({ color: 0x354234, roughness: 0.62, metalness: 0.35 });
-      const dishMat = new THREE.MeshStandardMaterial({ color: 0x7b8682, roughness: 0.34, metalness: 0.72 });
+      const dishMat = new THREE.MeshStandardMaterial({ color: 0x8a948c, roughness: 0.6, metalness: 0.2, side: THREE.DoubleSide });
       const pulseMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.25, 1.8) });
 
       g.add(this.createRevetmentPad(18, 0x3c3d35));
       const chassis = new THREE.Mesh(new THREE.BoxGeometry(7.2, 4.4, 18.5), truckMat);
       const shelter = new THREE.Mesh(new THREE.BoxGeometry(6.8, 4.8, 12.0), truckMat);
-      shelter.position.set(0, 4.2, 1.5);
+      shelter.position.set(0, 1.2, 1.5);
 
       const turret = new THREE.Group();
       turret.name = 'rotating_radar';
       turret.userData.keepWithGlb = true;
-      turret.position.set(0, 8.6, 1.5);
+      // Sits on the truck's canvas-covered bed.
+      turret.position.set(0, 4.4, 1.1);
+      turret.scale.setScalar(0.55);
       const yoke = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 3.6, 10), dishMat);
-      const dishL = new THREE.Mesh(new THREE.SphereGeometry(3.8, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.48), dishMat);
-      dishL.rotation.x = -Math.PI / 2;
-      dishL.position.set(-3.4, 1.4, -1.2);
+      const dishL = new THREE.Mesh(new THREE.SphereGeometry(5.2, 24, 8, 0, Math.PI * 2, 0, Math.PI * 0.2), dishMat);
+      dishL.rotation.x = Math.PI / 2; // Shallow reflector, hollow side forward.
+      dishL.position.set(-3.2, 1.6, -5.2);
       const dishR = dishL.clone();
-      dishR.position.x = 3.4;
+      dishR.position.x = 3.2;
       const emitterBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 10), pulseMat);
       emitterBeacon.position.set(0, 3.8, 0);
       turret.add(yoke, dishL, dishR, emitterBeacon);
@@ -1389,6 +1428,7 @@ export class TacticalDirector {
       turret.position.set(0, 2.3, -0.4);
 
       g.add(hull, tracksL, tracksR, turret);
+      if (kind === 'shorad') g.add(this.createGunMissileTurret(armorMat, darkMat));
       if (kind === 'shorad') {
         // Pantsir-S1 / Skyranger twin autocannons + 12 SAM tubes + spinning tracking radar
         for (const sx of [-1.8, 1.8]) {

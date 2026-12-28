@@ -40,18 +40,10 @@ const FILES = [
   { dest: 'j20/J20_ENG_EMIS.PNG', url: `${J20_BASE}/texture/J20_ENG_EMIS.PNG` },
   { dest: 'j20/J20_VC_DECAL_ALBD.PNG', url: `${J20_BASE}/texture/J20_VC_DECAL_ALBD.PNG` },
 
-  // 4. Authentic 3D Artist OBJ Meshes (JF-17, J-10, J-20 ref, AWACS, Reaper UAV, S-400/SA-10, TEL, SHORAD, Abrams, T-80/90)
+  // 4. Authentic 3D Artist OBJ Meshes (JF-17, J-10, J-20 ref)
   { dest: 'obj/jf17.obj', url: `${TAC_BASE}/FixedWing.JF-17.obj` },
   { dest: 'obj/j10.obj', url: `${TAC_BASE}/FixedWing.J-10.obj` },
   { dest: 'obj/j20_ref.obj', url: `${TAC_BASE}/FixedWing.J-20.obj` },
-  { dest: 'obj/awacs.obj', url: `${TAC_BASE}/FixedWing.A-50.obj` },
-  { dest: 'obj/reaper.obj', url: `${TAC_BASE}/FixedWing.MQ-9.obj` },
-  { dest: 'obj/sam_radar.obj', url: `${TAC_BASE}/AntiAircraft.SAM.SA-10.76N6.obj` },
-  { dest: 'obj/sam_launcher.obj', url: `${TAC_BASE}/AntiAircraft.SAM.Launcher.obj` },
-  { dest: 'obj/shorad.obj', url: `${TAC_BASE}/AntiAircraft.AAA.ZSU-23-4.obj` },
-  { dest: 'obj/tel_truck.obj', url: `${TAC_BASE}/Vehicle.Truck.TEL.CJ-10.obj` },
-  { dest: 'obj/tank_m1.obj', url: `${TAC_BASE}/Vehicle.Tank.M1.obj` },
-  { dest: 'obj/tank_t90.obj', url: `${TAC_BASE}/Vehicle.Tank.T-80U.obj` },
 ];
 
 async function fetchOne(item) {

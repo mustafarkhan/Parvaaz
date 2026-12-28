@@ -115,7 +115,7 @@ window.bake = async (url, cfg) => {
   // Centre line comes from the median span midpoint so that asymmetric probes do not shift the jet.
   const size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
   const scale = cfg.length ? cfg.length / size.z : 1;
-  const fit = new THREE.Matrix4().makeScale(scale, scale, scale).multiply(new THREE.Matrix4().makeTranslation(-ctr.x, cfg.keepY ? 0 : -ctr.y, -ctr.z));
+  const fit = new THREE.Matrix4().makeScale(scale, scale, scale).multiply(new THREE.Matrix4().makeTranslation(-ctr.x, cfg.ground ? -box.min.y : cfg.keepY ? 0 : -ctr.y, -ctr.z));
   const groups = new Map(), fn = cfg.grade ? grade(cfg.grade) : null, tinted = new Map();
   for (const { g, m } of meshes) {
     const key = [m.color.getHexString(), m.map?.source.uuid, m.transparent, m.opacity.toFixed(2), m.side, m.map?.wrapS].join();
@@ -158,7 +158,9 @@ window.bake = async (url, cfg) => {
   }
   if (cfg.noseX) for (const c of out.children) c.geometry.rotateY(-Math.PI / 2);
   window.lastModel = out;
-  const buf = await new GLTFExporter().parseAsync(out, { binary: true });
+  // `tex` caps texture size and stores opaque skins as JPEG, which suits units that are only seen from the air.
+  if (cfg.tex) out.traverse((o) => { if (o.material?.map && !o.material.transparent && !o.material.alphaTest) o.material.map.userData.mimeType = 'image/jpeg'; });
+  const buf = await new GLTFExporter().parseAsync(out, { binary: true, maxTextureSize: cfg.tex ?? Infinity });
   const u8 = new Uint8Array(buf); let s = '';
   for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode(...u8.subarray(i, i + 32768));
   const f = new THREE.Box3().setFromObject(out);
