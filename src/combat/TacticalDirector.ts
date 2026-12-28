@@ -852,7 +852,7 @@ export class TacticalDirector {
       alive: true,
       aiPhase: isGround ? (opts.kind === 'tank' ? 'ground_advance' : 'sam_track') : 'patrol',
       aiTimer: Math.random() * 6,
-      fireCooldown: opts.kind === 'shorad' ? 2.2 : 7 + Math.random() * 5,
+      fireCooldown: opts.kind === 'shorad' ? 2.2 : opts.kind === 'fighter' || opts.kind === 'sam' || isNaval ? 16 + Math.random() * 6 : 7 + Math.random() * 5,
       waypointOrigin: opts.position.clone(),
       orbitRadiusM: opts.orbitRadiusM ?? 3800,
       mesh,
@@ -972,7 +972,8 @@ export class TacticalDirector {
     const rosterStart = Math.floor(Math.random() * pkg.fighters.length);
 
     for (let i = 0; i < numFighters; i++) {
-      const dist = 9200 + i * 2400;
+      // Far enough out that the pilot can find, sort and shoot first before anyone is in range.
+      const dist = 19000 + i * 1800;
       const spreadAngle = fwdRad + (i % 2 === 0 ? -0.28 : 0.30);
       const sx = playerPos.x + Math.sin(spreadAngle) * dist;
       const sz = playerPos.z - Math.cos(spreadAngle) * dist;
@@ -980,7 +981,7 @@ export class TacticalDirector {
       const sy = Math.max(ground + 950, playerPos.y + (i % 2 === 0 ? 380 : -140));
       const ft = pkg.fighters[(i + rosterStart) % pkg.fighters.length];
 
-      this.spawnVector({
+      const bandit = this.spawnVector({
         callsign: `CRIMSON ${this.waveNumber}-${i + 1}`,
         typeLabel: ft.label,
         rwrCode: ft.rwr,
@@ -994,6 +995,7 @@ export class TacticalDirector {
         speedMps: 248,
         orbitRadiusM: 4300,
       });
+      bandit.fireCooldown += i * 7; // Staggered shots: one missile to defend against at a time, at first.
     }
 
     for (let i = 0; i < numDrones; i++) {

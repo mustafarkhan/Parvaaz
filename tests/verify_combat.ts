@@ -203,6 +203,22 @@ const rate = (n: number, trial: () => boolean) => {
 }
 
 {
+  // A pilot who only flies straight still gets time to read the picture before the first missile.
+  const cfg = THEATERS.pacific;
+  const sample = (x: number, z: number) => sampleTheaterTerrainHeight('pacific', x, z);
+  let soonest = Infinity;
+  for (let k = 0; k < 4; k++) {
+    const { c, p } = setup('f15', cfg.spawnPos[1]);
+    p.position.set(...cfg.spawnPos);
+    c.startScenario('red_flag_gauntlet', p.position, cfg.spawnHeadingDeg, sample, cfg.waterLevelM);
+    let t = 0;
+    run(c, p, 30, { until: () => ((t += DT), c.munitions.some((m) => m.faction === 'hostile' && m.targetId === 'player')) });
+    soonest = Math.min(soonest, t);
+  }
+  check(soonest > 14, 'Missions open with time to act before the first enemy launch', `${soonest.toFixed(0)} s`);
+}
+
+{
   const cfg = THEATERS.pacific;
   const sample = (x: number, z: number) => sampleTheaterTerrainHeight('pacific', x, z);
   const { c } = setup('f15');
