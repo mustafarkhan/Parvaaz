@@ -87,6 +87,15 @@ function simplify(g, [ratio, err], weld) {
   return mergeVertices(weld ? toCreasedNormals(g, 0.6) : g.toNonIndexed(), 1e-5);
 }
 
+/** Copy of a data map (normal, roughness and metalness) at a size that suits the download. */
+function dataMap(t, max) {
+  if (!t) return null;
+  const k = Math.min(1, max / Math.max(t.image.width, t.image.height));
+  const c = document.createElement('canvas'); c.width = Math.round(t.image.width * k); c.height = Math.round(t.image.height * k);
+  c.getContext('2d').drawImage(t.image, 0, 0, c.width, c.height);
+  const o = t.clone(); o.source = new THREE.Source(c); o.userData = { mimeType: 'image/jpeg' }; o.needsUpdate = true; return o;
+}
+
 window.bake = async (url, cfg) => {
   await MeshoptSimplifier.ready;
   const { scene } = await new GLTFLoader().loadAsync(url);
@@ -140,11 +149,17 @@ window.bake = async (url, cfg) => {
   const fit = new THREE.Matrix4().makeScale(scale, scale, scale).multiply(new THREE.Matrix4().makeTranslation(-ctr.x, cfg.ground ? -box.min.y : cfg.keepY ? 0 : -ctr.y, -ctr.z));
   const groups = new Map(), fn = cfg.grade ? grade(cfg.grade) : null, tinted = new Map();
   for (const { g, m } of meshes) {
-    const key = [m.color.getHexString(), m.map?.source.uuid, m.transparent, m.opacity.toFixed(2), m.side, m.map?.wrapS].join();
+    const key = [m.color.getHexString(), m.map?.source.uuid, m.transparent, m.opacity.toFixed(2), m.side, m.map?.wrapS, m.normalMap?.source.uuid].join();
     if (!groups.has(key)) {
       const mat = new THREE.MeshStandardMaterial({ color: m.color, map: m.map, transparent: m.transparent, opacity: m.opacity, side: cfg.front ? THREE.FrontSide : m.side,
         roughness: m.transparent ? 0.08 : cfg.rough ?? 0.5, metalness: cfg.metal ?? 0.25, alphaTest: m.alphaTest });
       mat.name = (m.transparent && m.opacity < 0.95 ? 'glass_' : 'skin_') + groups.size;
+      // Only when the parts have texture coordinates, and never on glass.
+      if (!m.transparent && m.map && cfg.maps !== 0) {
+        const cap = cfg.maps ?? 1024;
+        mat.normalMap = dataMap(m.normalMap, cap); mat.normalScale.copy(m.normalScale);
+        if (m.roughnessMap) { mat.roughnessMap = mat.metalnessMap = dataMap(m.roughnessMap, cap / 2); mat.roughness = 1; mat.metalness = 1; }
+      }
       if (cfg.canopy && m.transparent && m.opacity > 0.3 && m.opacity < 0.65) { mat.color.set(cfg.canopy); mat.opacity = 0.6; }
       if (fn && !m.transparent) {
         if (m.map) {

@@ -61,7 +61,9 @@ export function sampleHeights(h: Float32Array, x: number, z: number): number {
   return sum / 36;
 }
 
+/** Slope in red and blue, sky openness in green, and direct sun (written by `castTerrainShadows`) in alpha. */
 function buildNormals(h: Float32Array): Uint8Array<ArrayBuffer> {
+  const open = skyOpenness(h);
   const out = new Uint8Array(N * N * 4);
   for (let z = 0; z < N; z++) {
     const up = Math.max(0, z - 1) * N;
@@ -72,12 +74,74 @@ function buildNormals(h: Float32Array): Uint8Array<ArrayBuffer> {
       const inv = 127.5 / Math.hypot(dx, 2 * STEP, dz);
       const i = (z * N + x) * 4;
       out[i] = dx * inv + 127.5;
-      out[i + 1] = 2 * STEP * inv + 127.5;
+      out[i + 1] = open[z * N + x] * 255;
       out[i + 2] = dz * inv + 127.5;
       out[i + 3] = 255;
     }
   }
   return out;
+}
+
+/** How much sky a spot sees, from its height against the average around it at three scales. */
+function skyOpenness(h: Float32Array): Float32Array {
+  const out = new Float32Array(N * N).fill(1);
+  // Running sums make each box average cost the same at any size.
+  const sum = new Float64Array((N + 1) * (N + 1));
+  for (let z = 0; z < N; z++) {
+    let row = 0;
+    for (let x = 0; x < N; x++) {
+      row += h[z * N + x];
+      sum[(z + 1) * (N + 1) + x + 1] = sum[z * (N + 1) + x + 1] + row;
+    }
+  }
+  for (const r of [2, 8, 28]) {
+    for (let z = 0; z < N; z++) {
+      const z0 = Math.max(0, z - r);
+      const z1 = Math.min(N, z + r + 1);
+      for (let x = 0; x < N; x++) {
+        const x0 = Math.max(0, x - r);
+        const x1 = Math.min(N, x + r + 1);
+        const mean =
+          (sum[z1 * (N + 1) + x1] - sum[z0 * (N + 1) + x1] - sum[z1 * (N + 1) + x0] + sum[z0 * (N + 1) + x0]) /
+          ((z1 - z0) * (x1 - x0));
+        const pit = (mean - h[z * N + x]) / (r * STEP);
+        out[z * N + x] *= Math.min(1, Math.max(0.45, 1 - 1.6 * pit));
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Shadows that mountains throw across the landscape. The shadow's upper edge is carried away from the sun one
+ * row at a time, falling with the sun's slope, so one sweep covers the whole map.
+ */
+export function castTerrainShadows(t: RealTerrain, sun: THREE.Vector3): void {
+  const h = t.heights;
+  const data = t.normalTexture.image.data as Uint8Array;
+  const alongX = Math.abs(sun.x) > Math.abs(sun.z);
+  const major = alongX ? sun.x : sun.z;
+  const drift = (alongX ? sun.z : sun.x) / Math.abs(major);
+  const drop = (sun.y / Math.abs(major)) * STEP;
+  const first = major > 0 ? N - 1 : 0;
+  const step = major > 0 ? -1 : 1;
+  let edge = new Float32Array(N).fill(-1e6);
+  let next = new Float32Array(N);
+  for (let k = 0; k < N; k++) {
+    const m = first + step * k;
+    for (let c = 0; c < N; c++) {
+      const from = Math.min(N - 1.001, Math.max(0, c + drift));
+      const i0 = Math.floor(from);
+      const f = from - i0;
+      const shade = edge[i0] * (1 - f) + edge[i0 + 1] * f - drop;
+      const i = alongX ? c * N + m : m * N + c;
+      const lit = 1 - Math.min(1, Math.max(0, (shade - h[i] - 8) / 45));
+      data[i * 4 + 3] = lit * 255;
+      next[c] = Math.max(h[i], shade);
+    }
+    [edge, next] = [next, edge];
+  }
+  t.normalTexture.needsUpdate = true;
 }
 
 export function getRealTerrain(id: TheaterId): RealTerrain | undefined {

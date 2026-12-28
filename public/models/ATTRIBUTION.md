@@ -117,3 +117,9 @@ J-10C: pitot boom and splitter plate removed, bump intake and infrared sensor ad
   (courtesy of the U.S. Geological Survey) and ETOPO1 (U.S. National Oceanic and Atmospheric Administration).
   Full list: [Tilezen attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). Resampled, with
   heights shifted so lakes and seas meet the game's water level.
+
+## Ground textures
+
+`public/ground/` is packed by `tools/bake/bake_ground.py` from five Poly Haven scans, all CC0:
+Aerial Rocks 02, Aerial Grass Rock, Snow Field Aerial and Aerial Beach 01 (Rob Tuytel), and
+Cliff Side (James Ray Cock, Jenelle van Heerden, Dario Barresi).

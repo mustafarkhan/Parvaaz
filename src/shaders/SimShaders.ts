@@ -112,6 +112,15 @@ export const GLSL_TERRAIN_HEIGHT_LIB = /* glsl */ `
   }
 `;
 
+/** 1 where the satellite colour is the dark green of woodland. Shared with the terrain so the two agree. */
+export const FOREST_MASK_GLSL = /* glsl */ `
+  float forestMask(vec3 land, float lightest) {
+    float light = dot(land, vec3(0.333));
+    float green = (land.g - max(land.r, land.b)) / max(land.g, 0.002);
+    return clamp((lightest - light) / (lightest * 0.45), 0.0, 1.0) * clamp(green * 9.0 + 0.1, 0.0, 1.0);
+  }
+`;
+
 export interface TerrainUniforms {
   uCenterXZ: { value: THREE.Vector2 };
   uBiome: { value: number };
@@ -127,6 +136,13 @@ export interface TerrainUniforms {
   tHeight: { value: THREE.Texture | null };
   tLand: { value: THREE.Texture | null };
   tLandNormal: { value: THREE.Texture | null };
+  /** Photo-scanned ground layers from tools/bake/bake_ground.py. */
+  tGround: { value: THREE.Texture | null };
+  tGroundRelief: { value: THREE.Texture | null };
+  /** Spots kept free of trees: x, z, radius. */
+  uClear: { value: THREE.Vector3[] };
+  /** The airbase, also kept clear: x, z, half width, half length. */
+  uClearBase: { value: THREE.Vector4 };
 }
 
 function makeFallbackDataTexture(r: number, g: number, b: number): THREE.DataTexture {
@@ -142,7 +158,79 @@ function makeFallbackDataTexture(r: number, g: number, b: number): THREE.DataTex
  * - Evaluates macro height & smooth vertex normals ONCE per vertex (zero per-pixel FBM loop!).
  * - Samples anisotropic seamless PBR rock, forest, sandstone, and tangent normal maps at dual macro+micro scales!
  */
-export function createPbrTerrainMaterial(uniforms: TerrainUniforms): THREE.MeshStandardMaterial {
+export const MAX_CLEARINGS = 24;
+
+/** Levelled earth: flat within `half` of the mesh's origin, then a bank that runs out into the hillside. */
+export interface EarthworkShape {
+  half: THREE.Vector2;
+  bankM: number;
+  topM: number;
+}
+
+/** A flat grid that a material from `createPbrTerrainMaterial(uniforms, shape)` bends to the ground. */
+export function createEarthwork(uniforms: TerrainUniforms, shape: EarthworkShape, cellsX = 40, cellsZ = 40): THREE.Mesh {
+  const geo = new THREE.PlaneGeometry((shape.half.x + shape.bankM) * 2, (shape.half.y + shape.bankM) * 2, cellsX, cellsZ);
+  geo.rotateX(-Math.PI / 2);
+  const mesh = new THREE.Mesh(geo, createPbrTerrainMaterial(uniforms, shape));
+  mesh.frustumCulled = false;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/**
+ * Shadow of a box standing on flat ground, worked out per pixel by following the ray to the sun, with extra
+ * darkness right under the box. The real shadow map only reaches a few metres around the player's jet.
+ */
+export function createGroundShadow(box: THREE.Box3, sunDir: { value: THREE.Vector3 }): THREE.Mesh {
+  const size = box.getSize(new THREE.Vector3());
+  const mid = box.getCenter(new THREE.Vector3());
+  const reach = Math.min(18, size.y * 2.4) + 2;
+  const geo = new THREE.PlaneGeometry(size.x + reach * 2, size.z + reach * 2);
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(mid.x, box.min.y + 0.08, mid.z);
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    uniforms: { uSunDir: sunDir, uMin: { value: box.min.clone() }, uMax: { value: box.max.clone() } },
+    vertexShader: /* glsl */ `
+      uniform vec3 uSunDir;
+      varying vec3 vAt;
+      varying vec3 vSunLocal;
+      void main() {
+        vAt = position;
+        vSunLocal = normalize(transpose(mat3(modelMatrix)) * uSunDir);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uMin;
+      uniform vec3 uMax;
+      varying vec3 vAt;
+      varying vec3 vSunLocal;
+      void main() {
+        vec3 inv = 1.0 / (vSunLocal + vec3(1e-4));
+        vec3 a = (uMin - vAt) * inv, b = (uMax - vAt) * inv;
+        vec3 lo = min(a, b), hi = max(a, b);
+        float enter = max(max(lo.x, lo.y), max(lo.z, 0.0));
+        float leave = min(min(hi.x, hi.y), hi.z);
+        // The further the edge that casts it, the softer the shadow.
+        float sun = smoothstep(0.0, 1.0 + enter * 0.12, leave - enter);
+        vec2 away = max(max(uMin.xz - vAt.xz, vAt.xz - uMax.xz), 0.0);
+        float under = exp(-dot(away, away) * 0.9);
+        gl_FragColor = vec4(vec3(0.0), max(sun * 0.68, under * 0.72));
+      }
+    `,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'ground_shadow';
+  mesh.renderOrder = 1;
+  return mesh;
+}
+
+export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: EarthworkShape): THREE.MeshStandardMaterial {
   const fallbackRock = makeFallbackDataTexture(110, 115, 122);
   const fallbackForest = makeFallbackDataTexture(42, 74, 46);
   const fallbackSand = makeFallbackDataTexture(158, 86, 54);
@@ -159,6 +247,8 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms): THREE.MeshS
     metalness: 0.02,
     envMapIntensity: 0.55,
   });
+  // three.js would otherwise share one compiled program between the landscape and the earthworks.
+  mat.customProgramCacheKey = () => (shape ? 'earthwork' : 'terrain');
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uCenterXZ = uniforms.uCenterXZ;
@@ -174,6 +264,8 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms): THREE.MeshS
     shader.uniforms.tHeight = uniforms.tHeight;
     shader.uniforms.tLand = uniforms.tLand;
     shader.uniforms.tLandNormal = uniforms.tLandNormal;
+    shader.uniforms.tGround = uniforms.tGround;
+    shader.uniforms.tGroundRelief = uniforms.tGroundRelief;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -210,6 +302,23 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms): THREE.MeshS
         vMacroWorldNormal = normalize(vec3(hC - hX, vEps, hC - hZ));
         `
       );
+    if (shape) {
+      shader.uniforms.uHalf = { value: shape.half };
+      shader.uniforms.uBank = { value: new THREE.Vector2(shape.bankM, shape.topM) };
+      shader.vertexShader = shader.vertexShader
+        .replace('uniform vec2 uCenterXZ;', 'uniform vec2 uCenterXZ;\nuniform vec2 uHalf;\nuniform vec2 uBank;')
+        .replace('vec2 worldXZ = uCenterXZ + warped;', 'vec2 worldXZ = (modelMatrix * vec4(position, 1.0)).xz;')
+        .replace(
+          'vTerrainWorldPos = transformed;',
+          /* glsl */ `
+          float bank = smoothstep(0.0, uBank.x, length(max(abs(position.xz) - uHalf, 0.0)));
+          float level = modelMatrix[3].y + uBank.y;
+          transformed.y = mix(level, hC + 0.4, bank);
+          vTerrainWorldPos = transformed;
+          transformed = vec3(position.x, transformed.y - modelMatrix[3].y, position.z);
+          `
+        );
+    }
 
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -227,8 +336,40 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms): THREE.MeshS
         uniform sampler2D tLand;
         uniform sampler2D tLandNormal;
         uniform bool uReal;
+        uniform mediump sampler2DArray tGround;
+        uniform mediump sampler2DArray tGroundRelief;
         varying vec3 vTerrainWorldPos;
         varying vec3 vMacroWorldNormal;
+        ${FOREST_MASK_GLSL}
+        const mat2 GROUND_TURN = mat2(0.819, 0.574, -0.574, 0.819);
+
+        // Photo-scanned grain at its natural size and again much larger and turned, which hides the repeat.
+        vec3 groundDetail(float layer, vec2 p, float sizeM) {
+          vec2 a = p / sizeM, b = GROUND_TURN * p / (sizeM * 7.3);
+          return texture(tGround, vec3(a, layer)).rgb * texture(tGround, vec3(b, layer)).rgb * 4.0;
+        }
+        vec3 groundRelief(float layer, vec2 p, float sizeM) {
+          vec2 a = p / sizeM, b = GROUND_TURN * p / (sizeM * 7.3);
+          vec3 na = texture(tGroundRelief, vec3(a, layer)).xyz, nb = texture(tGroundRelief, vec3(b, layer)).xyz;
+          vec2 turned = (nb.xy * 2.0 - 1.0) * GROUND_TURN;
+          return vec3(na.xy * 2.0 - 1.0 + turned * 0.8, na.z);
+        }
+
+        vec2 crownHash(vec2 p) {
+          p = mod(p, 4096.0);
+          return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453);
+        }
+        /** Slope (xy) and height (z) of the nearest round tree top. */
+        vec3 treeCrowns(vec2 p) {
+          vec2 id = floor(p), f = fract(p), away = vec2(0.0);
+          float best = 9.0;
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(i, j), d = g + crownHash(id + g) * 0.8 + 0.1 - f;
+            float q = dot(d, d);
+            if (q < best) { best = q; away = -d; }
+          }
+          return vec3(away.x, -away.y, clamp(1.0 - best * 1.7, 0.0, 1.0));
+        }
         `
       )
       .replace(
@@ -251,7 +392,10 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms): THREE.MeshS
         if (uReal && tHC < uWaterLevel - 0.6) discard;
         vec2 uvLand = tXZ / 64000.0 + 0.5;
         float tDist = distance(cameraPosition, vTerrainWorldPos);
-        vec3 landN = texture2D(tLandNormal, uvLand).xyz * 2.0 - 1.0;
+        vec4 landS = texture2D(tLandNormal, uvLand);
+        vec3 landN = vec3(landS.r * 2.0 - 1.0, 0.0, landS.b * 2.0 - 1.0);
+        landN.y = sqrt(max(0.02, 1.0 - dot(landN.xz, landN.xz)));
+        float tSunlit = 1.0, tOpen = 1.0;
         float relief = uReal ? 0.55 * (1.0 - smoothstep(900.0, 7000.0, tDist)) : 1.0;
         vec3 tWorldNormal = normalize(
           (uReal ? landN : vMacroWorldNormal) + relief * vec3(
@@ -320,25 +464,46 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms): THREE.MeshS
         if (uReal) {
           // Satellite colour carries the scene; close to the ground, tiled textures add the grain it lacks.
           vec3 land = texture2D(tLand, uvLand).rgb;
-          float green = clamp((land.g - max(land.r, land.b)) * 14.0, 0.0, 1.0);
-          float snow = smoothstep(0.42, 0.72, min(land.r, min(land.g, land.b)));
-          // Cliffs are textured from the side so the pattern does not smear down them.
-          vec3 side = pow(abs(landN), vec3(4.0));
-          side /= side.x + side.y + side.z;
-          vec2 px = vTerrainWorldPos.zy, pz = vTerrainWorldPos.xy;
-          vec3 cliffX = 0.5 * (texture2D(tRock, px * 0.0029).rgb + texture2D(tRock, px * 0.013).rgb);
-          vec3 cliffZ = 0.5 * (texture2D(tRock, pz * 0.0029).rgb + texture2D(tRock, pz * 0.013).rgb);
+          // Where the photo shows sea but the elevation says land, grow scrub instead of dark water.
+          if (uBiome == 2) land = mix(land, vec3(0.075, 0.088, 0.036), smoothstep(-0.004, 0.006, land.b - land.g));
+          float green = clamp((land.g - max(land.r, land.b)) / max(land.g, 0.004) * 6.0, 0.0, 1.0);
+          float snow = smoothstep(0.30, 0.62, min(land.r, min(land.g, land.b)));
           if (uBiome == 1) green = 0.0;
-          vec3 grain = mix(rockCol, forestCol, green) * side.y + cliffX * side.x + cliffZ * side.z;
-          vec3 grainMean = mix(textureLod(tRock, uvMicro, 9.0).rgb, textureLod(tForest, uvMicro, 9.0).rgb, green * side.y);
-          float ratio = dot(grain, vec3(0.333)) / max(dot(grainMean, vec3(0.333)), 0.02);
-          float near = 1.0 - smoothstep(1500.0, 9000.0, tDist);
-          land *= mix(1.0, clamp(pow(ratio, 1.6), 0.4, 1.9), near * (1.0 - 0.6 * snow));
+          float woods = uBiome == 1 ? 0.0 : forestMask(land, uBiome == 2 ? 0.095 : 0.05);
+
+          // Cliffs are textured from the side so the pattern does not smear down them.
+          vec3 side = pow(abs(landN), vec3(5.0));
+          side /= side.x + side.y + side.z;
+          float cliff = (side.x + side.z) * (1.0 - 0.7 * snow);
+          float flatLayer = snow > 0.5 ? 3.0 : uBiome == 1 ? 4.0 : green > 0.45 ? 2.0 : 0.0;
+          vec3 grain = groundDetail(flatLayer, tXZ, uBiome == 2 ? 40.0 : 55.0);
+          vec2 bump = groundRelief(flatLayer, tXZ, 55.0).xy;
+          tRough = mix(0.95, 0.62, snow);
+          if (cliff > 0.04) {
+            vec2 px = vTerrainWorldPos.zy, pz = vTerrainWorldPos.xy;
+            vec3 rockX = groundDetail(1.0, px, 70.0), rockZ = groundDetail(1.0, pz, 70.0);
+            grain = mix(grain, (rockX * side.x + rockZ * side.z) / max(side.x + side.z, 0.001), cliff);
+          }
+          grain = mix(grain, mix(vec3(1.0), grain, 0.45), snow);
+          land *= clamp(grain, 0.2, 2.6);
+          // The forest floor is in the shade of the trees standing on it.
+          land *= mix(1.0, uBiome == 2 ? 0.55 : 0.7, woods);
+
+          // Tree crowns beyond the reach of real trees: rounded bumps that catch the sun on one side.
+          float px1 = max(length(dFdx(tXZ)), length(dFdy(tXZ)));
+          float crownFade = woods * (1.0 - smoothstep(2.0, 9.0, px1));
+          if (crownFade > 0.02) {
+            vec3 crown = treeCrowns(tXZ / 11.0);
+            land *= mix(1.0, 0.35 + 1.15 * crown.z, crownFade);
+            bump = mix(bump, crown.xy * 1.5, crownFade);
+          }
+          tWorldNormal = normalize(landN + vec3(bump.x, 0.0, -bump.y) * mix(0.9, 0.45, snow));
+          tSunlit = landS.a;
+          tOpen = landS.g;
           // The images show dark sea right up to the shore; a strip of beach hides the mismatch.
           float shore = uBiome == 2 ? 1.0 - smoothstep(uWaterLevel + 1.0, uWaterLevel + 7.0, tHC) : 0.0;
           land = mix(land, vec3(0.40, 0.35, 0.25) * mix(0.8, 1.15, rockCol.r), shore);
-          baseLit = land * 1.35 * mix(1.0, 0.75, wetRim);
-          tRough = mix(0.92, 0.45, snow);
+          baseLit = land * 1.3 * mix(1.0, 0.75, wetRim);
         }
         diffuseColor.rgb = mix(baseLit, vec3(0.88, 0.94, 0.98), clamp(surfFoam * 0.65, 0.0, 0.7));
         tRough = mix(tRough, 0.18, wetRim * 0.75);
@@ -356,6 +521,16 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms): THREE.MeshS
         float faceDirection = gl_FrontFacing ? 1.0 : -1.0;
         vec3 normal = normalize((uViewMatrix * vec4(tWorldNormal, 0.0)).xyz) * faceDirection;
         vec3 nonPerturbedNormal = normal;
+        `
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        /* glsl */ `
+        #include <lights_fragment_end>
+        reflectedLight.directDiffuse *= tSunlit;
+        reflectedLight.directSpecular *= tSunlit;
+        reflectedLight.indirectDiffuse *= tOpen;
+        reflectedLight.indirectSpecular *= tOpen * 0.6;
         `
       );
   };
@@ -489,6 +664,20 @@ export const VAPOR_FRAGMENT_SHADER = /* glsl */ `
     float wisp = 0.75 + 0.25 * sin(vUv.x * 28.0 + uTime * 26.0) * cos(vUv.y * 18.0 - uTime * 34.0);
     float alpha = uIntensity * edgeX * edgeY * wisp * 0.45;
     gl_FragColor = vec4(vec3(0.16, 0.17, 0.19), clamp(alpha, 0.0, 0.55));
+  }
+`;
+
+/** Final colour after tone mapping: deeper shadows, a little more colour, cool shade against warm sunlight. */
+export const GRADE_FRAGMENT_SHADER = /* glsl */ `
+  void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+    vec3 c = clamp(inputColor.rgb, 0.0, 1.0);
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    c = max(vec3(0.0), mix(vec3(l), c, 1.16));
+    // Contrast around middle grey, working on linear light.
+    c = pow(c, vec3(1.26)) * 1.1;
+    float shade = 1.0 - smoothstep(0.0, 0.25, l);
+    c *= mix(vec3(1.02, 1.0, 0.975), vec3(0.95, 0.99, 1.06), shade);
+    outputColor = vec4(c, inputColor.a);
   }
 `;
 

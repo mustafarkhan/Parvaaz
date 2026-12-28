@@ -20,7 +20,7 @@ import { FlightCameraRig } from './camera/FlightCameraRig';
 import { MISSION_SCENARIOS, TacticalDirector } from './combat/TacticalDirector';
 import { InputController } from './controls/InputController';
 import { F22FlightModel } from './physics/F22FlightModel';
-import { CANOPY_POST_FRAGMENT_SHADER, SANITIZE_FRAGMENT_SHADER } from './shaders/SimShaders';
+import { CANOPY_POST_FRAGMENT_SHADER, GRADE_FRAGMENT_SHADER, SANITIZE_FRAGMENT_SHADER } from './shaders/SimShaders';
 import { AircraftId, CameraMode, MouseControlMode, QualityTier, TheaterId } from './types/sim';
 import { HudRenderer } from './ui/HudRenderer';
 import { TacticalMapModal } from './ui/TacticalMapModal';
@@ -38,6 +38,12 @@ class CanopyPostEffect extends Effect {
         ['uSpeedMach', new THREE.Uniform(0.7)],
       ]),
     });
+  }
+}
+
+class GradeEffect extends Effect {
+  constructor() {
+    super('GradeEffect', GRADE_FRAGMENT_SHADER);
   }
 }
 
@@ -110,6 +116,7 @@ class AlpineRaptorEngine {
     this.inputs = new InputController(this.simCanvas);
     this.sound = new JetSoundEngine();
     this.combat = new TacticalDirector(this.scene);
+    this.combat.terrain = this.world.terrainUniforms;
     this.hud = new HudRenderer(hudCanvas);
     this.tacticalModal = new TacticalMapModal();
 
@@ -143,6 +150,7 @@ class AlpineRaptorEngine {
         new LensFlareEffect(),
         this.canopyEffect,
         new ToneMappingEffect({ mode: ToneMappingMode.AGX }),
+        new GradeEffect(),
         new DitheringEffect()
       )
     );

@@ -154,7 +154,9 @@ export class F22Model {
                 canopyMeshes.push(mesh);
               } else if (/^(skin|glass)_/.test(m.name || '')) {
                 // Parts baked by tools/bake already carry their finish and need both faces drawn.
-                std.envMapIntensity = 2.0;
+                std.envMapIntensity = 1.5;
+                // Paint, not bare metal.
+                std.metalness = Math.min(std.metalness, 0.4);
               } else if (mName.includes('glass') || fullNm.includes('instrglass')) {
                 mesh.material = new THREE.MeshPhysicalMaterial({
                   color: 0xd8ecff,
@@ -190,8 +192,10 @@ export class F22Model {
                   std.roughness = Math.min(std.roughness ?? 0.52, 0.58);
                   std.side = THREE.DoubleSide;
                 } else {
-                  std.envMapIntensity = 2.15;
-                  std.roughness = Math.min(std.roughness ?? 0.48, 0.54);
+                  // Paint, not bare metal: a broad soft highlight.
+                  std.envMapIntensity = 1.5;
+                  std.metalness = Math.min(std.metalness ?? 0.3, 0.35);
+                  std.roughness = Math.max(std.roughness ?? 0.6, 0.9);
                   std.side = THREE.FrontSide;
                 }
                 std.needsUpdate = true;

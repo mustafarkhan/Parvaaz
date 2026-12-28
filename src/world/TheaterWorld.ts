@@ -21,9 +21,12 @@ import {
   STBN_TEXTURE_WIDTH,
 } from '@takram/three-geospatial';
 import { QualityTier, TheaterConfig, TheaterId } from '../types/sim';
-import { getRealTerrain, loadRealTerrain, sampleHeights } from './RealTerrain';
+import { castTerrainShadows, getRealTerrain, loadRealTerrain, sampleHeights } from './RealTerrain';
+import { Forest } from './Forest';
 import { createModelInstance } from './ModelLibrary';
 import {
+  MAX_CLEARINGS,
+  createEarthwork,
   createPbrTerrainMaterial,
   guardCloudShader,
   keepCloudsOffNearObjects,
@@ -237,6 +240,31 @@ async function fetchBytes(url: string): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await res.arrayBuffer());
 }
 
+const GROUND_LAYERS = 5;
+
+function makeGroundArray(size: number, data: Uint8Array<ArrayBuffer>): THREE.DataArrayTexture {
+  const tex = new THREE.DataArrayTexture(data, size, size, GROUND_LAYERS);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearMipMapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Turns a vertical strip of square tiles into a texture array. */
+async function loadGroundArray(url: string): Promise<THREE.DataArrayTexture> {
+  const img = await new THREE.ImageLoader().loadAsync(url);
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0);
+  const pixels = ctx.getImageData(0, 0, img.width, img.height).data;
+  return makeGroundArray(img.width, new Uint8Array(pixels.buffer));
+}
+
 export class TheaterWorld {
   public currentTheater: TheaterConfig = THEATERS.alpine;
   public readonly group = new THREE.Group();
@@ -259,8 +287,9 @@ export class TheaterWorld {
   private currentEnvRT: THREE.WebGLRenderTarget | null = null;
   private envSkyMat: SkyMaterial;
 
-  private readonly terrainUniforms: TerrainUniforms;
+  public readonly terrainUniforms: TerrainUniforms;
   private readonly uWaterTime = { value: 0 };
+  private readonly forest: Forest;
   private terrainMesh: THREE.Mesh;
   private waterMesh: THREE.Mesh;
   private landmarksGroup = new THREE.Group();
@@ -303,7 +332,7 @@ export class TheaterWorld {
     // 3. Takram Volumetric CloudsEffect (default 'medium' temporal-upscaled = 60-95+ FPS on MacBooks!)
     this.cloudsEffect = new CloudsEffect(camera);
     this.cloudsEffect.qualityPreset = 'medium';
-    this.cloudsEffect.resolutionScale = 0.6;
+    this.cloudsEffect.resolutionScale = 0.66;
     this.cloudsEffect.coverage = this.cloudCoverage;
     this.cloudsEffect.lightShafts = false;
     const { currentMaterial, resolveMaterial } = this.cloudsEffect.cloudsPass;
@@ -366,6 +395,10 @@ export class TheaterWorld {
       tHeight: { value: null },
       tLand: { value: null },
       tLandNormal: { value: null },
+      uClear: { value: Array.from({ length: MAX_CLEARINGS }, () => new THREE.Vector3()) },
+      uClearBase: { value: new THREE.Vector4() },
+      tGround: { value: makeGroundArray(1, new Uint8Array(4 * GROUND_LAYERS).fill(128)) },
+      tGroundRelief: { value: makeGroundArray(1, new Uint8Array(4 * GROUND_LAYERS).fill(128)) },
     };
 
     const terrainMat = createPbrTerrainMaterial(this.terrainUniforms);
@@ -381,6 +414,8 @@ export class TheaterWorld {
           this.terrainUniforms[slot]!.value = tex;
         });
       };
+      void loadGroundArray('/ground/detail.jpg').then((t) => (this.terrainUniforms.tGround.value = t));
+      void loadGroundArray('/ground/relief.jpg').then((t) => (this.terrainUniforms.tGroundRelief.value = t));
       loadTiled('/textures/terrain_rock.png', true, 'tRock');
       loadTiled('/textures/terrain_forest.png', true, 'tForest');
       loadTiled('/textures/terrain_sandstone.png', true, 'tSand');
@@ -393,6 +428,9 @@ export class TheaterWorld {
     this.terrainMesh.frustumCulled = false;
     this.terrainMesh.receiveShadow = true;
     this.group.add(this.terrainMesh);
+
+    this.forest = new Forest(this.terrainUniforms);
+    this.group.add(this.forest.mesh);
 
     // 5. PBR Gerstner Ocean / Glacial Lake Surface
     const waterMat = createPbrWaterMaterial(this.uWaterTime, this.terrainUniforms.uViewMatrix, this.terrainUniforms.tNormal!);
@@ -484,6 +522,8 @@ export class TheaterWorld {
     this.sunDirectionECEF.copy(this.sunDirection).applyMatrix3(rot3).normalize();
 
     this.terrainUniforms.uSunDir.value.copy(this.sunDirection);
+    const real = getRealTerrain(cfg.id);
+    if (real) castTerrainShadows(real, this.sunDirection);
 
     // Push matrices & sun directions into all Takram Bruneton passes
     this.aerialPerspective.worldToECEFMatrix.copy(this.worldToECEFMatrix);
@@ -566,7 +606,7 @@ export class TheaterWorld {
       this.sunLight.castShadow = false;
     } else if (tier === 'balanced') {
       this.cloudsEffect.qualityPreset = 'medium';
-      this.cloudsEffect.resolutionScale = 0.6;
+      this.cloudsEffect.resolutionScale = 0.66;
       this.cloudsEffect.lightShafts = false;
       this.sunLight.castShadow = true;
     } else {
@@ -622,6 +662,7 @@ export class TheaterWorld {
 
   private buildTheaterLandmarks(id: TheaterId): void {
     this.landmarksGroup.clear();
+    this.terrainUniforms.uClearBase.value.set(0, 0, 0, 0);
     const wl = this.currentTheater.waterLevelM;
 
     if (id === 'pacific') {
@@ -680,14 +721,8 @@ export class TheaterWorld {
     const baseElev = Math.max(wl + 14, bestY + 2);
     g.position.set(bestX, baseElev, bestZ);
 
-    const earthColor = id === 'canyon' ? 0x6e442f : 0x3b4839;
-    const berm = new THREE.Mesh(
-      new THREE.CylinderGeometry(320, 440, 26, 20),
-      new THREE.MeshStandardMaterial({ color: earthColor, roughness: 0.94, metalness: 0.02 })
-    );
-    berm.scale.set(0.45, 1.0, 3.3);
-    berm.position.y = -13;
-    berm.receiveShadow = true;
+    this.terrainUniforms.uClearBase.value.set(bestX, bestZ, 110, 1080);
+    const berm = createEarthwork(this.terrainUniforms, { half: new THREE.Vector2(95, 1010), bankM: 260, topM: 0 }, 48, 120);
 
     const runway = new THREE.Mesh(
       new THREE.BoxGeometry(58, 1.4, 1950),
@@ -722,51 +757,6 @@ export class TheaterWorld {
     return g;
   }
 
-  private createInstancedBiomeProps(id: TheaterId): THREE.InstancedMesh {
-    const count = 420;
-    const wl = this.currentTheater.waterLevelM;
-    const geo =
-      id === 'canyon'
-        ? new THREE.DodecahedronGeometry(6.5, 0)
-        : new THREE.ConeGeometry(4.8, 17.5, 6);
-    if (id !== 'canyon') geo.translate(0, 8.75, 0);
-
-    const col = id === 'alpine' ? 0x1d3b27 : id === 'canyon' ? 0x8b4c32 : 0x25522c;
-    const mat = new THREE.MeshStandardMaterial({
-      color: col,
-      roughness: 0.88,
-      metalness: 0.03,
-    });
-
-    const inst = new THREE.InstancedMesh(geo, mat, count);
-    inst.frustumCulled = false;
-    const dummy = new THREE.Object3D();
-    let placed = 0;
-    let seed = 1337;
-    const rand = () => {
-      seed = (seed * 16807) % 2147483647;
-      return (seed - 1) / 2147483646;
-    };
-
-    for (let attempt = 0; attempt < count * 5 && placed < count; attempt++) {
-      const rx = (rand() - 0.5) * 22000;
-      const rz = (rand() - 0.5) * 22000;
-      const h = sampleTheaterTerrainHeight(id, rx, rz);
-      const maxTreeLine = id === 'alpine' ? 1480 : 1200;
-      if (h > wl + 18 && h < maxTreeLine) {
-        dummy.position.set(rx, h - 0.6, rz);
-        const sc = 0.75 + rand() * 1.15;
-        dummy.scale.set(sc, sc * (0.85 + rand() * 0.5), sc);
-        dummy.rotation.y = rand() * Math.PI * 2;
-        dummy.updateMatrix();
-        inst.setMatrixAt(placed++, dummy.matrix);
-      }
-    }
-    inst.count = placed;
-    inst.instanceMatrix.needsUpdate = true;
-    return inst;
-  }
-
   public updateTerrainFollow(focusPos: THREE.Vector3): void {
     const snap = 16.0;
     this.terrainUniforms.uCenterXZ.value.set(
@@ -789,5 +779,12 @@ export class TheaterWorld {
     this.skyLight.update();
 
     this.updateTerrainFollow(playerPos);
+    this.forest.update(
+      this.camera,
+      playerPos,
+      this.sampleHeight(playerPos.x, playerPos.z),
+      this.terrainUniforms.uBiome.value,
+      this.terrainUniforms.uReal.value
+    );
   }
 }

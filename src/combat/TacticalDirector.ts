@@ -18,6 +18,7 @@ import {
   WeaponType,
 } from '../types/sim';
 import { getMunitionBehavior, MUNITION_REGISTRY, MunitionSpec } from '../weapons/WeaponRegistry';
+import { createEarthwork, createGroundShadow, MAX_CLEARINGS, TerrainUniforms } from '../shaders/SimShaders';
 import { EffectsSystem } from './EffectsSystem';
 import {
   beamFactor,
@@ -370,6 +371,10 @@ export class TacticalDirector {
   private readonly bulletMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 0.9, 0.25) });
   private readonly aaaMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 1.6, 0.55) });
   private readonly flareMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.35, 0.55) });
+  /** Set by the game so sites are dug into the drawn landscape. Tests run without it. */
+  public terrain: TerrainUniforms | null = null;
+  private clearings = 0;
+
   constructor(scene: THREE.Scene) {
 
     const makeSegs = (buf: Float32Array, color: number, opacity: number) => {
@@ -843,6 +848,9 @@ export class TacticalDirector {
         ? createMissileModel('strake')
         : this.createVectorMesh(opts.faction, opts.kind, opts.typeLabel, opts.aircraftGlbKey);
     mesh.position.copy(opts.position);
+    if (this.terrain && mesh.getObjectByName('earth_pad')) {
+      this.terrain.uClear.value[this.clearings++ % MAX_CLEARINGS].set(opts.position.x, opts.position.z, 44);
+    }
     mesh.quaternion.copy(q);
     this.group.add(mesh);
 
@@ -1221,7 +1229,12 @@ export class TacticalDirector {
   }
 
   private createRevetmentPad(radius: number, colorHex = 0x3b3a32): THREE.Mesh {
-    // Earthen / concrete revetment pad blending ground vehicles smoothly into terrain!
+    if (this.terrain) {
+      const earth = createEarthwork(this.terrain, { half: new THREE.Vector2(radius * 0.6, radius * 0.6), bankM: radius * 1.6, topM: -0.6 });
+      earth.name = 'earth_pad';
+      earth.userData.keepWithGlb = true;
+      return earth;
+    }
     const pad = new THREE.Mesh(
       // A wide, gentle skirt so the pad reads as an earth bank on sloping ground.
       new THREE.CylinderGeometry(radius * 0.95, radius * 2, 7, 40),
@@ -1350,6 +1363,12 @@ export class TacticalDirector {
             const mesh = o as THREE.Mesh;
             if (mesh.isMesh) mesh.material = this.getUnitTintMaterial(mesh.material as THREE.Material, p.tint!);
           });
+        }
+        if (this.terrain && !/awacs|reaper|burke|carrier/.test(p.key)) {
+          clone.updateMatrixWorld(true);
+          const model = this.unitGlbCache.get(p.key)!;
+          model.updateMatrixWorld(true);
+          clone.add(createGroundShadow(new THREE.Box3().setFromObject(model), this.terrain.uSunDir));
         }
         g.add(clone);
       }
