@@ -1,15 +1,28 @@
+@font-face {
+  font-family: 'Saira Semi Condensed';
+  src: url('/fonts/SairaSemiCondensed-Medium.ttf') format('truetype');
+  font-weight: 100 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Saira Semi Condensed';
+  src: url('/fonts/SairaSemiCondensed-SemiBold.ttf') format('truetype');
+  font-weight: 600 900;
+  font-display: swap;
+}
+
 :root {
-  --ac-cyan: #58ebff;
-  --ac-green: #3dff9b;
+  --ac-cyan: #8fd8ff;
+  --ac-green: #b9ffd8;
   --ac-amber: #ffbe3d;
   --ac-red: #ff3b52;
   --ac-magenta: #e458ff;
   --blade-bg: linear-gradient(155deg, rgba(6, 13, 22, 0.84), rgba(4, 9, 16, 0.72));
-  --blade-border: rgba(88, 235, 255, 0.28);
+  --blade-border: rgba(143, 216, 255, 0.28);
   --text-bright: #eef8ff;
   --text-dim: #8aa6ba;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-mono: 'JetBrains Mono', 'SF Mono', 'Menlo', 'Consolas', monospace;
+  --font-sans: 'Saira Semi Condensed', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'Saira Semi Condensed', 'Inter', sans-serif;
 }
 
 * {
@@ -87,8 +100,8 @@ body,
   transform: translateX(-50%);
   z-index: 14;
   background: rgba(4, 10, 18, 0.76);
-  border-top: 1px solid rgba(88, 235, 255, 0.42);
-  border-bottom: 1px solid rgba(88, 235, 255, 0.42);
+  border-top: 1px solid rgba(143, 216, 255, 0.42);
+  border-bottom: 1px solid rgba(143, 216, 255, 0.42);
   backdrop-filter: blur(8px);
   padding: 6px 18px;
   font-family: var(--font-mono);
@@ -126,8 +139,8 @@ body,
 kbd {
   display: inline-block;
   padding: 0 5px;
-  background: rgba(88, 235, 255, 0.12);
-  border: 1px solid rgba(88, 235, 255, 0.3);
+  background: rgba(143, 216, 255, 0.12);
+  border: 1px solid rgba(143, 216, 255, 0.3);
   color: var(--text-bright);
   font-family: var(--font-mono);
   font-size: 9px;
@@ -175,7 +188,7 @@ kbd {
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  text-shadow: 0 2px 24px rgba(88, 235, 255, 0.35);
+  text-shadow: 0 2px 24px rgba(143, 216, 255, 0.35);
 }
 
 .hangar-sub {
@@ -225,7 +238,7 @@ kbd {
 .ac-pill.active {
   color: var(--ac-cyan);
   border-color: var(--ac-cyan);
-  background: rgba(88, 235, 255, 0.14);
+  background: rgba(143, 216, 255, 0.14);
 }
 
 .hangar-left-blade,
@@ -263,7 +276,7 @@ kbd {
   letter-spacing: 0.18em;
   color: var(--ac-cyan);
   padding-bottom: 5px;
-  border-bottom: 1px solid rgba(88, 235, 255, 0.22);
+  border-bottom: 1px solid rgba(143, 216, 255, 0.22);
 }
 
 .coalition-tabs {
@@ -286,7 +299,7 @@ kbd {
 .coalition-tab.active {
   color: var(--ac-cyan);
   border-color: var(--ac-cyan);
-  background: rgba(88, 235, 255, 0.15);
+  background: rgba(143, 216, 255, 0.15);
 }
 
 .aircraft-roster {
@@ -309,11 +322,11 @@ kbd {
   transition: all 0.12s ease;
 }
 .jet-card:hover {
-  background: rgba(88, 235, 255, 0.08);
+  background: rgba(143, 216, 255, 0.08);
   border-left-color: var(--ac-cyan);
 }
 .jet-card.active {
-  background: linear-gradient(90deg, rgba(88, 235, 255, 0.22), rgba(88, 235, 255, 0.03));
+  background: linear-gradient(90deg, rgba(143, 216, 255, 0.22), rgba(143, 216, 255, 0.03));
   border-left: 3px solid var(--ac-cyan);
 }
 
@@ -333,14 +346,14 @@ kbd {
   font-family: var(--font-mono);
   font-size: 8.5px;
   color: var(--ac-green);
-  border: 1px solid rgba(61, 255, 155, 0.3);
+  border: 1px solid rgba(185, 255, 216, 0.3);
   padding: 1px 5px;
 }
 
 /* Armory / Compatible Loadout Customizer */
 .armory-box {
   background: rgba(3, 9, 16, 0.62);
-  border: 1px solid rgba(88, 235, 255, 0.2);
+  border: 1px solid rgba(143, 216, 255, 0.2);
   padding: 8px 9px;
   display: flex;
   flex-direction: column;
@@ -363,8 +376,8 @@ kbd {
 }
 
 .preset-btn {
-  background: rgba(61, 255, 155, 0.08);
-  border: 1px solid rgba(61, 255, 155, 0.28);
+  background: rgba(185, 255, 216, 0.08);
+  border: 1px solid rgba(185, 255, 216, 0.28);
   color: var(--ac-green);
   font-family: var(--font-mono);
   font-size: 8px;
@@ -372,7 +385,7 @@ kbd {
   cursor: pointer;
 }
 .preset-btn:hover {
-  background: rgba(61, 255, 155, 0.22);
+  background: rgba(185, 255, 216, 0.22);
 }
 
 .loadout-selectors {
@@ -394,7 +407,7 @@ kbd {
 .slot-group select {
   background: rgba(6, 16, 28, 0.94);
   color: var(--text-bright);
-  border: 1px solid rgba(88, 235, 255, 0.28);
+  border: 1px solid rgba(143, 216, 255, 0.28);
   font-family: var(--font-mono);
   font-size: 9px;
   padding: 4px;
@@ -409,7 +422,7 @@ kbd {
 
 .specs-box {
   margin-top: auto;
-  border-top: 1px solid rgba(88, 235, 255, 0.16);
+  border-top: 1px solid rgba(143, 216, 255, 0.16);
   padding-top: 8px;
   display: flex;
   flex-direction: column;
@@ -471,7 +484,7 @@ kbd {
 .theater-pill.active {
   color: var(--ac-cyan);
   border-color: var(--ac-cyan);
-  background: rgba(88, 235, 255, 0.14);
+  background: rgba(143, 216, 255, 0.14);
 }
 
 .opfor-row {
@@ -507,10 +520,10 @@ kbd {
   cursor: pointer;
 }
 .select-card:hover {
-  background: rgba(88, 235, 255, 0.08);
+  background: rgba(143, 216, 255, 0.08);
 }
 .select-card.active {
-  background: linear-gradient(90deg, rgba(61, 255, 155, 0.16), rgba(61, 255, 155, 0.02));
+  background: linear-gradient(90deg, rgba(185, 255, 216, 0.16), rgba(185, 255, 216, 0.02));
   border-left: 3px solid var(--ac-green);
 }
 
@@ -545,7 +558,7 @@ kbd {
 }
 
 .map-frame {
-  border: 1px solid rgba(88, 235, 255, 0.28);
+  border: 1px solid rgba(143, 216, 255, 0.28);
   background: #020810;
 }
 
@@ -565,7 +578,7 @@ kbd {
 .hangar-settings-row select {
   background: rgba(6, 15, 25, 0.9);
   color: var(--text-bright);
-  border: 1px solid rgba(88, 235, 255, 0.26);
+  border: 1px solid rgba(143, 216, 255, 0.26);
   padding: 5px;
   font-family: var(--font-mono);
   font-size: 9px;
@@ -586,7 +599,7 @@ kbd {
   position: sticky;
   bottom: 0;
   margin-top: auto;
-  background: linear-gradient(90deg, rgba(88, 235, 255, 0.24), rgba(61, 255, 155, 0.24)), #0b151d;
+  background: linear-gradient(90deg, rgba(143, 216, 255, 0.24), rgba(185, 255, 216, 0.24)), #0b151d;
   border: 1px solid var(--ac-cyan);
   color: var(--text-bright);
   font-family: var(--font-mono);
@@ -595,12 +608,12 @@ kbd {
   letter-spacing: 0.2em;
   padding: 11px 14px;
   cursor: pointer;
-  box-shadow: 0 0 26px rgba(88, 235, 255, 0.22);
+  box-shadow: 0 0 26px rgba(143, 216, 255, 0.22);
   transition: all 0.16s ease;
 }
 .ac-sortie-btn:hover {
-  background: linear-gradient(90deg, rgba(88, 235, 255, 0.38), rgba(61, 255, 155, 0.36)), #0b151d;
-  box-shadow: 0 0 36px rgba(88, 235, 255, 0.42);
+  background: linear-gradient(90deg, rgba(143, 216, 255, 0.38), rgba(185, 255, 216, 0.36)), #0b151d;
+  box-shadow: 0 0 36px rgba(143, 216, 255, 0.42);
   transform: translateY(-1px);
 }
 

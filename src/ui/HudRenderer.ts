@@ -5,6 +5,8 @@ import { TacticalDirector } from '../combat/TacticalDirector';
 import { ControlInputs, FlightState, VectorEntity } from '../types/sim';
 import { MUNITION_REGISTRY } from '../weapons/WeaponRegistry';
 
+const FONT = '"Saira Semi Condensed", "Inter", -apple-system, sans-serif';
+
 /**
  * ACE COMBAT 7 x DCS WORLD Diegetic Avionics, EW & Full C2 Battlespace HUD
  */
@@ -14,6 +16,8 @@ export class HudRenderer {
   private width = 1280;
   private height = 720;
   private dpr = 1;
+  /** Everything is laid out for a 760-line window and grows with larger ones. */
+  private ui = 1;
 
   private radarRangesM = [16000, 32000, 56000, 84000];
   private radarZoomIdx = 1;
@@ -36,10 +40,11 @@ export class HudRenderer {
 
   public resize(): void {
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.width = window.innerWidth;
-    this.height = window.innerHeight;
-    this.canvas.width = Math.floor(this.width * this.dpr);
-    this.canvas.height = Math.floor(this.height * this.dpr);
+    this.ui = THREE.MathUtils.clamp(Math.min(window.innerHeight / 760, window.innerWidth / 1180), 0.85, 2.2);
+    this.width = window.innerWidth / this.ui;
+    this.height = window.innerHeight / this.ui;
+    this.canvas.width = Math.floor(window.innerWidth * this.dpr);
+    this.canvas.height = Math.floor(window.innerHeight * this.dpr);
   }
 
   private projectWorld(
@@ -67,7 +72,7 @@ export class HudRenderer {
   ): void {
     const ctx = this.ctx;
     ctx.save();
-    ctx.scale(this.dpr, this.dpr);
+    ctx.scale(this.dpr * this.ui, this.dpr * this.ui);
     ctx.clearRect(0, 0, this.width, this.height);
 
     if (inHangarBriefing) {
@@ -81,11 +86,11 @@ export class HudRenderer {
 
     const cx = this.width * 0.5;
     const cy = this.height * 0.5;
-    const acGreen = '#3dff9b';
-    const acCyan = '#58ebff';
-    const acAmber = '#ffbe3d';
-    const acRed = '#ff3b52';
-    const acMagenta = '#e458ff';
+    const acGreen = '#b9ffd8';
+    const acCyan = '#8fd8ff';
+    const acAmber = '#ffc65c';
+    const acRed = '#ff5a63';
+    const acMagenta = '#dca4ff';
 
     const incoming = combat.getIncomingMissilesOnPlayer();
 
@@ -94,8 +99,8 @@ export class HudRenderer {
     }
 
     // A dark edge keeps the symbols readable over bright cloud.
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
-    ctx.shadowBlur = 3;
+    ctx.shadowColor = 'rgba(0, 10, 20, 0.6)';
+    ctx.shadowBlur = 4;
     ctx.strokeStyle = acGreen;
     ctx.fillStyle = acGreen;
     ctx.lineWidth = 1.25;
@@ -114,7 +119,7 @@ export class HudRenderer {
     }
 
     // 1. Top-Left NCW Link-16, IADS & EW Spectrum Telemetry
-    this.drawTopLeftScoreTelemetry(ctx, combat, spec, acCyan, acGreen, acAmber, acMagenta);
+    this.drawTopLeftScoreTelemetry(ctx, combat, spec, acCyan, acAmber, acMagenta);
 
     // 2. Top-Center Ace Combat 7 Radio Transmission Banner (AWACS BRAA Orders & Comms)
     this.drawAceCombatRadioBanner(ctx, cx, combat, acCyan, acGreen, acAmber, acRed);
@@ -148,7 +153,7 @@ export class HudRenderer {
       if (aimPt.inFront) {
         ctx.save();
         const isHobs = combat.selectedWeapon === 'AIM9X';
-        ctx.strokeStyle = isHobs ? acAmber : 'rgba(88, 235, 255, 0.82)';
+        ctx.strokeStyle = isHobs ? acAmber : 'rgba(143, 216, 255, 0.82)';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.arc(aimPt.x, aimPt.y, isHobs ? 26 : 10, 0, Math.PI * 2);
@@ -182,17 +187,19 @@ export class HudRenderer {
     // Drawn after the targets so a symbol never hides a flight number.
     this.drawCenterTapes(ctx, cx, hudCenterY, state, cameraMode === 'cockpit', acGreen, acAmber, acRed);
 
+    const inCockpit = cameraMode === 'cockpit';
+    // The cockpit displays carry the radar and stores pages themselves.
     // 7. Bottom-Left Multi-Scale Link-16 Battlespace Radar with EW Jamming Strobes!
-    this.drawAceCombatRadarScope(ctx, state, combat, acGreen, acCyan, acAmber, acRed, acMagenta);
+    if (!inCockpit) this.drawAceCombatRadarScope(ctx, state, combat, acGreen, acCyan, acAmber, acRed, acMagenta);
 
     // 8. Bottom-Right Aircraft Planform, Custom Munition Stack & Electronic Warfare Suite Bar!
-    this.drawAceCombatAircraftWidget(ctx, state, combat, spec, acGreen, acCyan, acAmber, acRed, acMagenta);
+    if (!inCockpit) this.drawAceCombatAircraftWidget(ctx, state, combat, spec, acGreen, acCyan, acAmber, acRed, acMagenta);
 
     this.drawDamageList(ctx, state, acAmber, acRed);
     if (state.autoPullUp || state.pullUpWarning) {
       ctx.fillStyle = acRed;
       ctx.textAlign = 'center';
-      ctx.font = '800 22px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+      ctx.font = '600 24.5px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
       ctx.fillText(state.autoPullUp ? 'AUTO PULL-UP' : 'PULL UP', cx, cy + 120);
     }
 
@@ -241,9 +248,9 @@ export class HudRenderer {
 
     if (Math.floor(performance.now() / 190) % 2 === 0) {
       ctx.fillStyle = red;
-      ctx.font = '800 13px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+      ctx.font = '600 14.5px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('<< MISSILE ALERT // ECM [J] + CHAFF/FLARE [X] >>', cx, cy - 148);
+      ctx.fillText('MISSILE   X flares   J jam', cx, cy - 148);
     }
     ctx.restore();
   }
@@ -253,35 +260,31 @@ export class HudRenderer {
     combat: TacticalDirector,
     spec: PlayableAircraftSpec,
     cyan: string,
-    green: string,
     amber: string,
     magenta: string
   ): void {
     ctx.save();
     ctx.shadowBlur = 0;
-    const x = 16;
-    const y = 42;
-    ctx.font = '700 12px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
-    ctx.fillStyle = cyan;
-    this.text(ctx, 
-      `${spec.shortName} // SCORE ${combat.score.toString().padStart(6, '0')} // WAVE ${combat.waveNumber} // ${combat.difficulty.label} // ${Math.round(this.fpsSmoothed)} FPS`,
-      x,
-      y
-    );
+    const x = 24;
+    const y = 58;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `600 22px ${FONT}`;
+    this.text(ctx, combat.score.toString().padStart(6, '0'), x, y);
+    ctx.font = `500 12px ${FONT}`;
+    ctx.fillStyle = '#eaf3f8';
+    const level = combat.difficulty.label.charAt(0) + combat.difficulty.label.slice(1).toLowerCase();
+    this.text(ctx, `${spec.shortName}   Wave ${combat.waveNumber}   ${level}   ${Math.round(this.fpsSmoothed)} fps`, x, y + 17);
 
-    const ncwText = `LINK-16: ${combat.friendlyAwacsOnline ? 'SKY EYE ONLINE' : 'OFFLINE'} // ENEMY IADS: ${
-      combat.hostileIadsLinked ? 'C2 LINKED (FULL RNG)' : 'C2 SEVERED (-46% RNG)'
-    }`;
-    ctx.font = '700 11px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
-    ctx.fillStyle = combat.hostileIadsLinked ? amber : green;
-    this.text(ctx, ncwText, x, y + 15);
-
-    const jamAlert =
-      combat.playerRadarJammedLevel > 0.28
-        ? `RADAR JAMMED (${Math.round(combat.playerRadarJammedLevel * 100)}% DRFM) — PRESS [J] FOR ECCM BURN-THROUGH!`
-        : `SPECTRUM: ${combat.ewMode} (BT ${(combat.burnThroughRangeM / 1000).toFixed(1)}KM) // [T] AWACS ORDER // [N] C2 MAP`;
-    ctx.fillStyle = combat.playerRadarJammedLevel > 0.28 ? magenta : cyan;
-    this.text(ctx, jamAlert, x, y + 30);
+    // Only what matters right now, one short line each.
+    const notes: Array<[string, string]> = [];
+    if (combat.playerRadarJammedLevel > 0.28) notes.push([`Radar jammed ${Math.round(combat.playerRadarJammedLevel * 100)}%   J to burn through`, magenta]);
+    if (combat.hostileIadsLinked) notes.push(['Enemy air defences linked', amber]);
+    if (!combat.friendlyAwacsOnline) notes.push(['AWACS offline', cyan]);
+    notes.forEach(([line, col], i) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(x, y + 27 + i * 17, 2.5, 11);
+      this.text(ctx, line, x + 9, y + 37 + i * 17);
+    });
     ctx.restore();
   }
 
@@ -291,7 +294,7 @@ export class HudRenderer {
     if (rows.length === 0 || state.hp <= 0) return;
     const h = 24 + rows.length * 15;
     const x = this.width - 270;
-    const y = this.height - 176 - h;
+    const y = this.height - 190 - h;
     ctx.save();
     ctx.shadowBlur = 0;
     ctx.fillStyle = 'rgba(30, 6, 8, 0.72)';
@@ -299,7 +302,7 @@ export class HudRenderer {
     ctx.strokeStyle = red;
     ctx.lineWidth = 1;
     ctx.strokeRect(x, y, 252, h);
-    ctx.font = '700 10px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+    ctx.font = '600 11px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
     ctx.fillStyle = red;
     ctx.textAlign = 'left';
     ctx.fillText('DAMAGE', x + 10, y + 14);
@@ -322,10 +325,10 @@ export class HudRenderer {
     ctx.fillStyle = 'rgba(8, 4, 6, 0.55)';
     ctx.fillRect(0, cy - 62, this.width, 112);
     ctx.fillStyle = red;
-    ctx.font = '800 34px "Inter", -apple-system, sans-serif';
+    ctx.font = '600 38px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
     ctx.fillText(combat.missionLost ? 'MISSION LOST' : 'JET LOST', cx, cy - 14);
     ctx.fillStyle = '#e8f4ff';
-    ctx.font = '600 15px "Inter", -apple-system, sans-serif';
+    ctx.font = '600 15px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
     const spares = combat.sparesLeft;
     const next = combat.missionLost
       ? 'No jets left. The mission starts again.'
@@ -363,7 +366,7 @@ export class HudRenderer {
     const boxW = THREE.MathUtils.clamp(this.width - 2 * 470, 380, 640);
     const bx = cx - boxW / 2;
     const by = 30;
-    ctx.font = '600 11px "Inter", -apple-system, sans-serif';
+    ctx.font = '600 11px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
     const lines: string[] = [''];
     for (const word of latest.text.split(' ')) {
       const joined = `${lines[lines.length - 1]} ${word}`.trim();
@@ -397,12 +400,12 @@ export class HudRenderer {
     }
 
     ctx.textAlign = 'center';
-    ctx.font = '700 10px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
-    ctx.fillText(`[ ${latest.sender}${latest.roleTag ? ` // ${latest.roleTag}` : ''} ]`, cx, by + 15);
+    ctx.font = '600 11px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
+    ctx.fillText(latest.sender, cx, by + 15);
 
     ctx.fillStyle = '#eef8ff';
-    ctx.font = '600 11px "Inter", -apple-system, sans-serif';
-    lines.forEach((line, i) => ctx.fillText(line, cx, by + 34 + i * 14));
+    ctx.font = '600 11px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
+    lines.forEach((line, i) => ctx.fillText(line.replace(/<<\s*|\s*>>/g, ''), cx, by + 34 + i * 14));
     ctx.restore();
   }
 
@@ -473,9 +476,9 @@ export class HudRenderer {
     ctx.translate(cx, cy);
     ctx.rotate(THREE.MathUtils.degToRad(-state.rollDeg));
 
-    ctx.strokeStyle = 'rgba(61, 255, 155, 0.65)';
-    ctx.fillStyle = 'rgba(61, 255, 155, 0.8)';
-    ctx.font = '700 10px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+    ctx.strokeStyle = 'rgba(185, 255, 216, 0.65)';
+    ctx.fillStyle = 'rgba(185, 255, 216, 0.8)';
+    ctx.font = '600 11px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
     ctx.lineWidth = 1.1;
 
     for (let deg = -80; deg <= 80; deg += 10) {
@@ -530,14 +533,14 @@ export class HudRenderer {
     ctx.beginPath();
     ctx.rect(lx - 60, cy - halfH, 68, halfH * 2);
     ctx.clip();
-    ctx.strokeStyle = 'rgba(61, 255, 155, 0.5)';
+    ctx.strokeStyle = 'rgba(185, 255, 216, 0.5)';
     ctx.beginPath();
     ctx.moveTo(lx, cy - halfH);
     ctx.lineTo(lx, cy + halfH);
     ctx.stroke();
 
     const ias = state.speedIas;
-    ctx.font = '700 10px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+    ctx.font = '600 11px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
     ctx.textAlign = 'right';
     for (let k = Math.max(0, Math.floor((ias - 60) / 10) * 10); k <= ias + 60; k += 10) {
       const y = cy - (k - ias) * 1.5;
@@ -546,26 +549,23 @@ export class HudRenderer {
       ctx.moveTo(lx, y);
       ctx.lineTo(lx - (maj ? 8 : 4), y);
       ctx.stroke();
-      if (maj) this.text(ctx, k.toString(), lx - 11, y + 3);
+      if (maj && Math.abs(y - cy) > 20) this.text(ctx, k.toString(), lx - 12, y + 4);
     }
     ctx.restore();
 
-    ctx.fillStyle = 'rgba(2, 10, 12, 0.85)';
-    ctx.fillRect(lx - 52, cy - 10, 48, 20);
-    ctx.strokeRect(lx - 52, cy - 10, 48, 20);
     ctx.fillStyle = green;
-    ctx.font = '700 12px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+    ctx.font = `600 ${compactCockpit ? 18 : 23}px ${FONT}`;
     ctx.textAlign = 'right';
-    this.text(ctx, Math.round(ias).toString(), lx - 8, cy + 4);
+    this.text(ctx, Math.round(ias).toString(), lx - 14, cy + 8);
 
     ctx.textAlign = 'left';
-    ctx.font = '700 11px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
-    this.text(ctx, `MACH ${state.mach.toFixed(2)}`, lx - 52, cy + halfH + 15);
+    ctx.font = '600 12.5px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
+    this.text(ctx, `M ${state.mach.toFixed(2)}`, lx - 46, cy + halfH + 16);
     ctx.fillStyle = state.overGWarning ? red : green;
-    this.text(ctx, `G    ${state.gLoad.toFixed(1)}`, lx - 52, cy + halfH + 28);
+    this.text(ctx, `${state.gLoad.toFixed(1)} G`, lx - 46, cy + halfH + 31);
     const alphaDeg = THREE.MathUtils.radToDeg(state.alphaRad);
     ctx.fillStyle = Math.abs(alphaDeg) > 25 ? amber : green;
-    this.text(ctx, `AOA  ${alphaDeg.toFixed(1)}°`, lx - 52, cy + halfH + 41);
+    this.text(ctx, `α ${alphaDeg.toFixed(1)}°`, lx - 46, cy + halfH + 46);
     ctx.fillStyle = state.throttle > 0.82 ? amber : green;
     this.text(ctx, 
       state.throttle > 0.82
@@ -580,13 +580,13 @@ export class HudRenderer {
     ctx.beginPath();
     ctx.rect(rx - 8, cy - halfH, 76, halfH * 2);
     ctx.clip();
-    ctx.strokeStyle = 'rgba(61, 255, 155, 0.5)';
+    ctx.strokeStyle = 'rgba(185, 255, 216, 0.5)';
     ctx.beginPath();
     ctx.moveTo(rx, cy - halfH);
     ctx.lineTo(rx, cy + halfH);
     ctx.stroke();
 
-    ctx.font = '700 10px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+    ctx.font = '600 11px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
     for (let f = Math.max(0, Math.floor((altFt - 700) / 100) * 100); f <= altFt + 700; f += 100) {
       const y = cy - (f - altFt) * 0.13;
       const maj = f % 500 === 0;
@@ -594,21 +594,18 @@ export class HudRenderer {
       ctx.moveTo(rx, y);
       ctx.lineTo(rx + (maj ? 8 : 4), y);
       ctx.stroke();
-      if (maj) this.text(ctx, (f / 1000).toFixed(1) + 'K', rx + 11, y + 3);
+      if (maj && Math.abs(y - cy) > 20) this.text(ctx, (f / 1000).toFixed(1), rx + 12, y + 4);
     }
     ctx.restore();
 
-    ctx.fillStyle = 'rgba(2, 10, 12, 0.85)';
-    ctx.fillRect(rx + 4, cy - 10, 58, 20);
-    ctx.strokeRect(rx + 4, cy - 10, 58, 20);
     ctx.fillStyle = green;
-    ctx.font = '700 12px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
-    this.text(ctx, Math.round(altFt).toLocaleString(), rx + 8, cy + 4);
+    ctx.font = `600 ${compactCockpit ? 18 : 23}px ${FONT}`;
+    this.text(ctx, Math.round(altFt).toLocaleString('en-US'), rx + 14, cy + 8);
 
     const aglFt = Math.max(0, Math.round(state.altitudeAglM * 3.28084));
-    ctx.font = '700 11px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+    ctx.font = '600 12.5px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
     ctx.fillStyle = aglFt < 450 ? amber : green;
-    this.text(ctx, `AGL ${aglFt} FT`, rx + 4, cy + halfH + 15);
+    this.text(ctx, `${aglFt.toLocaleString('en-US')} above ground`, rx + 4, cy + halfH + 15);
     ctx.fillStyle = green;
     this.text(ctx, `HDG ${Math.round(state.headingDeg).toString().padStart(3, '0')}°`, rx + 4, cy - halfH - 8);
     if (state.fccMode === 'PSM') {
@@ -649,7 +646,7 @@ export class HudRenderer {
 
     if (leftPts.length >= 2) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(61, 255, 155, 0.78)';
+      ctx.strokeStyle = 'rgba(185, 255, 216, 0.78)';
       ctx.beginPath();
       leftPts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
       ctx.stroke();
@@ -682,23 +679,16 @@ export class HudRenderer {
     }
   }
 
-  /** Text with a thin dark outline, readable over cloud, sea and terrain alike. */
+  /** Text over a soft dark halo, readable over cloud, sea and terrain alike. */
   private text(ctx: CanvasRenderingContext2D, str: string, x: number, y: number): void {
     const blur = ctx.shadowBlur;
-    const stroke = ctx.strokeStyle;
-    const width = ctx.lineWidth;
-    const dash = ctx.getLineDash();
-    ctx.shadowBlur = 0;
-    ctx.setLineDash([]);
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(0, 8, 12, 0.72)';
-    ctx.strokeText(str, x, y);
+    const colour = ctx.shadowColor;
+    ctx.shadowColor = 'rgba(0, 12, 24, 0.9)';
+    ctx.shadowBlur = 5 * this.dpr;
+    ctx.fillText(str, x, y);
     ctx.fillText(str, x, y);
     ctx.shadowBlur = blur;
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = width;
-    ctx.setLineDash(dash);
+    ctx.shadowColor = colour;
   }
 
   /** Screen areas the fixed instruments use, as [left, top, right, bottom]. */
@@ -706,13 +696,13 @@ export class HudRenderer {
     const spread = compact ? 136 : 195;
     const halfH = compact ? 68 : 88;
     return [
-      [cx - spread - 60, cy - halfH - 20, cx - spread + 26, cy + halfH + 45], // Speed
-      [cx + spread - 8, cy - halfH - 20, cx + spread + 86, cy + halfH + 32], // Altitude
+      [cx - spread - 68, cy - halfH - 22, cx - spread + 26, cy + halfH + 50], // Speed
+      [cx + spread - 8, cy - halfH - 20, cx + spread + 110, cy + halfH + 34], // Altitude
       [cx + 90, cy - 62, cx + 168, cy + 78], // Launch range scale
-      [0, 0, 480, 80], // Telemetry and key hints
+      [0, 0, 340, 132], // Telemetry and key hints
       [cx - 320, 0, cx + 320, 92], // Radio
       [12, this.height - 222, 220, this.height], // Radar scope
-      [this.width - 280, this.height - 176, this.width, this.height], // Aircraft and weapons
+      [this.width - 330, this.height - 172, this.width, this.height], // Aircraft and weapons
     ];
   }
 
@@ -778,7 +768,7 @@ export class HudRenderer {
       const track = v.faction === 'hostile' ? combat.getTrackFor(v) : null;
       const p = this.projectWorld(track ? track.position : v.position, camera);
       const distM = v.position.distanceTo(state.position);
-      const distLabel = distM >= 1000 ? `${(distM / 1000).toFixed(1)}KM` : `${Math.round(distM)}M`;
+      const distLabel = distM >= 1000 ? `${(distM / 1000).toFixed(1)} km` : `${Math.round(distM)} m`;
       const isLocked = locked?.id === v.id;
 
       if (!p.inFront || p.x < 24 || p.x > this.width - 24 || p.y < 24 || p.y > this.height - 24) {
@@ -812,7 +802,7 @@ export class HudRenderer {
         ctx.arc(p.x, p.y, 7.5, 0, Math.PI * 2);
         ctx.stroke();
         ctx.fillStyle = cyan;
-        ctx.font = '700 11px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+        ctx.font = '600 12.5px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
         if (distM < 12000) label(p.x, p.y, 15, [v.callsign]);
       } else {
         const solidLock = isLocked && combat.radarLockProgress >= 0.65;
@@ -861,7 +851,7 @@ export class HudRenderer {
           ctx.fillRect(p.x - 12, p.y - 18, 24 * Math.max(0, v.hp / v.maxHp), 3);
         }
 
-        ctx.font = '700 11px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+        ctx.font = '600 12.5px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
         if (isLocked) {
           const s = 18 - combat.radarLockProgress * 5;
           ctx.strokeStyle = baseCol;
@@ -878,7 +868,7 @@ export class HudRenderer {
                   : v.awacsPriorityTarget
                     ? ' [AWACS ORDER]'
                     : '';
-          label(p.x, p.y, 17, [`TGT // ${v.typeLabel}`, `${distLabel}${ncwBadge}`], true);
+          label(p.x, p.y, 17, [v.typeLabel, `${distLabel}${ncwBadge}`], true);
         } else if (distM < 26000) {
           const shortTag = v.ewJammingActive
             ? 'EW JAM'
@@ -947,7 +937,7 @@ export class HudRenderer {
     ctx.fill();
 
     if (inRange) {
-      ctx.font = '800 11px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+      ctx.font = '600 12.5px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
       this.text(ctx, isHoj ? 'SHOOT HOJ' : distKm <= rNeKm ? 'SHOOT NEZ' : 'SHOOT', x - 22, y + h + 15);
     }
     ctx.restore();
@@ -974,8 +964,11 @@ export class HudRenderer {
     ctx.save();
     ctx.shadowBlur = 0;
 
-    ctx.fillStyle = 'rgba(3, 10, 18, 0.78)';
-    ctx.strokeStyle = combat.playerRadarJammedLevel > 0.3 ? magenta : 'rgba(88, 235, 255, 0.42)';
+    const glass = ctx.createRadialGradient(sx, sy, r * 0.2, sx, sy, r);
+    glass.addColorStop(0, 'rgba(10, 22, 34, 0.34)');
+    glass.addColorStop(1, 'rgba(6, 16, 26, 0.62)');
+    ctx.fillStyle = glass;
+    ctx.strokeStyle = combat.playerRadarJammedLevel > 0.3 ? magenta : 'rgba(143, 216, 255, 0.42)';
     ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.arc(sx, sy, r, 0, Math.PI * 2);
@@ -987,7 +980,7 @@ export class HudRenderer {
     ctx.clip();
 
     // Range rings + AESA forward 120° FOV cone
-    ctx.strokeStyle = 'rgba(88, 235, 255, 0.14)';
+    ctx.strokeStyle = 'rgba(143, 216, 255, 0.14)';
     ctx.beginPath();
     ctx.arc(sx, sy, r * 0.5, 0, Math.PI * 2);
     ctx.moveTo(sx, sy);
@@ -999,7 +992,7 @@ export class HudRenderer {
     // ECCM Burn-Through Ring!
     const btPx = Math.min(r, (combat.burnThroughRangeM / rangeM) * r);
     if (combat.hostileEwActive || combat.ewMode === 'ECCM_BURN') {
-      ctx.strokeStyle = combat.ewMode === 'ECCM_BURN' ? 'rgba(61, 255, 155, 0.5)' : 'rgba(228, 88, 255, 0.25)';
+      ctx.strokeStyle = combat.ewMode === 'ECCM_BURN' ? 'rgba(185, 255, 216, 0.5)' : 'rgba(228, 88, 255, 0.25)';
       ctx.setLineDash([2, 3]);
       ctx.beginPath();
       ctx.arc(sx, sy, btPx, 0, Math.PI * 2);
@@ -1075,7 +1068,7 @@ export class HudRenderer {
       if (v.kind === 'sam') {
         const effRange = combat.getEffectiveAdsRangeM(v);
         const samPx = (effRange / rangeM) * r;
-        ctx.strokeStyle = v.faction === 'friendly' ? 'rgba(88, 235, 255, 0.28)' : 'rgba(255, 95, 50, 0.38)';
+        ctx.strokeStyle = v.faction === 'friendly' ? 'rgba(143, 216, 255, 0.28)' : 'rgba(255, 95, 50, 0.38)';
         ctx.beginPath();
         ctx.arc(p.x, p.y, samPx, 0, Math.PI * 2);
         ctx.stroke();
@@ -1131,8 +1124,9 @@ export class HudRenderer {
     ctx.save();
     ctx.shadowBlur = 0;
     ctx.fillStyle = cyan;
-    ctx.font = '600 9px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
-    ctx.fillText(`LINK-16 ${(rangeM / 1000).toFixed(0)}KM [Z] // FULL C2 [N]`, sx - 76, sy + r + 14);
+    ctx.font = '600 9px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${(rangeM / 1000).toFixed(0)} km`, sx, sy + r + 15);
     ctx.restore();
   }
 
@@ -1160,16 +1154,16 @@ export class HudRenderer {
     ctx.save();
     ctx.shadowBlur = 0;
     ctx.fillStyle = 'rgba(3, 10, 18, 0.88)';
-    ctx.strokeStyle = 'rgba(88, 235, 255, 0.55)';
+    ctx.strokeStyle = 'rgba(143, 216, 255, 0.55)';
     ctx.lineWidth = 1.5;
     ctx.fillRect(px0, py0, panelW, panelH);
     ctx.strokeRect(px0, py0, panelW, panelH);
 
     // Header Bar
-    ctx.fillStyle = 'rgba(88, 235, 255, 0.14)';
+    ctx.fillStyle = 'rgba(143, 216, 255, 0.14)';
     ctx.fillRect(px0, py0, panelW, 28);
     ctx.fillStyle = cyan;
-    ctx.font = '700 11px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+    ctx.font = '600 12.5px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
     ctx.fillText(
       `NATO LINK-16 / JTIDS C4ISR COMPLETE BATTLESPACE PICTURE (NORTH-UP 52KM) // PRESS [N] TO CLOSE`,
       px0 + 14,
@@ -1182,7 +1176,7 @@ export class HudRenderer {
     const maxSpanM = 26000; // 26 km radius = 52 km battlespace diameter
 
     // Compass rings
-    ctx.strokeStyle = 'rgba(88, 235, 255, 0.22)';
+    ctx.strokeStyle = 'rgba(143, 216, 255, 0.22)';
     ctx.lineWidth = 1;
     for (const frac of [0.25, 0.5, 0.75, 1.0]) {
       ctx.beginPath();
@@ -1197,7 +1191,7 @@ export class HudRenderer {
     ctx.stroke();
 
     ctx.fillStyle = cyan;
-    ctx.font = '600 9px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+    ctx.font = '600 9px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
     ctx.fillText('N 000°', mcx - 16, mcy - mapR - 6);
     ctx.fillText('E 090°', mcx + mapR + 5, mcy + 3);
     ctx.fillText('S 180°', mcx - 16, mcy + mapR + 13);
@@ -1227,9 +1221,9 @@ export class HudRenderer {
       if (v.kind === 'sam' || v.kind === 'shorad') {
         const sr = (combat.getEffectiveAdsRangeM(v) / maxSpanM) * mapR;
         ctx.fillStyle =
-          v.faction === 'friendly' ? 'rgba(88, 235, 255, 0.06)' : 'rgba(255, 59, 82, 0.08)';
+          v.faction === 'friendly' ? 'rgba(143, 216, 255, 0.06)' : 'rgba(255, 59, 82, 0.08)';
         ctx.strokeStyle =
-          v.faction === 'friendly' ? 'rgba(88, 235, 255, 0.4)' : 'rgba(255, 59, 82, 0.45)';
+          v.faction === 'friendly' ? 'rgba(143, 216, 255, 0.4)' : 'rgba(255, 59, 82, 0.45)';
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, Math.min(mapR, sr), 0, Math.PI * 2);
         ctx.fill();
@@ -1271,7 +1265,7 @@ export class HudRenderer {
         ctx.stroke();
       }
 
-      ctx.font = '600 8.5px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+      ctx.font = '600 8.5px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
       const altTag = v.isGround ? 'SFC' : `FL${Math.round((v.position.y * 3.28) / 100).toString().padStart(3, '0')}`;
       ctx.fillText(`${v.callsign} [${altTag}]`, pt.x + 8, pt.y - 2);
       ctx.fillStyle = 'rgba(205, 230, 245, 0.72)';
@@ -1293,7 +1287,7 @@ export class HudRenderer {
     // Right-Side Battlespace Force & Electronic Warfare Order of Battle Ledger
     const lx = mcx + mapR + 32;
     let ly = py0 + 50;
-    ctx.font = '700 10.5px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+    ctx.font = '600 12px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
     ctx.fillStyle = cyan;
     ctx.fillText('C4ISR & EW ORDER OF BATTLE', lx, ly);
     ly += 20;
@@ -1307,7 +1301,7 @@ export class HudRenderer {
       [`ENEMY DRFM JAM: ${Math.round(combat.playerRadarJammedLevel * 100)}%`, combat.playerRadarJammedLevel > 0.25 ? magenta : green],
       [`ENEMY IADS C2: ${combat.hostileIadsLinked ? 'ONLINE (FULL ADS)' : 'SEVERED (-46% ADS)'}`, combat.hostileIadsLinked ? amber : green],
     ];
-    ctx.font = '600 9.5px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+    ctx.font = '600 9.5px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
     for (const [txt, c] of lines) {
       ctx.fillStyle = c;
       ctx.fillText(txt, lx, ly);
@@ -1316,10 +1310,10 @@ export class HudRenderer {
 
     ly += 10;
     ctx.fillStyle = amber;
-    ctx.font = '700 10px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+    ctx.font = '600 11px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
     ctx.fillText('AWACS RADIO COMMANDS:', lx, ly);
     ly += 17;
-    ctx.font = '600 9px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+    ctx.font = '600 9px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
     ctx.fillStyle = '#cbe4f5';
     for (const cmdLine of [
       '[T] / [Alt+1] Priority BRAA Vector Order',
@@ -1349,96 +1343,79 @@ export class HudRenderer {
     red: string,
     magenta: string
   ): void {
-    const wx = this.width - 270;
-    const wy = this.height - 168;
-
+    const right = this.width - 26;
+    const base = this.height - 30;
     ctx.save();
     ctx.shadowBlur = 0;
-
-    ctx.fillStyle = 'rgba(3, 10, 18, 0.74)';
-    ctx.strokeStyle = 'rgba(88, 235, 255, 0.30)';
-    ctx.lineWidth = 1;
-    ctx.fillRect(wx, wy, 252, 150);
-    ctx.strokeRect(wx, wy, 252, 150);
+    // No box: the picture just darkens softly towards the corner.
+    const shade = ctx.createRadialGradient(right, base, 20, right, base, 330);
+    shade.addColorStop(0, 'rgba(4, 12, 20, 0.62)');
+    shade.addColorStop(0.55, 'rgba(4, 12, 20, 0.22)');
+    shade.addColorStop(1, 'rgba(4, 12, 20, 0)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(right - 330, base - 330, 400, 400);
 
     const hpPct = Math.round((state.hp / Math.max(1, state.maxHp)) * 100);
-    const hullCol = hpPct > 65 ? green : hpPct > 35 ? amber : red;
-
-    const jx = wx + 46;
-    const jy = wy + 66;
-    const jScale = 35;
-
-    ctx.save();
-    ctx.strokeStyle = hullCol;
-    ctx.fillStyle =
-      hpPct > 65
-        ? 'rgba(61, 255, 155, 0.14)'
-        : hpPct > 35
-          ? 'rgba(255, 190, 61, 0.16)'
-          : 'rgba(255, 59, 82, 0.22)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    spec.hudPlanform.forEach(([px, py], idx) => {
-      const sx = jx + px * jScale;
-      const sy = jy + py * jScale;
-      if (idx === 0) ctx.moveTo(sx, sy);
-      else ctx.lineTo(sx, sy);
-    });
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-
-    ctx.fillStyle = cyan;
-    ctx.font = '700 9.5px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(spec.shortName, jx, wy + 16);
-    ctx.fillStyle = hullCol;
-    ctx.fillText(`DMG ${100 - hpPct}%`, jx, wy + 120);
-
-    // 4-Slot Custom Airframe Weapon Stack!
-    const sx = wx + 95;
-    ctx.textAlign = 'left';
-    ctx.font = '700 9.5px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
-    ctx.fillStyle = green;
-    ctx.fillText(`GUN  ${combat.vulcanAmmo.toString().padStart(4, ' ')}`, sx, wy + 18);
-
-    const slots: Array<{ key: string; wType: string; label: string; count: number }> = [
-      { key: '1', wType: 'AIM120', label: `${MUNITION_REGISTRY[combat.customLoadout.slot1].shortHud} BVR`, count: combat.aim120Count },
-      { key: '2', wType: 'AIM9X', label: `${MUNITION_REGISTRY[combat.customLoadout.slot2].shortHud} WVR`, count: combat.aim9xCount },
-      { key: '3', wType: 'AGM65', label: `${MUNITION_REGISTRY[combat.customLoadout.slot3].shortHud} A2G`, count: combat.agm65Count },
-      { key: '4', wType: 'AGM88', label: `${MUNITION_REGISTRY[combat.customLoadout.slot4].shortHud} ARM`, count: combat.agm88Count },
+    const hull = hpPct > 65 ? 'rgba(255, 255, 255, 0.92)' : hpPct > 35 ? amber : red;
+    const slots: Array<{ key: string; wType: string; name: string; count: number }> = [
+      { key: '1', wType: 'AIM120', name: MUNITION_REGISTRY[combat.customLoadout.slot1].shortHud, count: combat.aim120Count },
+      { key: '2', wType: 'AIM9X', name: MUNITION_REGISTRY[combat.customLoadout.slot2].shortHud, count: combat.aim9xCount },
+      { key: '3', wType: 'AGM65', name: MUNITION_REGISTRY[combat.customLoadout.slot3].shortHud, count: combat.agm65Count },
+      { key: '4', wType: 'AGM88', name: MUNITION_REGISTRY[combat.customLoadout.slot4].shortHud, count: combat.agm88Count },
     ];
+    const chosen = slots.find((s) => s.wType === combat.selectedWeapon) ?? slots[0];
 
-    slots.forEach((sl, idx) => {
-      const y = wy + 37 + idx * 17;
-      const active = combat.selectedWeapon === sl.wType;
-      ctx.fillStyle = active ? cyan : 'rgba(160, 195, 215, 0.58)';
-      if (active) {
-        ctx.fillRect(sx - 6, y - 9, 2.5, 11);
-      }
-      ctx.fillText(`[${sl.key}] ${sl.label.slice(0, 13)}`, sx, y);
-      ctx.textAlign = 'right';
-      ctx.fillStyle = sl.count === 0 ? red : active ? green : cyan;
-      ctx.fillText(sl.count.toString(), wx + 242, y);
-      ctx.textAlign = 'left';
+    // The chosen weapon, large.
+    ctx.textAlign = 'right';
+    ctx.fillStyle = chosen.count === 0 ? red : '#ffffff';
+    ctx.font = `600 44px ${FONT}`;
+    this.text(ctx, chosen.count.toString(), right, base - 88);
+    const numW = ctx.measureText(chosen.count.toString()).width;
+    ctx.font = `600 19px ${FONT}`;
+    this.text(ctx, chosen.name, right - numW - 12, base - 102);
+    ctx.font = `500 12px ${FONT}`;
+    ctx.fillStyle = '#eaf3f8';
+    this.text(ctx, `Gun ${combat.vulcanAmmo}   Flares ${combat.flareCount}`, right - numW - 12, base - 86);
+
+    // All four, one row, the chosen one underlined.
+    const cell = 58;
+    slots.forEach((s, i) => {
+      const x = right - (3 - i) * cell;
+      const on = s === chosen;
+      ctx.fillStyle = s.count === 0 ? red : on ? '#ffffff' : 'rgba(232, 242, 248, 0.86)';
+      ctx.font = `600 15px ${FONT}`;
+      this.text(ctx, s.count.toString(), x, base - 50);
+      ctx.font = `500 10.5px ${FONT}`;
+      this.text(ctx, `${s.key}  ${s.name.replace(/^(AIM|AGM|GBU|KH|PL|R)-?/, '').replace(/ .*/, '').slice(0, 7)}`, x, base - 36);
+      ctx.fillStyle = on ? cyan : 'rgba(220, 235, 245, 0.22)';
+      ctx.fillRect(x - cell + 10, base - 29, cell - 10, on ? 2.5 : 1);
     });
 
-    ctx.fillStyle = amber;
-    ctx.fillText(`[X] CM ${combat.flareCount}`, sx, wy + 114);
-    ctx.fillStyle = cyan;
-    ctx.fillText(`[T] AWACS`, sx + 78, wy + 114);
+    // Airframe condition and jammer charge.
+    const jx = right - 4 * cell - 26;
+    ctx.beginPath();
+    spec.hudPlanform.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(jx + px * 30, base - 66 + py * 30) : ctx.lineTo(jx + px * 30, base - 66 + py * 30)));
+    ctx.closePath();
+    ctx.fillStyle = hpPct > 65 ? 'rgba(255, 255, 255, 0.16)' : hpPct > 35 ? 'rgba(255, 198, 92, 0.25)' : 'rgba(255, 90, 99, 0.32)';
+    ctx.fill();
+    ctx.strokeStyle = hull;
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = hull;
+    ctx.font = `600 12px ${FONT}`;
+    this.text(ctx, `${hpPct}%`, jx, base - 18);
 
-    // Electronic Warfare Mode & Capacitor Strip along bottom of widget!
-    const ewCol = combat.ewMode === 'ECM_JAM' ? magenta : combat.ewMode === 'ECCM_BURN' ? green : cyan;
-    ctx.fillStyle = ewCol;
-    ctx.font = '700 9px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
-    ctx.fillText(`[J] EW: ${combat.ewMode} ${Math.round(combat.ewCapacitor)}%`, wx + 10, wy + 140);
-    ctx.fillStyle = 'rgba(255,255,255,0.12)';
-    ctx.fillRect(wx + 162, wy + 133, 80, 6);
-    ctx.fillStyle = ewCol;
-    ctx.fillRect(wx + 162, wy + 133, 80 * (combat.ewCapacitor / 100), 6);
-
+    const jamCol = combat.ewMode === 'ECM_JAM' ? magenta : combat.ewMode === 'ECCM_BURN' ? green : 'rgba(232, 242, 248, 0.86)';
+    const jamName = combat.ewMode === 'ECM_JAM' ? 'Jamming' : combat.ewMode === 'ECCM_BURN' ? 'Burn-through' : 'Jammer ready';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = jamCol;
+    ctx.font = `500 11px ${FONT}`;
+    this.text(ctx, jamName, right, base - 8);
+    ctx.fillStyle = 'rgba(220, 235, 245, 0.18)';
+    ctx.fillRect(right - 3 * cell - 48, base - 14, 128, 3);
+    ctx.fillStyle = jamCol;
+    ctx.fillRect(right - 3 * cell - 48, base - 14, 128 * (combat.ewCapacitor / 100), 3);
     ctx.restore();
   }
 
@@ -1451,7 +1428,7 @@ export class HudRenderer {
   ): void {
     const m = combat.getActivePlayerMissile();
     ctx.fillStyle = cyan;
-    ctx.font = '700 12px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+    ctx.font = '600 13.5px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
     ctx.textAlign = 'center';
     if (m) {
       const mach = (m.velocity.length() / 320).toFixed(2);

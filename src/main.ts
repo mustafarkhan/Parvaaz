@@ -648,9 +648,11 @@ class AlpineRaptorEngine {
       this.composer.setMainCamera(this.cameraRig.camera);
     }
 
+    const inPit = this.cameraRig.mode === 'cockpit';
+    this.world.setCockpitShadows(inPit && Boolean(this.aircraftMesh.currentSpec.builtCockpit));
     this.world.update(
       this.cameraRig.camera.position,
-      this.flight.state.position,
+      inPit ? this.cameraRig.camera.position : this.flight.state.position,
       this.elapsedSec
     );
 

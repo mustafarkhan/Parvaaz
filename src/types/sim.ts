@@ -27,6 +27,9 @@ export type AircraftId =
   | 'mig29'
   | 'mig31'
   | 'tu22m'
+  | 'fa18'
+  | 'tu148'
+  | 'tu95'
   | 'gripen'
   | 'mirage2000'
   | 'b2';

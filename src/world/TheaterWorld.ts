@@ -267,6 +267,13 @@ async function loadGroundArray(url: string): Promise<THREE.DataArrayTexture> {
   return makeGroundArray(img.width, new Uint8Array(pixels.buffer));
 }
 
+// The sky probe already lights surfaces from all sides. The reflected sky adds only the mirror part,
+// otherwise shade would be lit twice and everything would look flat.
+THREE.ShaderChunk.lights_fragment_maps = THREE.ShaderChunk.lights_fragment_maps.replace(
+  'iblIrradiance += getIBLIrradiance( geometryNormal );',
+  ''
+);
+
 export class TheaterWorld {
   public currentTheater: TheaterConfig = THEATERS.alpine;
   public readonly group = new THREE.Group();
@@ -442,8 +449,8 @@ export class TheaterWorld {
     this.group.add(this.forest.mesh);
 
     // 5. PBR Gerstner Ocean / Glacial Lake Surface
-    const waterMat = createPbrWaterMaterial(this.uWaterTime, this.terrainUniforms.uViewMatrix, this.terrainUniforms.tNormal!);
-    const waterGeo = new THREE.PlaneGeometry(88000, 88000, 110, 110);
+    const waterMat = createPbrWaterMaterial(this.uWaterTime, this.terrainUniforms);
+    const waterGeo = new THREE.PlaneGeometry(88000, 88000, 40, 40);
     waterGeo.rotateX(-Math.PI / 2);
     this.waterMesh = new THREE.Mesh(waterGeo, waterMat);
     this.waterMesh.frustumCulled = false;
@@ -584,27 +591,53 @@ export class TheaterWorld {
         uniform vec3 uZenith;
         uniform vec3 uHorizon;
         uniform vec3 uSun;
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }
         void main() {
           vec3 d = normalize(vDir);
           float h = pow(1.0 - clamp(abs(d.y), 0.0, 1.0), 2.5);
           vec3 groundBounce = mix(vec3(0.18, 0.22, 0.26), uHorizon * 0.45, 0.5);
           vec3 col = mix(d.y >= 0.0 ? uZenith * 1.45 : groundBounce, uHorizon, h);
+          // Broken cloud, so paint and water reflect something with shape.
+          if (d.y > 0.02) {
+            vec2 q = d.xz / (d.y + 0.12) * 1.7;
+            float n = 0.0, amp = 0.5;
+            for (int i = 0; i < 5; i++) { n += amp * noise(q); q = q * 2.1 + 3.7; amp *= 0.5; }
+            float cloud = smoothstep(0.46, 0.68, n) * smoothstep(0.02, 0.2, d.y);
+            col = mix(col, uHorizon * (1.5 - 0.7 * smoothstep(0.6, 0.85, n)), cloud * 0.8);
+          }
           float sc = max(dot(d, normalize(uSun)), 0.0);
           col += vec3(1.4, 1.1, 0.8) * pow(sc, 28.0) * 0.75;
-          // Matched to Takram physical exposure=10 so metallic PBR jets gleam brightly!
-          gl_FragColor = vec4(col * 0.52, 1.0);
+          // Same brightness as the real sky, which is shown at exposure 10.
+          gl_FragColor = vec4(col * 0.062, 1.0);
         }
       `,
     });
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(200, 24, 16), domeMat);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(80, 48, 32), domeMat);
     envScene.add(dome);
 
     if (this.currentEnvRT) this.currentEnvRT.dispose();
-    this.currentEnvRT = this.pmremGenerator.fromScene(envScene, 0.03);
+    this.currentEnvRT = this.pmremGenerator.fromScene(envScene, 0.01);
     this.scene.environment = this.currentEnvRT.texture;
 
     dome.geometry.dispose();
     domeMat.dispose();
+  }
+
+  /** Inside a cockpit the shadows only have to cover a few metres, which makes them crisp. */
+  public setCockpitShadows(on: boolean): void {
+    const cam = this.sunLight.shadow.camera;
+    const half = on ? 2.4 : 32;
+    if (cam.right === half) return;
+    cam.left = cam.bottom = -half;
+    cam.right = cam.top = half;
+    cam.updateProjectionMatrix();
+    this.sunLight.shadow.bias = on ? -0.00004 : -0.0008;
+    this.sunLight.shadow.normalBias = on ? 0.002 : 0.025;
   }
 
   public applyQualityTier(tier: QualityTier): void {
@@ -676,15 +709,19 @@ export class TheaterWorld {
 
     if (id === 'pacific') {
       const carrier = createModelInstance('units/carrier_us');
-      carrier.position.set(450, wl - 7, 1200); // The model's keel is at y = 0.
+      carrier.position.set(450, wl, 1200);
       for (const [x, z, deg] of [[27, -30, 150], [28, -14, 150], [28, 2, 150], [28, 18, 150], [28, 34, 150], [9, -112, 90]]) {
-        const jet = createModelInstance('f-35');
-        jet.scale.setScalar(0.1); // The jet models are ten times life size.
-        jet.position.set(x, 29.2, z);
+        const jet = createModelInstance('fa-18');
+        jet.position.set(x, 24.75, z);
         jet.rotation.y = THREE.MathUtils.degToRad(deg);
         carrier.add(jet);
       }
       this.landmarksGroup.add(carrier);
+      for (const [model, x, z] of [['columbia', 900, 2050], ['washington', -350, 2300]] as const) {
+        const sub = createShipModel('submarine', model);
+        sub.position.set(x, wl, z);
+        this.landmarksGroup.add(sub);
+      }
 
       for (const [ox, oz] of [
         [-950, 400],

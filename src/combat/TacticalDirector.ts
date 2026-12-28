@@ -146,9 +146,12 @@ interface OpforPackageConfig {
   shoradLabel: string;
   tankLabel: string;
   /** Fleets with a `carrier` sail it as the protected ship instead of `landing`. */
-  ships: Record<Exclude<ShipClass, 'carrier'>, string> & { carrier?: string };
+  ships: Record<Exclude<ShipClass, 'carrier' | 'submarine'>, string> & { carrier?: string };
+  /** Sails on the surface with the fleet: unarmed, but a prize. */
+  submarine?: { label: string; model: ShipModelId };
   /** Real model for the fleet's destroyer; without one the ship is built from parts. */
   destroyerModel?: ShipModelId;
+  frigateModel?: ShipModelId;
 }
 
 export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
@@ -163,6 +166,7 @@ export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
       { glb: 'su27', label: 'SU-27SM3 FLANKER', rwr: '27' },
       { glb: 'mig29', label: 'MIG-29S FULCRUM', rwr: '29' },
       { glb: 'su34', label: 'SU-34 FULLBACK', rwr: '34', hasEscortEw: true },
+      { glb: 'tu148', label: 'TU-148 INTERCEPTOR', rwr: '48' },
     ],
     c2Label: '91N6E BIG-BIRD C2',
     ewLabel: '1L267 KRASUKHA-4 EW',
@@ -173,7 +177,9 @@ export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
     shoradLabel: 'PANTSIR-S1 (SA-22)',
     tankLabel: 'T-90M PRORYV MBT',
     destroyerModel: 'lider',
-    ships: { destroyer: 'LIDER-CLASS DESTROYER', frigate: 'ADMIRAL GORSHKOV FRIGATE', landing: 'IVAN GREN LANDING SHIP', carrier: 'KUZNETSOV-CLASS CARRIER' },
+    frigateModel: 'sovremenny',
+    submarine: { label: 'BOREI-CLASS SUBMARINE', model: 'borei' },
+    ships: { destroyer: 'LIDER-CLASS DESTROYER', frigate: 'SOVREMENNY-CLASS DESTROYER', landing: 'IVAN GREN LANDING SHIP', carrier: 'KUZNETSOV-CLASS CARRIER' },
   },
   eastern_a2ad: {
     id: 'eastern_a2ad',
@@ -204,6 +210,7 @@ export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
       { glb: 'mirage2000', label: 'MIRAGE 2000-5F', rwr: 'M2' },
       { glb: 'f35', label: 'F-35A BLOCK 4', rwr: '35' },
       { glb: 'f16', label: 'F-16V BLOCK 70', rwr: '16' },
+      { glb: 'fa18', label: 'F/A-18F SUPER HORNET', rwr: '18', hasEscortEw: true },
     ],
     c2Label: 'AN/MPQ-65 PATRIOT C2',
     ewLabel: 'SCORPIUS-G DRFM EW',
@@ -214,6 +221,7 @@ export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
     shoradLabel: 'SKYRANGER 30 SHORAD',
     tankLabel: 'LEOPARD 2A8 MBT',
     destroyerModel: 'burke',
+    submarine: { label: 'COLUMBIA-CLASS SUBMARINE', model: 'columbia' },
     ships: { destroyer: 'ARLEIGH BURKE DESTROYER', frigate: 'FREMM FRIGATE', landing: 'MISTRAL LANDING SHIP' },
   },
   red_flag_mixed: {
@@ -238,7 +246,9 @@ export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
     shoradLabel: 'PANTSIR-S1 / TOR-M2',
     tankLabel: 'T-90M / ZTZ-99A ARMOR',
     destroyerModel: 'sejong',
-    ships: { destroyer: 'SEJONG THE GREAT DESTROYER', frigate: 'ADMIRAL GORSHKOV FRIGATE', landing: 'TYPE 075 LANDING SHIP', carrier: 'TYPE 001 CARRIER LIAONING' },
+    frigateModel: 'sovremenny',
+    submarine: { label: 'BOREI-CLASS SUBMARINE', model: 'borei' },
+    ships: { destroyer: 'SEJONG THE GREAT DESTROYER', frigate: 'SOVREMENNY-CLASS DESTROYER', landing: 'TYPE 075 LANDING SHIP', carrier: 'TYPE 001 CARRIER LIAONING' },
   },
 };
 
@@ -267,6 +277,9 @@ const FIGHTER_RCS: Partial<Record<AircraftId, number>> = {
   su27: 8,
   mig31: 12,
   tu22m: 22,
+  fa18: 1.8,
+  tu148: 14,
+  tu95: 40,
 };
 
 const PROXIMITY_FUZE_M = 18;
@@ -781,10 +794,13 @@ export class TacticalDirector {
     });
 
     const hdg = THREE.MathUtils.degToRad(playerHeadingDeg);
-    for (const site of [
+    const sites: Array<{ callsign: string; typeLabel: string; rwrCode: string; shield: keyof typeof MISSILE_SHIELDS; ahead: number; right: number }> = [
       { callsign: 'SHIELD IRON DOME', typeLabel: 'IRON DOME BATTERY', rwrCode: 'ID', shield: 'low', ahead: 2600, right: 1000 },
-      { callsign: 'SENTINEL THAAD', typeLabel: 'THAAD BATTERY', rwrCode: 'TH', shield: 'high', ahead: -1200, right: 1900 },
-    ] as const) {
+      this.opforPreset === 'russian_iads' || this.opforPreset === 'red_flag_mixed'
+        ? { callsign: 'SENTINEL ARROW', typeLabel: 'ARROW-3 BATTERY', rwrCode: 'AR', shield: 'high', ahead: -1200, right: 1900 }
+        : { callsign: 'SENTINEL THAAD', typeLabel: 'THAAD BATTERY', rwrCode: 'TH', shield: 'high', ahead: -1200, right: 1900 },
+    ];
+    for (const site of sites) {
       const spot = this.findDryGroundSpot(
         playerPos.x + Math.sin(hdg) * site.ahead + Math.cos(hdg) * site.right,
         playerPos.z - Math.cos(hdg) * site.ahead + Math.sin(hdg) * site.right,
@@ -899,7 +915,7 @@ export class TacticalDirector {
       shorad: 95,
       tank: 135,
       bunker: 230,
-      ship: opts.shipClass === 'carrier' ? 1300 : opts.shipClass === 'frigate' ? 420 : 720,
+      ship: opts.shipClass === 'carrier' ? 1300 : opts.shipClass === 'frigate' ? 420 : opts.shipClass === 'submarine' ? 360 : 720,
       decoy: 12,
     };
     const isNaval = opts.kind === 'ship';
@@ -1013,7 +1029,7 @@ export class TacticalDirector {
       if (isOpenWater(x, z)) centre = new THREE.Vector3(x, waterLevelM, z);
     }
     if (!centre) return;
-    const slots: Array<{ cls: ShipClass; x: number; z: number }> = [
+    const slots: Array<{ cls: Exclude<ShipClass, 'submarine'>; x: number; z: number }> = [
       { cls: 'destroyer', x: 0, z: -1300 },
       { cls: 'frigate', x: -1150, z: 200 },
       { cls: 'frigate', x: 1150, z: 200 },
@@ -1027,13 +1043,28 @@ export class TacticalDirector {
         faction: 'hostile',
         kind: 'ship',
         shipClass: slot.cls,
-        shipModel: slot.cls === 'destroyer' ? pkg.destroyerModel : undefined,
+        shipModel: slot.cls === 'destroyer' ? pkg.destroyerModel : slot.cls === 'frigate' ? pkg.frigateModel : undefined,
         adsBaseRangeM: slot.cls === 'destroyer' ? 17500 : slot.cls === 'frigate' ? 12000 : 5000,
         position: centre!.clone().add(new THREE.Vector3(slot.x, 0, slot.z)),
         headingDeg: 0,
         speedMps: 8,
       });
     });
+    if (pkg.submarine && count > 1) {
+      this.spawnVector({
+        callsign: `SURFACE ${this.waveNumber}-S`,
+        typeLabel: pkg.submarine.label,
+        rwrCode: 'SS',
+        faction: 'hostile',
+        kind: 'ship',
+        shipClass: 'submarine',
+        shipModel: pkg.submarine.model,
+        adsBaseRangeM: 0,
+        position: centre.clone().add(new THREE.Vector3(-420, 0, 900)),
+        headingDeg: 0,
+        speedMps: 7,
+      });
+    }
     if (this.vectors.some((v) => v.alive && v.isNaval && v.faction === 'friendly')) return;
     // An allied destroyer on the near side: it shoots at enemy aircraft and has to survive the fleet's own missiles.
     for (let k = 0; k < 40; k++) {
@@ -1043,12 +1074,12 @@ export class TacticalDirector {
       if (!isOpenWater(x, z)) continue;
       this.spawnVector({
         callsign: 'RESOLUTE',
-        typeLabel: 'ALLIED DESTROYER',
+        typeLabel: pkg.destroyerModel === 'burke' ? 'ALLIED DESTROYER' : 'ALLIED STRIKE CRUISER',
         rwrCode: 'AD',
         faction: 'friendly',
         kind: 'ship',
         shipClass: 'destroyer',
-        shipModel: pkg.destroyerModel === 'burke' ? 'sejong' : 'burke',
+        shipModel: pkg.destroyerModel === 'burke' ? 'sejong' : 'hawaii',
         adsBaseRangeM: 15000,
         position: new THREE.Vector3(x, waterLevelM, z),
         headingDeg,
@@ -1355,8 +1386,10 @@ export class TacticalDirector {
         ];
         if (has('IRON DOME')) return site('iron_dome_truck', 'iron_dome');
         if (has('THAAD')) return site('sam_radar', 'thaad', 'thaad', undefined).map((p) => (p.key === 'sam_radar' ? { ...p, tint: sandTint } : p));
+        if (has('ARROW-3')) return site('sam_radar', 'arrow3').map((p) => (p.key === 'sam_radar' ? { ...p, tint: sandTint } : p));
         if (has('S-400')) return site('s400_radar', 's400_tel', has('HQ-9') ? 'hq9' : 's400_tel');
-        if (has('HQ-9')) return site('sam_radar', 'hq9');
+        // The HQ-19 reaches higher and stands beside the HQ-9 it protects.
+        if (has('HQ-9')) return site('sam_radar', 'hq9', 'hq19');
         // One HQ-11 vehicle carries its own radar and missiles.
         if (has('HQ-11')) return [{ key: 'hq11', pos: [0, -0.6, 0] }];
         if (has('BUK')) return site('sam_radar', 'sam_launcher');

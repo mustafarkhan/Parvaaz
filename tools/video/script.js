@@ -421,7 +421,7 @@
         g.shadowBlur = 40;
         spaced('PARVAAZ', W / 2, 440, 190, 700, mix(64, 48, ease((t - 1.6) / 6)), 'center');
         g.globalAlpha = ease((t - 2.6) / 0.8);
-        spaced('23 AIRCRAFT   ·   3 LEVELS   ·   ONE BATTLESPACE', W / 2, 505, 32, 600, 8, 'center');
+        spaced('26 AIRCRAFT   ·   3 LEVELS   ·   ONE BATTLESPACE', W / 2, 505, 32, 600, 8, 'center');
         g.restore();
       },
     },

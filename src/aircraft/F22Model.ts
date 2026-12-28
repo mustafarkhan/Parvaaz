@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createPropellerDiscs } from './Propellers';
 import { drawAfterSky } from '../shaders/GlowPass';
 import { addAirframeDetail } from './AirframeDetail';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -13,6 +14,42 @@ interface LoadedJetEntry {
   landingOn: THREE.Object3D[];
   landingOff: THREE.Object3D[];
   canopyMeshes: THREE.Mesh[];
+}
+
+/** Looking up a jet pipe: dark liner, flame-holder rings and vanes, and a glowing turbine face. */
+function turbineTexture(): THREE.Texture | null {
+  if (typeof document === 'undefined') return null;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d')!;
+  const c = size / 2;
+  const glow = g.createRadialGradient(c, c, 4, c, c, c);
+  glow.addColorStop(0, '#6a5a50');
+  glow.addColorStop(0.2, '#d8c0a8');
+  glow.addColorStop(0.55, '#8a6a55');
+  glow.addColorStop(0.8, '#2c211c');
+  glow.addColorStop(1, '#070606');
+  g.fillStyle = glow;
+  g.fillRect(0, 0, size, size);
+  g.strokeStyle = 'rgba(6, 5, 5, 0.75)';
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(c + Math.cos(a) * 26, c + Math.sin(a) * 26);
+    g.lineTo(c + Math.cos(a) * 92, c + Math.sin(a) * 92);
+    g.stroke();
+  }
+  for (const [r, w] of [[24, 7], [56, 4], [92, 6], [112, 5]]) {
+    g.lineWidth = w;
+    g.beginPath();
+    g.arc(c, c, r, 0, Math.PI * 2);
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 export class F22Model {
@@ -49,7 +86,7 @@ export class F22Model {
     this.abMaterial = createAfterburnerMaterial();
     this.machConeMaterial = createVaporMaterial();
     this.wingVaporMaterial = createVaporMaterial();
-    this.engineCoreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.3, 0.5, 1.2) });
+    this.engineCoreMat = new THREE.MeshBasicMaterial({ color: 0x000000, map: turbineTexture() });
     this.strobeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 0.2, 0.15) });
 
     this.abPointLight = new THREE.PointLight(0xff8c30, 0, 28, 1.5);
@@ -272,6 +309,7 @@ export class F22Model {
       this.nozzlesHolder.add(pivot);
       this.nozzlePivots.push(pivot);
     }
+    for (const [x, y, z] of spec.propellers ?? []) this.nozzlesHolder.add(createPropellerDiscs(x, y, z));
   }
 
   public toggleGear(): boolean {
@@ -362,16 +400,17 @@ export class F22Model {
 
     const coreHeat = 0.08 + state.throttle * 0.18 + abLevel * 0.55;
     this.engineCoreMat.color.setRGB(
-      0.4 * coreHeat + abLevel * 0.85,
-      0.65 * coreHeat + abLevel * 0.35,
-      1.25 * coreHeat
+      1.5 * coreHeat + abLevel * 0.85,
+      0.62 * coreHeat + abLevel * 0.42,
+      0.26 * coreHeat + abLevel * 0.18
     );
     // The scene is exposed for daylight, where raw 0..1 colour burns out to a flat white disc.
     this.engineCoreMat.color.multiplyScalar(0.03 + abLevel * 0.12);
     this.abPointLight.intensity = abLevel * 2.2;
 
     const strobeOn = (timeSec % 1.2) < 0.06;
-    this.strobeMat.color.setScalar(strobeOn ? 1.4 : 0.0);
+    this.strobeMat.visible = strobeOn;
+    this.strobeMat.color.setScalar(1.4);
 
     const transonicProximity = Math.exp(-Math.pow((state.mach - 1.01) / 0.055, 2));
     this.machConeMaterial.uniforms.uIntensity.value =

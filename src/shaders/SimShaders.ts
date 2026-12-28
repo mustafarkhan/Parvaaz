@@ -342,17 +342,23 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
         varying vec3 vMacroWorldNormal;
         ${FOREST_MASK_GLSL}
         const mat2 GROUND_TURN = mat2(0.819, 0.574, -0.574, 0.819);
+        /** 1 close to the camera, 0 where the finest grain would be smaller than a pixel. */
+        float vNear = 0.0;
 
-        // Photo-scanned grain at its natural size and again much larger and turned, which hides the repeat.
+        // Photo-scanned grain at its natural size, again much larger and turned, which hides the repeat, and
+        // close to the camera once more at a fraction of the size so the ground never turns to blur.
         vec3 groundDetail(float layer, vec2 p, float sizeM) {
           vec2 a = p / sizeM, b = GROUND_TURN * p / (sizeM * 7.3);
-          return texture(tGround, vec3(a, layer)).rgb * texture(tGround, vec3(b, layer)).rgb * 4.0;
+          vec3 c = texture(tGround, vec3(a, layer)).rgb * texture(tGround, vec3(b, layer)).rgb * 4.0;
+          if (vNear > 0.01) c *= mix(vec3(1.0), texture(tGround, vec3(b * 53.0, layer)).rgb * 2.0, vNear);
+          return c;
         }
         vec3 groundRelief(float layer, vec2 p, float sizeM) {
           vec2 a = p / sizeM, b = GROUND_TURN * p / (sizeM * 7.3);
           vec3 na = texture(tGroundRelief, vec3(a, layer)).xyz, nb = texture(tGroundRelief, vec3(b, layer)).xyz;
           vec2 turned = (nb.xy * 2.0 - 1.0) * GROUND_TURN;
-          return vec3(na.xy * 2.0 - 1.0 + turned * 0.8, na.z);
+          vec2 fine = vNear > 0.01 ? (texture(tGroundRelief, vec3(b * 53.0, layer)).xy * 2.0 - 1.0) * GROUND_TURN * vNear : vec2(0.0);
+          return vec3(na.xy * 2.0 - 1.0 + turned * 0.8 + fine * 0.9, na.z);
         }
 
         vec2 crownHash(vec2 p) {
@@ -417,6 +423,8 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
         vec3 nMacro = texture2D(tNormal, uvMacro).xyz * 2.0 - 1.0;
         vec3 nMeso  = texture2D(tNormal, uvMeso).xyz * 2.0 - 1.0;
         vec3 nMicro = texture2D(tNormal, uvMicro).xyz * 2.0 - 1.0;
+
+        vNear = 1.0 - smoothstep(0.06, 0.5, max(length(dFdx(vTerrainWorldPos)), length(dFdy(vTerrainWorldPos))));
 
         // Sea bed never shows, and at long range it would flicker through the water surface.
         if (uReal && tHC < uWaterLevel - 0.6) discard;
@@ -530,6 +538,17 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
             wallBump = (vec3(0.0, reliefX.y, reliefX.x) * side.x + vec3(reliefZ.x, reliefZ.y, 0.0) * side.z) * cliff;
             grain = mix(grain, (rockX * side.x + rockZ * side.z) / max(side.x + side.z, 0.001), cliff);
           }
+          if (uBiome == 1) {
+            // Sandstone lies in level beds: the rock photo stretched along the contour gives each cliff its layers.
+            float along = dot(tXZ, vec2(0.0021, 0.0017)), warp = (rockCol.r - 0.35) * 0.35;
+            float beds = texture(tGround, vec3(along, tHC / 210.0 + warp, 1.0)).g;
+            float thin = texture(tGround, vec3(along * 4.0 + 0.37, tHC / 46.0 + warp * 3.0, 1.0)).g;
+            float bedSharp = 1.0 - smoothstep(3.0, 14.0, px0);
+            float bands = clamp((beds - 0.5) * 1.5 + (thin - 0.5) * 1.1 * bedSharp, -0.55, 0.5);
+            float wall = smoothstep(0.18, 0.5, length(landN.xz));
+            grain *= mix(vec3(1.0), 1.0 + bands * vec3(0.8, 1.0, 1.12), wall);
+            wallBump.y += bands * 0.55 * wall * bedSharp;
+          }
           grain = mix(grain, mix(vec3(1.0), grain, 0.45), snow);
           // Fresh snow reflects about 80%; more than that loses all shape in the sun.
           land = min(land, vec3(0.56, 0.575, 0.60));
@@ -586,41 +605,22 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
   return mat;
 }
 
-export function createPbrWaterMaterial(
-  uTime: { value: number },
-  uViewMatrix: { value: THREE.Matrix4 },
-  tNormal: { value: THREE.Texture | null }
-): THREE.MeshStandardMaterial {
-  const mat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(0.016, 0.072, 0.132),
-    roughness: 0.13,
-    metalness: 0.15,
-    envMapIntensity: 1.4,
-  });
+export function createPbrWaterMaterial(uTime: { value: number }, terrain: TerrainUniforms): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.1, metalness: 0, envMapIntensity: 1.0 });
 
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = uTime;
-    shader.uniforms.uViewMatrix = uViewMatrix;
-    shader.uniforms.tNormal = tNormal;
+    Object.assign(shader.uniforms, {
+      uTime,
+      uViewMatrix: terrain.uViewMatrix,
+      uWaterLevel: terrain.uWaterLevel,
+      uBiome: terrain.uBiome,
+      tNormal: terrain.tNormal,
+      tHeight: terrain.tHeight,
+      uReal: terrain.uReal,
+    });
     shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        /* glsl */ `
-        #include <common>
-        uniform float uTime;
-        varying vec3 vWaterWorldPos;
-        `
-      )
-      .replace(
-        '#include <begin_vertex>',
-        /* glsl */ `
-        #include <begin_vertex>
-        vec4 wPos = modelMatrix * vec4(transformed, 1.0);
-        float sw1 = sin(wPos.x * 0.018 + uTime * 1.4) * cos(wPos.z * 0.015 + uTime * 1.1) * 1.05;
-        transformed.y += sw1;
-        vWaterWorldPos = wPos.xyz;
-        `
-      );
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWaterWorldPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWaterWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
 
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -628,23 +628,116 @@ export function createPbrWaterMaterial(
         /* glsl */ `
         #include <common>
         uniform float uTime;
+        uniform float uWaterLevel;
+        uniform int uBiome;
         uniform mat4 uViewMatrix;
         uniform sampler2D tNormal;
         varying vec3 vWaterWorldPos;
+        ${GLSL_TERRAIN_HEIGHT_LIB}
+
+        /** Breaking crests: short streaks across the wind that flare up, thin out and die, each on its own clock. */
+        float whitecaps(vec2 p, float gust, float grain, float px) {
+          mat2 wind = mat2(0.765, 0.644, -0.644, 0.765);
+          float sum = 0.0;
+          for (int layer = 0; layer < 2; layer++) {
+            float size = layer == 0 ? 46.0 : 21.0;
+            vec2 q = wind * p / size + float(layer) * 31.7;
+            vec2 id = floor(q), f = fract(q);
+            for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+              vec2 g = vec2(i, j), c = mod(id + g, 2048.0);
+              float r = hash12(c), t = uTime * 0.16 + r * 7.0, life = fract(t);
+              float r2 = hash12(c + floor(t) * 1.7 + 9.1);
+              if (r2 > 0.10 + 0.34 * gust * gust) continue;
+              vec2 d = f - g - vec2(hash12(c + 3.3), hash12(c + 5.9));
+              d.y += sin(d.x * 9.0 + r * 40.0) * 0.045;
+              float len = 0.10 + 0.24 * hash12(c + 7.7), wide = 0.035 + 0.06 * life;
+              float shape = 1.0 - length(vec2(d.x / len, d.y / wide));
+              sum += smoothstep(0.0, 0.7, shape + (grain - 0.5) * 1.1) * smoothstep(0.0, 0.08, life) * (1.0 - life);
+            }
+          }
+          return min(sum, 1.0) * (1.0 - smoothstep(3.0, 9.0, px));
+        }
+
+        /**
+         * Wind waves from 190 m swell down to 2 m chop: height (x), slope (yz), and in w the slope variance of
+         * the waves too small to draw at this distance. That variance becomes roughness, which is what spreads
+         * the sun into a long glittering path instead of a single bright spot.
+         */
+        vec4 windWaves(vec2 p, float px, float calm) {
+          vec4 sum = vec4(0.0);
+          float len = 190.0, turn = 0.35;
+          for (int i = 0; i < 13; i++) {
+            float k = 6.2832 / len;
+            // Alternating sides of the wind, fanning out as the waves get shorter.
+            float a = 0.7 + (i % 2 == 0 ? 1.0 : -1.0) * turn;
+            p += 0.03 * len * vec2(sin(p.y / len * 1.3 + float(i)), cos(p.x / len * 1.1 + float(i) * 1.7));
+            vec2 dir = vec2(cos(a), sin(a));
+            float steep = (len > 40.0 ? 0.03 : 0.082) * calm;
+            float seen = 1.0 - smoothstep(0.16, 0.42, px / len);
+            float phase = dot(dir, p) * k - uTime * sqrt(9.81 * k) + float(i) * 2.4;
+            float s = sin(phase);
+            sum.x += s * steep / k * seen;
+            // Sharper crests than troughs.
+            sum.yz += dir * cos(phase) * (1.0 + 0.45 * s) * steep * seen;
+            sum.w += steep * steep * 0.5 * (1.0 - seen * seen);
+            len *= 0.68;
+            turn = fract(turn + 0.618) * 1.15;
+          }
+          return sum;
+        }
+        `
+      )
+      .replace(
+        '#include <color_fragment>',
+        /* glsl */ `
+        #include <color_fragment>
+        vec2 wp = vWaterWorldPos.xz;
+        float wPx = max(length(dFdx(wp)), length(dFdy(wp)));
+        // Gusts: patches of rougher and smoother water a few hundred metres across.
+        vec2 gustN = texture2D(tNormal, wp * 0.00042 + uTime * 0.0004).xy + texture2D(tNormal, wp.yx * 0.00131 - uTime * 0.0007).xy - 1.0;
+        float gust = clamp(0.5 + (gustN.x + gustN.y) * 0.9, 0.0, 1.0);
+        float calm = (uBiome == 2 ? 1.0 : 0.34) * mix(0.72, 1.18, gust);
+        // Bending the coordinates keeps the crests from lining up in endless straight rows.
+        vec2 bend = (texture2D(tNormal, wp * 0.0019).xy - 0.5) * 90.0 + (texture2D(tNormal, wp * 0.011).xy - 0.5) * 5.0;
+        vec4 wave = windWaves(wp + bend, wPx, calm);
+        mat2 turnA = mat2(0.80, 0.60, -0.60, 0.80), turnB = mat2(0.34, -0.94, 0.94, 0.34);
+        vec2 rip = texture2D(tNormal, turnA * wp * 0.031 + uTime * vec2(0.016, 0.011)).xy
+                 + texture2D(tNormal, turnB * wp * 0.083 - uTime * vec2(0.021, 0.032)).xy - 1.0;
+        wave.yz += rip * 0.20 * calm;
+
+        float seaDepth = uReal ? max(0.0, uWaterLevel - realElevation(wp)) : 60.0;
+        float shallow = exp(-seaDepth * 0.16);
+        vec3 deepCol = uBiome == 2 ? vec3(0.0035, 0.0165, 0.0255) : vec3(0.008, 0.024, 0.024);
+        vec3 shoalCol = uBiome == 2 ? vec3(0.045, 0.19, 0.17) : vec3(0.05, 0.085, 0.06);
+        vec3 seaCol = mix(deepCol, shoalCol, shallow);
+        // Light shining through the crests.
+        seaCol += vec3(0.004, 0.026, 0.024) * clamp(wave.x * 0.6 + 0.1, 0.0, 1.0) * (1.0 - smoothstep(0.25, 2.5, wPx));
+
+        // Whitecaps on steep crests, streaked downwind, and surf that rolls in at the beach.
+        float foamGrain = texture2D(tNormal, turnA * wp * 0.09 + rip * 0.05).x + texture2D(tNormal, wp * 0.27).y - 0.5;
+        float caps = uBiome == 2 ? whitecaps(wp + bend * 0.2, gust, foamGrain, wPx) : 0.0;
+        float surfRow = sin(seaDepth * 1.5 + uTime * 0.7 + bend.x * 0.35);
+        float surf = uReal ? exp(-seaDepth * 0.62) * smoothstep(0.15, 0.95, surfRow * 0.5 + foamGrain) : 0.0;
+        float foam = clamp(caps * 0.95 + surf * (uBiome == 2 ? 0.9 : 0.25), 0.0, 1.0);
+        diffuseColor.rgb = mix(seaCol, vec3(0.62, 0.66, 0.68), foam);
+        `
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        /* glsl */ `
+        // Slopes hidden inside one pixel widen the highlight.
+        float hidden = wave.w + 0.012 * calm * calm * smoothstep(0.4, 14.0, wPx);
+        float roughnessFactor = mix(sqrt(sqrt(0.0009 + hidden * 0.85)), 0.85, foam);
         `
       )
       .replace(
         '#include <normal_fragment_begin>',
         /* glsl */ `
         float faceDirection = gl_FrontFacing ? 1.0 : -1.0;
-        vec2 wp = vWaterWorldPos.xz;
-        // Scrolling mipmapped layers at unrelated scales and angles: no visible repeat, and calm at a distance.
-        mat2 turnA = mat2(0.80, 0.60, -0.60, 0.80), turnB = mat2(0.34, -0.94, 0.94, 0.34);
-        vec2 swell = texture2D(tNormal, wp * 0.0011 + uTime * vec2(0.0021, 0.0012)).xy - 0.5;
-        vec2 chop = texture2D(tNormal, turnA * wp * 0.0067 - uTime * vec2(0.0060, 0.0035)).xy - 0.5;
-        vec2 ripple = texture2D(tNormal, turnB * wp * 0.031 + uTime * vec2(0.013, 0.021)).xy - 0.5;
-        vec2 wSlope = swell * 0.10 + chop * 0.16 + ripple * 0.20;
-        vec3 wNormal = normalize(vec3(wSlope.x, 1.0, wSlope.y));
+        // A wave cannot tilt away from the eye, so slopes flatten towards the horizon.
+        vec3 toEye = normalize(cameraPosition - vWaterWorldPos);
+        vec3 wNormal = normalize(vec3(-wave.y, 1.0, -wave.z));
+        wNormal = normalize(wNormal + toEye * max(0.0, 0.02 - dot(wNormal, toEye)));
         vec3 normal = normalize((uViewMatrix * vec4(wNormal, 0.0)).xyz) * faceDirection;
         vec3 nonPerturbedNormal = normal;
         `
@@ -720,11 +813,13 @@ export const GRADE_FRAGMENT_SHADER = /* glsl */ `
   void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
     vec3 c = clamp(inputColor.rgb, 0.0, 1.0);
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c = max(vec3(0.0), mix(vec3(l), c, 1.16));
+    // Neutral whites: cloud and snow read white, not cream.
+    c *= vec3(0.94, 1.0, 1.035);
+    c = max(vec3(0.0), mix(vec3(l), c, 1.2));
     // Contrast around middle grey, working on linear light.
-    c = pow(c, vec3(1.26)) * 1.1;
+    c = pow(c, vec3(1.3)) * 1.22;
     float shade = 1.0 - smoothstep(0.0, 0.25, l);
-    c *= mix(vec3(1.02, 1.0, 0.975), vec3(0.95, 0.99, 1.06), shade);
+    c *= mix(vec3(1.012, 1.0, 0.99), vec3(0.94, 0.99, 1.07), shade);
     outputColor = vec4(c, inputColor.a);
   }
 `;
@@ -745,6 +840,13 @@ export const CANOPY_POST_FRAGMENT_SHADER = /* glsl */ `
     vec2 centered = uv - 0.5;
     float r2 = dot(centered, centered);
     vec3 col = inputColor.rgb;
+
+    // Sharpening before tone mapping, on relative brightness so highlights do not ring.
+    vec3 around = (texture2D(inputBuffer, uv + vec2(texelSize.x, 0.0)).rgb + texture2D(inputBuffer, uv - vec2(texelSize.x, 0.0)).rgb
+      + texture2D(inputBuffer, uv + vec2(0.0, texelSize.y)).rgb + texture2D(inputBuffer, uv - vec2(0.0, texelSize.y)).rgb) * 0.25;
+    const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+    float here = dot(texture2D(inputBuffer, uv).rgb, LUMA), mean = dot(around, LUMA);
+    col *= 1.0 + clamp((here - mean) / (here + mean + 0.0005), -0.16, 0.16) * 0.85;
 
     if (uCockpitMode > 0.5) {
       float angle = atan(centered.y, centered.x);
@@ -843,7 +945,25 @@ const CLOUD_NEAR_M = '90.0';
 export function keepCloudsOffNearObjects(aerialPerspectiveShader: string): string {
   const from = 'vec4 overlay = texture(overlayBuffer, uv);';
   if (!aerialPerspectiveShader.includes(from)) throw new Error('Aerial perspective shader changed: cannot mask clouds');
-  return aerialPerspectiveShader.replace(
+  // Beyond the edge of the map the sky model shows the planet's bare lit rim as an orange band.
+  // Looking just above the true horizon instead gives the haze that belongs there.
+  const ray = 'vec3 rayDirection = normalize(vRayDirection);';
+  const sky = '#ifdef SKY\n    outputColor.rgb = getSkyRadiance(';
+  if (!aerialPerspectiveShader.includes(ray) || !aerialPerspectiveShader.includes(sky)) throw new Error('Aerial perspective shader changed: cannot fix the horizon');
+  // Cloud shadow is subtracted from the haze for its whole length. Near the horizon that length runs to a hundred
+  // kilometres, which removed all the blue and left an orange band, so only the nearest part counts.
+  const shaded = 'shadowLength = texture(shadowLengthBuffer, uv).r;';
+  if (!aerialPerspectiveShader.includes(shaded)) throw new Error('Aerial perspective shader changed: cannot limit cloud shadow');
+  return aerialPerspectiveShader.replace(shaded, 'shadowLength = min(texture(shadowLengthBuffer, uv).r, 5.0);').replace(
+    sky,
+    `{
+      float camR = length(vCameraPosition);
+      vec3 camUp = vCameraPosition / camR;
+      float horizonMu = 0.003 - sqrt(max(0.0, 1.0 - pow(min(1.0, ATMOSPHERE.bottom_radius / camR), 2.0)));
+      rayDirection = normalize(rayDirection + camUp * max(0.0, horizonMu - dot(rayDirection, camUp)));
+    }
+    ${sky}`
+  ).replace(
     from,
     `${from}
   if (getViewZ(reverseLogDepth(readDepthValue(depthBuffer, uv), cameraNear, cameraFar)) > -${CLOUD_NEAR_M}) overlay = vec4(0.0);`
@@ -860,6 +980,14 @@ bool cloudBad(const vec4 v) {
   const edits: Array<[string, string]> =
     stage === 'march'
       ? [
+          [
+            'applyAerialPerspective(cameraPosition, frontPosition, shadowLength, color);',
+            'applyAerialPerspective(cameraPosition, frontPosition, min(shadowLength, 5000.0), color);',
+          ],
+          // The stock ground haze ignores the blue light scattered along its way, so it turned the horizon orange
+          // and the whole view creamy. The atmosphere model already provides the right haze.
+          ['color.rgb = mix(color.rgb, haze.rgb, haze.a);', ''],
+          ['color.a = color.a * (1.0 - haze.a) + haze.a;', ''],
           ['outputColor = color;', 'outputColor = cloudBad(color) ? vec4(0.0) : clamp(color, vec4(0.0), vec4(64.0));'],
           [
             'return -viewZ / dot(rayDirection, vCameraDirection);',

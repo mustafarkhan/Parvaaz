@@ -100,6 +100,9 @@ const aircraftIds: AircraftId[] = [
   'mig29',
   'mig31',
   'tu22m',
+  'fa18',
+  'tu148',
+  'tu95',
   'gripen',
   'mirage2000',
   'b2',
@@ -107,7 +110,7 @@ const aircraftIds: AircraftId[] = [
 assert(
   aircraftIds.length === Object.keys(PLAYABLE_AIRCRAFT).length &&
     aircraftIds.every((id) => PLAYABLE_AIRCRAFT[id] && PLAYABLE_AIRCRAFT[id].hudPlanform.length >= 6),
-  'All 23 playable aircraft registered',
+  'All 26 playable aircraft registered',
   aircraftIds.map((id) => PLAYABLE_AIRCRAFT[id].shortName).join(', ')
 );
 
@@ -362,13 +365,14 @@ const mockTerrainShader = {
   vertexShader: '#include <common>\nvoid main() {\n#include <begin_vertex>\n}',
   fragmentShader: '#include <common>\nvoid main() {\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_begin>\n}',
 };
-const tMat = createPbrTerrainMaterial({
+const terrainUniforms = {
   uCenterXZ: { value: new THREE.Vector2() },
   uBiome: { value: 0 },
   uWaterLevel: { value: 220 },
   uSunDir: { value: new THREE.Vector3(0, 1, 0) },
   uViewMatrix: { value: new THREE.Matrix4() },
-});
+} as unknown as Parameters<typeof createPbrTerrainMaterial>[0];
+const tMat = createPbrTerrainMaterial(terrainUniforms);
 tMat.onBeforeCompile(mockTerrainShader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
 assert(
   mockTerrainShader.vertexShader.includes('vMacroWorldNormal') &&
@@ -381,7 +385,7 @@ const mockWaterShader = {
   vertexShader: '#include <common>\nvoid main() {\n#include <begin_vertex>\n}',
   fragmentShader: '#include <common>\nvoid main() {\n#include <normal_fragment_begin>\n}',
 };
-const wMat = createPbrWaterMaterial({ value: 0 }, { value: new THREE.Matrix4() });
+const wMat = createPbrWaterMaterial({ value: 0 }, terrainUniforms);
 wMat.onBeforeCompile(mockWaterShader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
 assert(
   mockWaterShader.fragmentShader.includes('uniform mat4 uViewMatrix;'),

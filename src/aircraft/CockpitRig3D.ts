@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { alsoSeesGlow } from '../shaders/GlowPass';
 import { PlayableAircraftSpec } from './AircraftRegistry';
 import { TacticalDirector } from '../combat/TacticalDirector';
 import { CockpitStyle, ControlInputs, FlightState } from '../types/sim';
+import { buildCockpitTub, cockpitFinish } from './CockpitTub';
 import { drawMfdPage, MFD_PAGES, MFD_TILE_PX, MfdPageId } from '../ui/MfdPages';
 
 const SCREEN_VERT = /* glsl */ `
@@ -47,7 +49,7 @@ export class CockpitRig3D {
   public readonly group = new THREE.Group();
 
   private readonly structureGroup = new THREE.Group();
-  private readonly tubGroup = this.buildTub();
+  private readonly tubGroup = buildCockpitTub();
   private readonly cockpitFillLight: THREE.PointLight;
   private stickPivot = new THREE.Group();
   private throttleGrip = new THREE.Group();
@@ -120,6 +122,8 @@ export class CockpitRig3D {
   public applyAircraftSpec(spec: PlayableAircraftSpec): void {
     this.group.position.set(spec.cockpitEye[0], spec.cockpitEye[1], spec.cockpitEye[2]);
     this.tubGroup.visible = Boolean(spec.builtCockpit);
+    // Daylight already fills the built cockpit; the lamp is only a hint of instrument glow there.
+    this.cockpitFillLight.intensity = spec.builtCockpit ? 0.02 : 0.5;
     if (this.currentStyle === spec.cockpitStyle) return;
     this.currentStyle = spec.cockpitStyle;
     this.rebuildCockpitGeometry(spec.cockpitStyle);
@@ -132,28 +136,11 @@ export class CockpitRig3D {
     const isPanoramic = style === 'panoramic_5gen';
     const isCanard = style === 'canard_3mfd';
 
-    const coamingMat = new THREE.MeshStandardMaterial({
-      color: isRussian ? 0x1e3f46 : 0x13171d,
-      roughness: 0.82,
-      metalness: 0.18,
-    });
-    const alloyMat = new THREE.MeshStandardMaterial({
-      color: isRussian ? 0x264b53 : 0x1c232d,
-      roughness: 0.44,
-      metalness: 0.62,
-    });
-    const bezelMat = new THREE.MeshStandardMaterial({
-      color: 0x0c1016,
-      roughness: 0.36,
-      metalness: 0.68,
-    });
-    const buttonMat = new THREE.MeshStandardMaterial({
-      color: 0x273240,
-      emissive: new THREE.Color(0x16443a),
-      emissiveIntensity: 0.65,
-      roughness: 0.4,
-      metalness: 0.5,
-    });
+    const { fabric, board, frame } = cockpitFinish();
+    const coamingMat = fabric;
+    const alloyMat = isRussian ? new THREE.MeshStandardMaterial({ map: board.map, color: 0x6f9aa0, roughness: 0.6, metalness: 0.2 }) : frame;
+    const bezelMat = new THREE.MeshStandardMaterial({ color: 0x08090b, roughness: 0.48, metalness: 0.2 });
+    const buttonMat = new THREE.MeshStandardMaterial({ color: 0x1b1e22, emissive: new THREE.Color(0x16443a), emissiveIntensity: 0.02, roughness: 0.55, metalness: 0.1 });
     // Nearly clear: a real combiner only takes a hint of green.
     const hudGlassMat = new THREE.MeshBasicMaterial({
       color: new THREE.Color(0.012, 0.05, 0.032),
@@ -165,14 +152,14 @@ export class CockpitRig3D {
 
     // 1. Sleek Sculpted Anti-Glare Coaming Brow (frames top of instrument panel without hiding GLB cockpit consoles!)
     const shield = new THREE.Shape();
-    shield.absellipse(0, 0, 0.335, 0.085, 0, Math.PI, false);
-    shield.absellipse(0, 0, 0.322, 0.073, Math.PI, 0, true);
+    shield.absellipse(0, 0, 0.44, 0.088, 0, Math.PI, false);
+    shield.absellipse(0, 0, 0.42, 0.07, Math.PI, 0, true);
     const glareshield = new THREE.Mesh(
-      new THREE.ExtrudeGeometry(shield, { depth: 0.15, bevelEnabled: false, curveSegments: 40 }),
+      new THREE.ExtrudeGeometry(shield, { depth: 0.17, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.008, bevelSegments: 4, curveSegments: 64 }),
       coamingMat
     );
     // An open hood: the pilot looks under its lip at the screens, not at a solid end cap.
-    glareshield.position.set(0, -0.19, -0.66);
+    glareshield.position.set(0, -0.19, -0.68);
     // Panoramic-display jets have their own coaming in the airframe model.
     if (!isPanoramic) this.structureGroup.add(glareshield);
 
@@ -194,12 +181,12 @@ export class CockpitRig3D {
     this.structureGroup.add(hudProjectorRing, hudLens);
 
     for (const sx of [-0.092, 0.092]) {
-      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0055, 0.175, 10), bezelMat);
+      const strut = new THREE.Mesh(new RoundedBoxGeometry(0.004, 0.175, 0.016, 2, 0.0015), bezelMat);
       strut.position.set(sx, -0.032, -0.51);
       strut.rotation.x = 0.40;
       this.structureGroup.add(strut);
     }
-    const topCrossbar = new THREE.Mesh(new THREE.CylinderGeometry(0.0038, 0.0038, 0.186, 10), bezelMat);
+    const topCrossbar = new THREE.Mesh(new RoundedBoxGeometry(0.003, 0.186, 0.004, 2, 0.001), bezelMat);
     topCrossbar.rotation.z = Math.PI / 2;
     topCrossbar.position.set(0, 0.048, -0.474);
 
@@ -230,7 +217,7 @@ export class CockpitRig3D {
 
     // Helper to add physical backlit OSB tactile buttons around an MFD bezel!
     const addBezelButtons = (parent: THREE.Object3D, w: number, h: number, countPerSide = 5) => {
-      const btnGeo = new THREE.BoxGeometry(0.008, 0.008, 0.006);
+      const btnGeo = new RoundedBoxGeometry(0.009, 0.007, 0.007, 2, 0.0015);
       for (let i = 0; i < countPerSide; i++) {
         const t = (i / (countPerSide - 1) - 0.5) * 0.72;
         for (const sy of [-1, 1]) {
@@ -254,10 +241,10 @@ export class CockpitRig3D {
 
       const w = 0.485;
       const h = 0.175;
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.024, h + 0.024, 0.016), bezelMat);
+      const frame = new THREE.Mesh(new RoundedBoxGeometry(w + 0.03, h + 0.03, 0.018, 3, 0.005), bezelMat);
       for (let t = 0; t < 3; t++) {
         const scr = new THREE.Mesh(new THREE.PlaneGeometry(w / 3 - 0.002, h), this.screenMats[t]);
-        scr.position.set((t - 1) * (w / 3), 0, 0.009);
+        scr.position.set((t - 1) * (w / 3), 0, 0.0115);
         pcdGroup.add(scr);
       }
       pcdGroup.add(frame);
@@ -275,9 +262,9 @@ export class CockpitRig3D {
         mfdGroup.position.set(x, y, z);
         mfdGroup.rotation.set(-0.20, rotY, 0);
 
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.022, h + 0.022, 0.016), bezelMat);
+        const frame = new THREE.Mesh(new RoundedBoxGeometry(w + 0.03, h + 0.03, 0.018, 3, 0.005), bezelMat);
         const scr = new THREE.Mesh(new THREE.PlaneGeometry(w, h), this.screenMats[tile]);
-        scr.position.z = 0.009;
+        scr.position.z = 0.0115;
 
         mfdGroup.add(frame, scr);
         addBezelButtons(mfdGroup, w, h, 5);
@@ -289,7 +276,7 @@ export class CockpitRig3D {
       makeMfd(0.185, -0.242, -0.568, -0.16, 2);
 
       // Sculpted Up-Front Controller (UFC) Scratchpad + Tactile Keypad under HUD
-      const ufc = new THREE.Mesh(new THREE.BoxGeometry(0.138, 0.062, 0.024), alloyMat);
+      const ufc = new THREE.Mesh(new RoundedBoxGeometry(0.138, 0.062, 0.024, 3, 0.005), alloyMat);
       ufc.position.set(0, -0.182, -0.565);
       ufc.rotation.x = -0.15;
       this.structureGroup.add(ufc);
@@ -303,18 +290,13 @@ export class CockpitRig3D {
 
       // Canopy Bow Tactical Rearview Mirrors
       const mirrorRimMat = bezelMat;
-      const mirrorFaceMat = new THREE.MeshStandardMaterial({
-        color: 0x9ec4de,
-        metalness: 0.96,
-        roughness: 0.04,
-        envMapIntensity: 2.5,
-      });
+      const mirrorFaceMat = new THREE.MeshStandardMaterial({ color: 0xc8ced2, metalness: 1, roughness: 0.06 });
       for (const sx of [-0.195, 0.195]) {
-        const rim = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.036, 0.008), mirrorRimMat);
+        const rim = new THREE.Mesh(new RoundedBoxGeometry(0.082, 0.036, 0.012, 3, 0.005), mirrorRimMat);
         rim.position.set(sx, 0.135, -0.44);
         rim.rotation.y = -sx * 0.65;
         const face = new THREE.Mesh(new THREE.PlaneGeometry(0.076, 0.030), mirrorFaceMat);
-        face.position.z = 0.005;
+        face.position.z = 0.0065;
         rim.add(face);
         this.structureGroup.add(rim);
       }
@@ -359,6 +341,11 @@ export class CockpitRig3D {
       this.throttleGrip.add(arm, handle);
     }
     this.structureGroup.add(this.throttleGrip);
+    this.structureGroup.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || m.material === hudGlassMat || this.screenMats.includes(m.material as THREE.ShaderMaterial)) return;
+      m.castShadow = m.receiveShadow = true;
+    });
   }
 
   public update(
@@ -411,36 +398,6 @@ export class CockpitRig3D {
       });
       this.mfdTexture.needsUpdate = true;
     }
-  }
-
-  /** Canopy bow, sills, side consoles and dash for jets whose model has no usable interior. */
-  private buildTub(): THREE.Group {
-    const g = new THREE.Group();
-    const frame = new THREE.MeshStandardMaterial({ color: 0x3a4148, roughness: 0.6, metalness: 0.3 });
-    const panel = new THREE.MeshStandardMaterial({ color: 0x1c2126, roughness: 0.85, metalness: 0.1 });
-    const knob = new THREE.MeshStandardMaterial({ color: 0x58626b, roughness: 0.5, metalness: 0.4 });
-    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number): THREE.Mesh => {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(x, y, z);
-      g.add(m);
-      return m;
-    };
-    const bow = add(new THREE.TorusGeometry(0.5, 0.014, 10, 48, Math.PI), frame, 0, -0.2, -0.78);
-    bow.scale.set(1, 1.12, 1.6);
-    bow.rotation.x = -0.28;
-    add(new THREE.BoxGeometry(1.02, 0.34, 0.03), panel, 0, -0.4, -0.7);
-    for (const side of [-1, 1]) {
-      add(new THREE.BoxGeometry(0.05, 0.05, 1.5), frame, side * 0.5, -0.2, -0.1);
-      add(new THREE.BoxGeometry(0.02, 0.5, 1.5), panel, side * 0.52, -0.46, -0.1);
-      add(new THREE.BoxGeometry(0.17, 0.04, 0.95), panel, side * 0.42, -0.47, -0.2);
-      const knobs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.007, 0.008, 0.014, 8), knob, 30);
-      const m4 = new THREE.Matrix4();
-      for (let i = 0; i < 30; i++) {
-        knobs.setMatrixAt(i, m4.makeTranslation(side * 0.42 + ((i % 3) - 1) * 0.042, -0.444, -0.6 + Math.floor(i / 3) * 0.075));
-      }
-      g.add(knobs);
-    }
-    return g;
   }
 
   public cyclePage(tile: 0 | 1 | 2): MfdPageId {

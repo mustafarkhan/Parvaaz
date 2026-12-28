@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { createModelInstance } from '../world/ModelLibrary';
 
 /** Real ship models in public/models/units, origin at the waterline. */
-export type ShipModelId = 'burke' | 'lider' | 'sejong';
+export type ShipModelId = 'burke' | 'lider' | 'sejong' | 'hawaii' | 'sovremenny' | 'borei' | 'columbia' | 'washington';
 
-export type ShipClass = 'destroyer' | 'frigate' | 'landing' | 'carrier';
+export type ShipClass = 'destroyer' | 'frigate' | 'landing' | 'carrier' | 'submarine';
 
 interface HullSpec {
   length: number;
@@ -19,6 +19,7 @@ export const SHIP_HULLS: Record<ShipClass, HullSpec> = {
   frigate: { length: 134, beam: 16, freeboard: 7 },
   landing: { length: 210, beam: 30, freeboard: 18, sheer: 0.02 },
   carrier: { length: 304, beam: 38, freeboard: 17 },
+  submarine: { length: 170, beam: 13, freeboard: 3 },
 };
 
 /** Flared hull lofted from cross-sections: a raked bow that narrows to the waterline and a flat transom. */
@@ -91,6 +92,11 @@ const SHIP_MODELS: Record<ShipModelId, { length: number; beam: number }> = {
   burke: { length: 155, beam: 20 },
   lider: { length: 190, beam: 24 },
   sejong: { length: 166, beam: 21 },
+  hawaii: { length: 216, beam: 30 },
+  sovremenny: { length: 156, beam: 17 },
+  borei: { length: 158, beam: 10 },
+  columbia: { length: 158, beam: 9 },
+  washington: { length: 104, beam: 7 },
 };
 
 /** Naval paint: welded plates, salt and rust streaks, doors, and the black and red bands at the waterline. */

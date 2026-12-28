@@ -45,6 +45,35 @@ const grade = ({ sat = 1, gain = 1, mix = [0, 0, 0], amount = 0 }) => (r, g, b) 
 };
 
 /** Removes triangles that lie wholly inside any box. Boxes are [x0, y0, z0, x1, y1, z1] in metres, nose to -Z. */
+// Removes triangles whose texture is olive primer at the middle: the inner lining of a skin that is modelled twice.
+// Inside `boxes` near-black counts as well, for the gaps between the ribs of the lining.
+function cullPrimer(g, map, boxes) {
+  if (!map || !g.attributes.uv) return g;
+  const c = document.createElement('canvas'), w = (c.width = 1024), h = (c.height = 1024), x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(map.image, 0, 0, w, h);
+  const px = x.getImageData(0, 0, w, h).data, uv = g.attributes.uv, p = g.attributes.position, keep = [];
+  const olive = (u, v, dark) => {
+    const f = (a) => a - Math.floor(a), at = 4 * (Math.min(h - 1, Math.floor((map.flipY ? 1 - f(v) : f(v)) * h)) * w + Math.min(w - 1, Math.floor(f(u) * w)));
+    const [r, gr, b] = [px[at], px[at + 1], px[at + 2]];
+    if (dark && Math.max(r, gr, b) < 46) return true;
+    return r > 24 && Math.min(r, gr) > b * 1.22 && gr > r * 0.82;
+  };
+  for (let i = 0; i < uv.count; i += 3) {
+    const [u, v] = ['getX', 'getY'].map((k) => [0, 1, 2].map((j) => uv[k](i + j)));
+    const mid = ['getX', 'getY', 'getZ'].map((k) => (p[k](i) + p[k](i + 1) + p[k](i + 2)) / 3);
+    const dark = boxes.some((b) => mid.every((c, k) => c >= b[k] && c <= b[k + 3]));
+    let hits = 0;
+    for (const [a, q, s] of [[1 / 3, 1 / 3, 1 / 3], [0.6, 0.2, 0.2], [0.2, 0.6, 0.2], [0.2, 0.2, 0.6]]) hits += olive(u[0] * a + u[1] * q + u[2] * s, v[0] * a + v[1] * q + v[2] * s, dark);
+    if (hits < 2) keep.push(i, i + 1, i + 2);
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) {
+    const n = a.itemSize, d = new Float32Array(keep.length * n);
+    keep.forEach((k, j) => { for (let c = 0; c < n; c++) d[j * n + c] = a.getComponent(k, c); });
+    out.setAttribute(name, new THREE.BufferAttribute(d, n));
+  }
+  return out;
+}
 function cull(g, boxes) {
   const p = g.attributes.position, keep = [];
   const inside = (i, b) => [p.getX(i), p.getY(i), p.getZ(i)].every((v, k) => v >= b[k] && v <= b[k + 3]);
@@ -97,9 +126,23 @@ function dataMap(t, max) {
   const o = t.clone(); o.source = new THREE.Source(c); o.userData = { mimeType: 'image/jpeg' }; o.needsUpdate = true; return o;
 }
 
+/** three.js no longer reads this older material format, so its colour maps are carried over by hand. */
+const specGloss = (parser) => ({
+  name: 'KHR_materials_pbrSpecularGlossiness',
+  getMaterialType: () => null,
+  async extendMaterialParams(i, params) {
+    const e = parser.json.materials[i].extensions?.KHR_materials_pbrSpecularGlossiness;
+    if (!e) return;
+    const [r, g, b, a] = e.diffuseFactor ?? [1, 1, 1, 1];
+    params.color = new THREE.Color().setRGB(r, g, b, THREE.LinearSRGBColorSpace);
+    params.opacity = a;
+    if (e.diffuseTexture) await parser.assignTexture(params, 'map', e.diffuseTexture, THREE.SRGBColorSpace);
+  },
+});
+
 window.bake = async (url, cfg) => {
   await MeshoptSimplifier.ready;
-  const { scene } = await new GLTFLoader().loadAsync(url);
+  const { scene } = await new GLTFLoader().register(specGloss).loadAsync(url);
   scene.updateMatrixWorld(true);
   if (cfg.opaque) scene.traverse((o) => { if (o.isMesh) Object.assign(o.material, { transparent: false, opacity: 1, alphaTest: 0 }); });
   const drop = cfg.drop ? new RegExp(cfg.drop, 'i') : null;
@@ -147,7 +190,7 @@ window.bake = async (url, cfg) => {
   // Centre line comes from the median span midpoint so that asymmetric probes do not shift the jet.
   const size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
   const scale = cfg.length ? cfg.length / size.z : 1;
-  const fit = new THREE.Matrix4().makeScale(scale, scale, scale).multiply(new THREE.Matrix4().makeTranslation(-ctr.x, cfg.ground ? -box.min.y : cfg.keepY ? -(cfg.lower ?? 0) / scale : -ctr.y, -ctr.z));
+  const fit = new THREE.Matrix4().makeScale(scale, scale, scale).multiply(new THREE.Matrix4().makeTranslation(-ctr.x, cfg.ground ? -box.min.y - (cfg.lower ?? 0) / scale : cfg.keepY ? -(cfg.lower ?? 0) / scale : -ctr.y, -ctr.z));
   const groups = new Map(), fn = cfg.grade ? grade(cfg.grade) : null, tinted = new Map();
   for (const { g, m } of meshes) {
     const key = [m.color.getHexString(), m.map?.source.uuid, m.transparent, m.opacity.toFixed(2), m.side, m.map?.wrapS, m.normalMap?.source.uuid].join();
@@ -176,7 +219,7 @@ window.bake = async (url, cfg) => {
     n.setAttribute('position', g.attributes.position); n.setAttribute('normal', g.attributes.normal);
     if (m.map && g.attributes.uv) n.setAttribute('uv', g.attributes.uv);
     if (g.index) n.setIndex(g.index);
-    const flat = n.index ? n.toNonIndexed() : n, kept = cfg.cull ? cull(flat, cfg.cull) : flat;
+    const flat = n.index ? n.toNonIndexed() : n, cut = cfg.cull ? cull(flat, cfg.cull) : flat, kept = cfg.primer ? cullPrimer(cut, m.map, cfg.primer) : cut;
     if (cfg.warp) warp(kept, cfg.warp);
     if (cfg.raise) raise(kept, cfg.raise);
     if (kept.attributes.position.count) groups.get(key).geos.push(kept);

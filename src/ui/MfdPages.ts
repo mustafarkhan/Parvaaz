@@ -28,7 +28,7 @@ type Ctx = CanvasRenderingContext2D;
 
 function text(ctx: Ctx, s: string, x: number, y: number, col = WHITE, px = 20, align: CanvasTextAlign = 'left'): void {
   ctx.fillStyle = col;
-  ctx.font = `600 ${px}px "JetBrains Mono", Menlo, Consolas, monospace`;
+  ctx.font = `600 ${px}px "Saira Semi Condensed", Arial, sans-serif`;
   ctx.textAlign = align;
   ctx.fillText(s, x, y);
 }

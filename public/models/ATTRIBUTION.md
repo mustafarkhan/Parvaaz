@@ -6,9 +6,10 @@
 > shipping a commercial build.
 
 > [!CAUTION]
-> **Do not distribute `j-20.glb`, `j-35.glb` or `jf-17.glb`.** Their Sketchfab pages carry Creative Commons licences,
+> **Do not distribute `j-20.glb`, `j-35.glb`, `jf-17.glb` or `units/sovremenny.glb`.** Their Sketchfab pages carry Creative Commons licences,
 > but the uploaders say the models come from other games: Modern Warships (`j-20.glb`) and War Thunder (`j-35.glb`,
 > `jf-17.glb`). An uploader cannot license another company's work, so these must be replaced before the game is shared.
+> The page of `units/sovremenny.glb` is likewise flagged as taken from another game.
 
 ## 1. Sketchfab PBR aircraft by `bohmerang` — CC BY-NC-SA 4.0 (non-commercial)
 Created by **[bohmerang](https://sketchfab.com/bohmerang)** under
@@ -49,7 +50,6 @@ meshes thinned.
 | `units/shorad.glb` | [BTR 80](https://sketchfab.com/models/004c8509eb1e4aad8093eba9b4707e79), repainted; the gun and missile turret is first-party | [davidbroutian](https://sketchfab.com/davidbroutian) |
 | `units/lider.glb` | [Lider-class Destroyer](https://sketchfab.com/models/dc650194765848f2a9cf5def8518ec73), repainted grey | [DenisGLabrecque](https://sketchfab.com/DenisGLabrecque) |
 | `units/sejong.glb` | [Sejong the Great](https://sketchfab.com/models/53fe4b88a9df4fefb5c1fe40df02666f), sea removed, repainted, hull number painted out | [snrnsrk5](https://sketchfab.com/snrnsrk5) |
-| `units/carrier_us.glb` | [Gerald Ford Aircraft Carrier](https://sketchfab.com/models/324120997379466caad30917911bcd8b) | [Uxxman](https://sketchfab.com/Uxxman) |
 | `units/carrier_cn.glb` | [Aircraft carrier](https://sketchfab.com/models/d82f913d5d3e47129ad5676856b7b41b) | [huangzf](https://sketchfab.com/huangzf) |
 
 ### Air defences
@@ -86,7 +86,7 @@ also rebuild older `j-20.glb`, `j-35.glb`, `j-10c.glb` and `jf-17.glb` files: ru
 
 ## 6. Sketchfab models under CC BY 4.0
 Used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), obtained through the
-[Objaverse](https://huggingface.co/datasets/allenai/objaverse) dataset, or directly from Sketchfab for the last four. Changed by `tools/bake/bake_models.mjs`:
+[Objaverse](https://huggingface.co/datasets/allenai/objaverse) dataset, or directly from Sketchfab for the later ones. Changed by `tools/bake/bake_models.mjs`:
 turned to a common heading, scaled to real length, landing gear and ground equipment removed, colours adjusted,
 parts merged.
 
@@ -97,7 +97,6 @@ parts merged.
 | `su-25.glb` | [SU-25](https://sketchfab.com/3d-models/su-25-9ef5e164315b4375b207b0102b0cc288) | [manilov.ap](https://sketchfab.com/manilov.ap) |
 | `mig-29.glb` | [Mig29](https://sketchfab.com/3d-models/mig29-824b341826474fa483dcbc0fa3b15fb0) | [manilov.ap](https://sketchfab.com/manilov.ap) |
 | `mig-31.glb` | [Mig31](https://sketchfab.com/3d-models/mig31-61911bc14a1445359e2f1847717b4bb6) | [manilov.ap](https://sketchfab.com/manilov.ap) |
-| `tu-22m.glb` | [TU26](https://sketchfab.com/3d-models/tu26-52e40c8b03224f1bbba836965520a362) | [manilov.ap](https://sketchfab.com/manilov.ap) |
 | `gripen.glb` | [Jas39](https://sketchfab.com/3d-models/jas39-6a6bbbdd608b4980950835d2c72e3858) | [manilov.ap](https://sketchfab.com/manilov.ap) |
 | `mirage-2000.glb` | [Mirage2000](https://sketchfab.com/3d-models/mirage2000-3efefc5b6230418eb5d39a4afcb95657) | [manilov.ap](https://sketchfab.com/manilov.ap) |
 | `b-2.glb` | [B2](https://sketchfab.com/3d-models/b2-a9be2ca923aa44809194613209810d06) | [manilov.ap](https://sketchfab.com/manilov.ap) |
@@ -106,10 +105,32 @@ parts merged.
 | `j-35.glb` | [J-35 Blue Shark with PL-12A](https://sketchfab.com/3d-models/j-35-blue-shark-with-pl-12a-b0bd012bc5f2433da52aa0ee8069ab64) | [Jeyhun1985](https://sketchfab.com/Jeyhun1985) |
 | `jf-17.glb` | [JF-17 Thunder with LS-6](https://sketchfab.com/3d-models/jf-17-thunder-with-ls-6-10ee4421a360468ebc21c65bdb780c06) | [Jeyhun1985](https://sketchfab.com/Jeyhun1985) |
 | `j-10c.glb` | [Chengdu J10 "Vigorous Dragon"](https://sketchfab.com/3d-models/chengdu-j10-vigorous-dragon-34f51c64fb0245aa8da8336e5346adcf) | [andertan](https://sketchfab.com/andertan) |
-| `su-30.glb` | [Sukhoi Su-30 flanker c](https://sketchfab.com/3d-models/sukhoi-su-30-flanker-c-92ca062c90fd45ffb6ce8144dc46004a) | [andertan](https://sketchfab.com/andertan) |
+| `fa-18.glb` | [Boeing F/A-18E/F "Super Hornet"](https://sketchfab.com/3d-models/boeing-fa-18ef-super-hornet-f71e9fea01e24fea9b1b380161d21d38) | [andertan](https://sketchfab.com/andertan) |
+| `tu-148.glb` | [TU-148 Long Range Interceptor](https://sketchfab.com/3d-models/tu-148-long-range-interceptor-b9e7a67cf726485da1493545fccce557) | [Tim Samedov](https://sketchfab.com/citizensnip) |
+| `tu-95.glb` | [Tu-95M with RDS-37](https://sketchfab.com/3d-models/tu-95m-with-rds-37-ffac9bf027094f85a877a231941baa4f) | [Jeyhun1985](https://sketchfab.com/Jeyhun1985) |
+| `units/hawaii.glb` | [USS Hawaii CSGN-01 "Strike Cruiser 2000"](https://sketchfab.com/3d-models/uss-hawaii-csgn-01-strike-cruiser-2000-606c7b3fd1b9474ab68447141f26d801) | [Pippa](https://sketchfab.com/Planetrix23) |
+| `units/carrier_us.glb` | [USS John F. Kennedy CVN-79 Aircraft Carrier](https://sketchfab.com/3d-models/uss-john-f-kennedy-cvn-79-aircraft-carrier-0fdb3a3c113e4be9bce3a66794e54338) | [Muhamad Mirza Arrafi](https://sketchfab.com/MirzaArrafiERV_45) |
+| `units/sovremenny.glb` | [Sovremenny-class destroyer](https://sketchfab.com/3d-models/sovremenny-class-destroyer-bff5725e43b44a7595827c50b0b5f5cd) | [42manako](https://sketchfab.com/42manako) |
+| `units/borei.glb` | [Borei-Class Submarine](https://sketchfab.com/3d-models/borei-class-submarine-80a428b3d5024006b509ef1bcf013bd4) | [Anonuser383583934](https://sketchfab.com/TnTmachine2011) |
+| `units/columbia.glb` | [Columbia-class Submarine (SSBN-826)](https://sketchfab.com/3d-models/columbia-class-submarine-ssbn-826-c20eba8d112a4260b076036012fda80a) | [Anonuser383583934](https://sketchfab.com/TnTmachine2011) |
+| `units/washington.glb` | [SSBN 598 George Washington](https://sketchfab.com/3d-models/ssbn-598-george-washington-ea9853857fbe4ccfb2d5c0786ae51130) | [Jeyhun1985](https://sketchfab.com/Jeyhun1985) |
+| `units/hq19.glb` | [hq 19 air defence system](https://sketchfab.com/3d-models/hq-19-air-defence-system-a1e765bed9814e7cafda462e9dfd8c68) | [Chenzoss](https://sketchfab.com/Chenzoss) |
+| `units/arrow3.glb` | [Israels Arrow-3 Missile Defense System](https://sketchfab.com/3d-models/israels-arrow-3-missile-defense-system-8da85bde4ad34980befc9f8dbd148b08) | [Chenzoss](https://sketchfab.com/Chenzoss) |
+
+The ribs and lining inside `tu-95.glb` are removed, along with its propeller blades, which the game draws itself.
 
 `j-35.glb` and `jf-17.glb` are also thinned to fewer triangles. `j-10c.glb` has its nose changed from the J-10A to the
 J-10C: pitot boom and splitter plate removed, bump intake and infrared sensor added.
+
+### Under the Sketchfab Standard licence
+These two are not Creative Commons. The [Sketchfab Standard licence](https://sketchfab.com/licenses) allows use inside a
+game, but not passing on the model files themselves. The titles name the game WARNO, so check where they come from
+before any release.
+
+| File | Title | Author |
+|---|---|---|
+| `su-30.glb` | [Su-30SM Air-to-Air, Russian Air Force (WARNO)](https://sketchfab.com/3d-models/su-30sm-air-to-air-russian-air-force-warno-a4add4bd6da340d19ff5f2bd34a64f45) | [rran81](https://sketchfab.com/rran81) |
+| `tu-22m.glb` | [Tu-22M3 Backfire, Russian Air Force (WARNO)](https://sketchfab.com/3d-models/tu-22m3-backfire-russian-air-force-warno-64df56ecff0945a9b6419083c4ee48fb) | [rran81](https://sketchfab.com/rran81) |
 
 ## 7. Terrain (`public/terrain`)
 - **Colour:** [Sentinel-2 cloudless](https://s2maps.eu) by [EOX IT Services GmbH](https://eox.at) (contains modified
@@ -125,3 +146,7 @@ J-10C: pitot boom and splitter plate removed, bump intake and infrared sensor ad
 `public/ground/` is packed by `tools/bake/bake_ground.py` from five Poly Haven scans, all CC0:
 Aerial Rocks 02, Aerial Grass Rock, Snow Field Aerial and Aerial Beach 01 (Rob Tuytel), and
 Cliff Side (James Ray Cock, Jenelle van Heerden, Dario Barresi).
+
+## Fonts
+
+`public/fonts/` holds Saira Semi Condensed under the SIL Open Font Licence 1.1 (`public/fonts/OFL.txt`).
