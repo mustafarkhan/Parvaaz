@@ -596,6 +596,23 @@ export function createVaporMaterial(): THREE.ShaderMaterial {
  * spreads until the whole sky is black. These edits stop bad values at both places they can enter.
  * Bits are tested directly because Metal's fast-math may optimise isnan() away.
  */
+/** Anything closer than this is the player's own jet, cockpit or a passing object. */
+const CLOUD_NEAR_M = '90.0';
+
+/**
+ * Clouds are ray-marched in large blocks, so a jet in the depth buffer leaves a blocky hole around itself.
+ * The march therefore ignores near objects, and this keeps clouds off them at full resolution instead.
+ */
+export function keepCloudsOffNearObjects(aerialPerspectiveShader: string): string {
+  const from = 'vec4 overlay = texture(overlayBuffer, uv);';
+  if (!aerialPerspectiveShader.includes(from)) throw new Error('Aerial perspective shader changed: cannot mask clouds');
+  return aerialPerspectiveShader.replace(
+    from,
+    `${from}
+  if (getViewZ(reverseLogDepth(readDepthValue(depthBuffer, uv), cameraNear, cameraFar)) > -${CLOUD_NEAR_M}) overlay = vec4(0.0);`
+  );
+}
+
 export function guardCloudShader(fragmentShader: string, stage: 'march' | 'resolve'): string {
   const helper = `
 bool cloudBad(const vec4 v) {
@@ -605,7 +622,14 @@ bool cloudBad(const vec4 v) {
 `;
   const edits: Array<[string, string]> =
     stage === 'march'
-      ? [['outputColor = color;', 'outputColor = cloudBad(color) ? vec4(0.0) : clamp(color, vec4(0.0), vec4(64.0));']]
+      ? [
+          ['outputColor = color;', 'outputColor = cloudBad(color) ? vec4(0.0) : clamp(color, vec4(0.0), vec4(64.0));'],
+          [
+            'return -viewZ / dot(rayDirection, vCameraDirection);',
+            `if (viewZ > -${CLOUD_NEAR_M}) { viewZ = 0.0; return 0.0; }
+    return -viewZ / dot(rayDirection, vCameraDirection);`,
+          ],
+        ]
       : [
           ['outputColor = clippedColor;', 'outputColor = cloudBad(clippedColor) ? currentColor : clippedColor;'],
           [

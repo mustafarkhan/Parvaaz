@@ -26,6 +26,7 @@ import { createModelInstance } from './ModelLibrary';
 import {
   createPbrTerrainMaterial,
   guardCloudShader,
+  keepCloudsOffNearObjects,
   createPbrWaterMaterial,
   TerrainUniforms,
 } from '../shaders/SimShaders';
@@ -296,6 +297,8 @@ export class TheaterWorld {
       sun: true,
       moon: false,
     });
+    const aerial = this.aerialPerspective as unknown as { getFragmentShader(): string; setFragmentShader(s: string): void };
+    aerial.setFragmentShader(keepCloudsOffNearObjects(aerial.getFragmentShader()));
 
     // 3. Takram Volumetric CloudsEffect (default 'medium' temporal-upscaled = 60-95+ FPS on MacBooks!)
     this.cloudsEffect = new CloudsEffect(camera);
