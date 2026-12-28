@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addAirframeDetail } from './AirframeDetail';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { TacticalDirector } from '../combat/TacticalDirector';
 import { createAfterburnerMaterial, createVaporMaterial } from '../shaders/SimShaders';
@@ -106,6 +107,7 @@ export class F22Model {
         model.position.set(0, spec.yOffset, spec.zOffset);
         wrapper.add(model);
 
+        addAirframeDetail(model);
         const landingOn: THREE.Object3D[] = [];
         const landingOff: THREE.Object3D[] = [];
         const canopyMeshes: THREE.Mesh[] = [];

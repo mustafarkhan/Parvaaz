@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { addAirframeDetail } from '../aircraft/AirframeDetail';
 import { PLAYABLE_AIRCRAFT, PlayableAircraftSpec } from '../aircraft/AircraftRegistry';
 import {
   AircraftId,
@@ -568,6 +569,7 @@ export class TacticalDirector {
           const wrap = new THREE.Group();
           const m = gltf.scene;
           m.scale.setScalar(spec.scale);
+          addAirframeDetail(m);
           m.rotation.y = Math.PI / 2;
           m.position.set(0, spec.yOffset, spec.zOffset);
           m.traverse((o) => {
