@@ -208,6 +208,8 @@ export interface VectorEntity {
   ncwNodeRole?: 'awacs' | 'jtac' | 'iads_c2' | 'ew_node' | 'friendly_sam' | 'surface_force';
   aircraftGlbKey?: AircraftId;
   adsBaseRangeM?: number;
+  /** Set on friendly batteries that shoot down missiles instead of aircraft. */
+  missileShield?: 'low' | 'high';
   ewJammingActive?: boolean;
   ewJamRadiusM?: number;
   jammedByPlayer?: boolean;

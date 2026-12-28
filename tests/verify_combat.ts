@@ -180,6 +180,27 @@ const rate = (n: number, trial: () => boolean) => {
 }
 
 {
+  const shield = (role: 'low' | 'high' | null, alt: number) =>
+    rate(16, () => {
+      const { c, p } = setup('f16', alt);
+      if (role)
+        c.spawnVector({ callsign: 'S', typeLabel: role === 'low' ? 'IRON DOME' : 'THAAD', faction: 'friendly', kind: 'sam', missileShield: role, position: new THREE.Vector3(900, 4, -2500), headingDeg: 0, speedMps: 0 });
+      const v = target(c, 'sam', [0, 4, -11000]);
+      v.fireCooldown = 0.1;
+      v.roundsLeft = 1;
+      run(c, p, 30, { until: () => p.hp < p.maxHp });
+      return p.hp < p.maxHp;
+    });
+  const bare = shield(null, 3500);
+  const dome = shield('low', 3500);
+  const bareHigh = shield(null, 6000);
+  const thaad = shield('high', 6000);
+  const pct = (n: number) => `${Math.round(n * 100)}%`;
+  check(dome < bare * 0.6, 'Iron Dome shoots down missiles aimed at a jet overhead', `hits ${pct(bare)} to ${pct(dome)}`);
+  check(thaad < bareHigh * 0.65, 'THAAD shoots down missiles aimed at a high-flying jet', `hits ${pct(bareHigh)} to ${pct(thaad)}`);
+}
+
+{
   const { c, p } = setup('f16', 4000);
   const v = target(c, 'sam', [0, 4, -11000]);
   v.fireCooldown = 5;

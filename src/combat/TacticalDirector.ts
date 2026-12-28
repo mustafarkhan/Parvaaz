@@ -111,6 +111,23 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
 ];
 
+/** A friendly missile flying at an enemy missile. */
+interface Interceptor {
+  mesh: THREE.Object3D;
+  velocity: THREE.Vector3;
+  targetId: string;
+  shield: (typeof MISSILE_SHIELDS)[keyof typeof MISSILE_SHIELDS];
+  age: number;
+  trailFrom: THREE.Vector3;
+  battery: string;
+}
+
+/** Iron Dome covers low altitude nearby; THAAD reaches further but only up high. */
+const MISSILE_SHIELDS = {
+  low: { reachM: 8500, minAltM: 0, maxAltM: 7000, rounds: 20, reloadSec: 5, pk: 0.7, accel: 420, topSpeed: 1500 },
+  high: { reachM: 17000, minAltM: 1500, maxAltM: 40000, rounds: 8, reloadSec: 13, pk: 0.65, accel: 700, topSpeed: 2300 },
+} as const;
+
 interface OpforPackageConfig {
   id: OpforPresetId;
   label: string;
@@ -163,7 +180,7 @@ export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
     ewLabel: 'JN-1101 BROADBAND EW',
     longSamLabel: 'HQ-9B LONG-RANGE ADS',
     longSamRangeM: 20500,
-    medSamLabel: 'HQ-16FE MEDIUM SAM',
+    medSamLabel: 'HQ-11 (FM-3000) MEDIUM SAM',
     medSamRangeM: 13800,
     shoradLabel: 'PGZ-09 / HQ-17A SHORAD',
     tankLabel: 'ZTZ-99A MAIN BATTLE TANK',
@@ -325,6 +342,9 @@ export class TacticalDirector {
   private pendingJets = new Set<AircraftId>();
   private glbCache = new Map<AircraftId, THREE.Group>();
   private unitGlbCache = new Map<string, THREE.Group>();
+  private readonly unitLoader = new GLTFLoader();
+  private requestedUnits = new Set<string>();
+  private interceptors: Interceptor[] = [];
   private unitTintMats = new Map<string, THREE.MeshStandardMaterial>();
   private static readonly UNIT_GLB_KEYS = [
     'awacs',
@@ -506,9 +526,14 @@ export class TacticalDirector {
 
   private preloadUnitGlbs(): void {
     if (typeof window === 'undefined') return;
-    const loader = new GLTFLoader();
-    for (const key of TacticalDirector.UNIT_GLB_KEYS) {
-      loader.load(
+    for (const key of TacticalDirector.UNIT_GLB_KEYS) this.requestUnitGlb(key);
+  }
+
+  /** Air defence batteries are fetched when one first appears in a mission. */
+  private requestUnitGlb(key: string): void {
+    if (typeof window === 'undefined' || this.requestedUnits.has(key)) return;
+    this.requestedUnits.add(key);
+    this.unitLoader.load(
         `/models/units/${key}.glb`,
         (gltf) => {
           gltf.scene.traverse((o) => {
@@ -523,9 +548,8 @@ export class TacticalDirector {
           this.unitGlbCache.set(key, gltf.scene);
         },
         undefined,
-        () => {}
+        () => this.requestedUnits.delete(key)
       );
-    }
   }
 
   /** Jets are fetched when one first appears in a mission, not all at startup. */
@@ -579,6 +603,8 @@ export class TacticalDirector {
     for (const m of this.munitions) {
       if (m.mesh) this.group.remove(m.mesh);
     }
+    for (const i of this.interceptors) this.group.remove(i.mesh);
+    this.interceptors = [];
     for (const w of this.wrecks) this.group.remove(w.mesh);
     this.wrecks = [];
     this.vectors = [];
@@ -688,6 +714,32 @@ export class TacticalDirector {
       speedMps: 0,
     });
 
+    const hdg = THREE.MathUtils.degToRad(playerHeadingDeg);
+    for (const site of [
+      { callsign: 'SHIELD IRON DOME', typeLabel: 'IRON DOME BATTERY', rwrCode: 'ID', shield: 'low', ahead: 2600, right: 1000 },
+      { callsign: 'SENTINEL THAAD', typeLabel: 'THAAD BATTERY', rwrCode: 'TH', shield: 'high', ahead: -1200, right: 1900 },
+    ] as const) {
+      const spot = this.findDryGroundSpot(
+        playerPos.x + Math.sin(hdg) * site.ahead + Math.cos(hdg) * site.right,
+        playerPos.z - Math.cos(hdg) * site.ahead + Math.sin(hdg) * site.right,
+        true,
+        sampleTerrain,
+        waterLevelM
+      );
+      this.spawnVector({
+        callsign: site.callsign,
+        typeLabel: site.typeLabel,
+        rwrCode: site.rwrCode,
+        faction: 'friendly',
+        kind: 'sam',
+        missileShield: site.shield,
+        adsBaseRangeM: MISSILE_SHIELDS[site.shield].reachM,
+        position: spot.add(new THREE.Vector3(0, 4, 0)),
+        headingDeg: playerHeadingDeg,
+        speedMps: 0,
+      });
+    }
+
     const friendlyArmorPos = this.findDryGroundSpot(
       playerPos.x - 750,
       playerPos.z - 3900,
@@ -750,6 +802,7 @@ export class TacticalDirector {
     ncwNodeRole?: VectorEntity['ncwNodeRole'];
     aircraftGlbKey?: AircraftId;
     adsBaseRangeM?: number;
+    missileShield?: VectorEntity['missileShield'];
     ewJammingActive?: boolean;
     ewJamRadiusM?: number;
     position: THREE.Vector3;
@@ -813,7 +866,7 @@ export class TacticalDirector {
       isGround,
       isNaval,
       roundsLeft:
-        opts.kind === 'ship' ? 24 : opts.kind === 'sam' ? 8 : opts.kind === 'shorad' ? 60 : opts.kind === 'fighter' ? 4 : undefined,
+        opts.missileShield ? MISSILE_SHIELDS[opts.missileShield].rounds : opts.kind === 'ship' ? 24 : opts.kind === 'sam' ? 8 : opts.kind === 'shorad' ? 60 : opts.kind === 'fighter' ? 4 : undefined,
       flaresLeft: opts.kind === 'fighter' ? 14 : 0,
       radarSilentSec: 0,
       pointDefenceCooldown: 0,
@@ -821,6 +874,7 @@ export class TacticalDirector {
       ncwNodeRole: opts.ncwNodeRole,
       aircraftGlbKey: opts.aircraftGlbKey,
       adsBaseRangeM: opts.adsBaseRangeM ?? (opts.kind === 'ship' ? 15500 : opts.kind === 'sam' ? 19500 : opts.kind === 'shorad' ? 4600 : 0),
+      missileShield: opts.missileShield,
       ewJammingActive: opts.ewJammingActive ?? opts.kind === 'ew_jammer',
       ewJamRadiusM: opts.ewJamRadiusM ?? (opts.kind === 'ew_jammer' ? 20500 : opts.ewJammingActive ? 11500 : 0),
       jammedByPlayer: false,
@@ -937,6 +991,31 @@ export class TacticalDirector {
         bestX = tx;
         bestZ = tz;
         bestY = ty;
+      }
+    }
+    // Batteries need level ground, or the hillside swallows half the launchers.
+    if (preferRidge && bestY > waterLevelM + 10) {
+      const relief = (x: number, z: number, y: number): number => {
+        let worst = 0;
+        for (let a = 0; a < 6; a++) worst = Math.max(worst, Math.abs(sampleTerrain(x + Math.cos(a * 1.05) * 20, z + Math.sin(a * 1.05) * 20) - y));
+        return worst;
+      };
+      const cx = bestX;
+      const cz = bestZ;
+      let flattest = relief(cx, cz, bestY);
+      for (let k = 1; k < 160 && flattest > 2; k++) {
+        const r = 28 * Math.sqrt(k) * 2.2;
+        const tx = cx + Math.cos(k * 2.4) * r;
+        const tz = cz + Math.sin(k * 2.4) * r;
+        const ty = sampleTerrain(tx, tz);
+        if (ty <= waterLevelM + 10) continue;
+        const rel = relief(tx, tz, ty);
+        if (rel < flattest) {
+          flattest = rel;
+          bestX = tx;
+          bestZ = tz;
+          bestY = ty;
+        }
       }
     }
     // Out at sea: look further for the nearest island rather than parking vehicles on the water.
@@ -1144,10 +1223,11 @@ export class TacticalDirector {
   private createRevetmentPad(radius: number, colorHex = 0x3b3a32): THREE.Mesh {
     // Earthen / concrete revetment pad blending ground vehicles smoothly into terrain!
     const pad = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 0.86, radius * 1.15, 3.2, 16),
+      // A wide, gentle skirt so the pad reads as an earth bank on sloping ground.
+      new THREE.CylinderGeometry(radius * 0.95, radius * 2, 7, 40),
       new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.92, metalness: 0.04 })
     );
-    pad.position.y = -2.2;
+    pad.position.y = -4.1;
     pad.receiveShadow = true;
     pad.userData.keepWithGlb = true;
     return pad;
@@ -1167,16 +1247,25 @@ export class TacticalDirector {
     const sandTint = 0x8a7f5e;
     switch (kind) {
       case 'sam': {
-        const tint = friendly || typeLabel.includes('PATRIOT') || typeLabel.includes('NASAMS') ? sandTint : undefined;
-        return [
-          { key: 'sam_radar', pos: [0, -0.6, 4], tint },
-          { key: 'sam_launcher', pos: [-11, -0.6, -6], rotY: 0.35, tint },
-          { key: 'sam_launcher', pos: [11, -0.6, -6], rotY: -0.35, tint },
+        const has = (name: string): boolean => typeLabel.includes(name);
+        const site = (radar: string, left: string, right = left, tint?: number) => [
+          { key: radar, pos: [0, -0.6, 4] as [number, number, number], tint },
+          { key: left, pos: [-11, -0.6, -6] as [number, number, number], rotY: 0.35, tint },
+          { key: right, pos: [11, -0.6, -6] as [number, number, number], rotY: -0.35, tint },
         ];
+        if (has('IRON DOME')) return site('iron_dome_truck', 'iron_dome');
+        if (has('THAAD')) return site('sam_radar', 'thaad', 'thaad', undefined).map((p) => (p.key === 'sam_radar' ? { ...p, tint: sandTint } : p));
+        if (has('S-400')) return site('s400_radar', 's400_tel', has('HQ-9') ? 'hq9' : 's400_tel');
+        if (has('HQ-9')) return site('sam_radar', 'hq9');
+        // One HQ-11 vehicle carries its own radar and missiles.
+        if (has('HQ-11')) return [{ key: 'hq11', pos: [0, -0.6, 0] }];
+        if (has('BUK')) return site('sam_radar', 'sam_launcher');
+        if (has('NASAMS')) return site('sam_radar', 'iron_dome');
+        return site('sam_radar', 'iron_dome_truck', 'iron_dome_truck', sandTint);
       }
       case 'c2_radar':
         return [
-          { key: 'sam_radar', pos: [0, -0.6, 2], scale: 1.5 },
+          typeLabel.includes('91N6') ? { key: 's400_radar', pos: [0, -0.6, 2] } : { key: 'sam_radar', pos: [0, -0.6, 2], scale: 1.5 },
           { key: 'truck', pos: [13, -0.6, -4], rotY: 0.5 },
         ];
       case 'ew_jammer':
@@ -1247,6 +1336,7 @@ export class TacticalDirector {
     fallback: THREE.Object3D,
     parts: Array<{ key: string; pos: [number, number, number]; rotY?: number; scale?: number; tint?: number }>
   ): void {
+    for (const p of parts) this.requestUnitGlb(p.key);
     const ready = () => parts.every((p) => this.unitGlbCache.has(p.key));
     const build = () => {
       for (const p of parts) {
@@ -1277,7 +1367,7 @@ export class TacticalDirector {
         build();
       }
     }, 300);
-    setTimeout(() => clearInterval(timer), 15000);
+    setTimeout(() => clearInterval(timer), 60000);
   }
 
   private createVectorMesh(
@@ -1799,6 +1889,7 @@ export class TacticalDirector {
 
     this.space.update(dt);
     this.updateHostileCounterspace(dt, Boolean(enemyC2));
+    this.updateInterceptors(dt);
     this.playerExposedSec = Math.max(0, this.playerExposedSec - dt);
     // Beyond line of sight the AWACS picture arrives over the satellite relay.
     const awacsInSight = Boolean(awacs) && awacs!.position.distanceTo(player.position) < 18000;
@@ -2487,6 +2578,74 @@ export class TacticalDirector {
     }
   }
 
+  /** Iron Dome and THAAD fire at enemy missiles aimed at the player or allies, one interceptor each. */
+  private updateMissileShield(v: VectorEntity, dt: number): void {
+    v.pointDefenceCooldown = Math.max(0, (v.pointDefenceCooldown ?? 0) - dt);
+    if (v.pointDefenceCooldown > 0 || !v.missileShield || (v.roundsLeft ?? 0) <= 0) return;
+    const s = MISSILE_SHIELDS[v.missileShield];
+    const inbound = this.munitions.find((m) => {
+      if (!m.alive || m.faction !== 'hostile' || m.age < 1.5) return false;
+      if (m.kind !== 'SAM' && m.kind !== 'AIM120' && m.kind !== 'AIM9X') return false;
+      const alt = m.position.y - v.position.y;
+      return (
+        alt >= s.minAltM &&
+        alt <= s.maxAltM &&
+        m.position.distanceTo(v.position) < s.reachM &&
+        !this.interceptors.some((i) => i.targetId === m.id)
+      );
+    });
+    if (!inbound) return;
+    v.pointDefenceCooldown = s.reloadSec;
+    v.roundsLeft = (v.roundsLeft ?? 1) - 1;
+    const mesh = createMissileModel(v.missileShield === 'high' ? 'long' : 'medium');
+    mesh.position.copy(v.position).add(new THREE.Vector3(0, 6, 0));
+    this.group.add(mesh);
+    this.interceptors.push({
+      mesh,
+      velocity: inbound.position.clone().sub(mesh.position).normalize().add(new THREE.Vector3(0, 0.6, 0)).normalize().multiplyScalar(160),
+      targetId: inbound.id,
+      shield: s,
+      age: 0,
+      trailFrom: mesh.position.clone(),
+      battery: v.callsign,
+    });
+    this.pushRadio(v.callsign, '<< Interceptor away on the missile inbound to you. >>', 'info', 'ALLIED ADS');
+  }
+
+  private updateInterceptors(dt: number): void {
+    this.interceptors = this.interceptors.filter((i) => {
+      i.age += dt;
+      const m = this.munitions.find((x) => x.id === i.targetId && x.alive);
+      const pos = i.mesh.position;
+      if (!m || i.age > 22) {
+        this.group.remove(i.mesh);
+        return false;
+      }
+      const speed = Math.min(i.shield.topSpeed, i.velocity.length() + i.shield.accel * dt);
+      const range = pos.distanceTo(m.position);
+      const closing = i.velocity.clone().sub(m.velocity).dot(m.position.clone().sub(pos)) / Math.max(1, range);
+      const lead = Math.min(6, range / Math.max(300, closing));
+      const want = m.position.clone().addScaledVector(m.velocity, lead).sub(pos).normalize();
+      i.velocity.normalize().lerp(want, Math.min(1, dt * 3.5)).normalize().multiplyScalar(speed);
+      const prev = pos.clone();
+      pos.addScaledVector(i.velocity, dt);
+      i.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), i.velocity.clone().normalize());
+      this.effects.missileTrail(i.trailFrom, pos, 1, i.age < 7);
+      i.trailFrom.copy(pos);
+      if (this.distanceSegmentToPoint(prev, pos, m.position) > 45) return true;
+      // Reached the missile: one try.
+      this.group.remove(i.mesh);
+      this.effects.explosion(pos, 9);
+      if (Math.random() < i.shield.pk) {
+        this.destroyMunition(m);
+        this.pushRadio(i.battery, '<< Inbound missile destroyed. >>', 'kill', 'ALLIED ADS');
+      } else {
+        this.pushRadio(i.battery, '<< Interceptor missed. Defend yourself! >>', 'warn', 'ALLIED ADS');
+      }
+      return false;
+    });
+  }
+
   /** Emission control. Batteries cued by a command radar stay dark until needed and duck incoming ARMs. */
   private updateEmissions(v: VectorEntity, dt: number, dist: number, effRange: number): void {
     v.radarSilentSec = Math.max(0, (v.radarSilentSec ?? 0) - dt);
@@ -2597,6 +2756,8 @@ export class TacticalDirector {
               this.fireShoradAaaBurst(v, player);
             }
           }
+        } else if (v.missileShield) {
+          this.updateMissileShield(v, dt);
         } else if (v.faction === 'friendly' && v.kind === 'sam' && v.fireCooldown <= 0) {
           // Friendly Patriot PAC-3 battery engages intruding hostile aircraft within 18.5 km!
           const intruder = this.vectors.find(

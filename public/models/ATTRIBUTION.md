@@ -50,6 +50,23 @@ meshes thinned.
 | `units/carrier_us.glb` | [Gerald Ford Aircraft Carrier](https://sketchfab.com/models/324120997379466caad30917911bcd8b) | [Uxxman](https://sketchfab.com/Uxxman) |
 | `units/carrier_cn.glb` | [Aircraft carrier](https://sketchfab.com/models/d82f913d5d3e47129ad5676856b7b41b) | [huangzf](https://sketchfab.com/huangzf) |
 
+### Air defences
+Turned, scaled, thinned and stored with smaller textures by `tools/bake/bake_models.mjs`. The HQ-9 launch tubes are raised to firing position.
+
+| File | Title | Author | Licence |
+|---|---|---|---|
+| `units/hq9.glb` | [china hq 9 defence system](https://sketchfab.com/3d-models/china-hq-9-defence-system-cc99a75021604283b6ecc2289d8b6a4e) | [Chenzoss](https://sketchfab.com/Chenzoss) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `units/thaad.glb` | [Terminal High Altitude Area Defense (THAAD)](https://sketchfab.com/3d-models/terminal-high-altitude-area-defense-thaad-4ab96bf250e64f3c92c74feb835dd4a9) | [Chenzoss](https://sketchfab.com/Chenzoss) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `units/iron_dome.glb` | [Iron Dome Missile Defense System](https://sketchfab.com/3d-models/iron-dome-missile-defense-system-4c9aab0f3c014274b921e0a8c3638eee) | [Chenzoss](https://sketchfab.com/Chenzoss) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `units/iron_dome_truck.glb` | [Iron Dome Launcher](https://sketchfab.com/3d-models/iron-dome-launcher-2a93a9f06f5c47f78763dd2093741941) | [Chenzoss](https://sketchfab.com/Chenzoss) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `units/s400_tel.glb` | [S-400 Triumf TEL](https://sketchfab.com/3d-models/s-400-triumf-tel-russian-army-warno-mod-c7431d16f35f460f824d147924bb724c) | [rran81](https://sketchfab.com/rran81) | Sketchfab [Free Standard](https://sketchfab.com/licenses) |
+| `units/s400_radar.glb` | [S-400 92N6 Radar](https://sketchfab.com/3d-models/s-400-92n6-radar-russian-army-warno-mod-5325327e833041a6a606a67a7915dded) | [rran81](https://sketchfab.com/rran81) | Sketchfab [Free Standard](https://sketchfab.com/licenses) |
+| `units/hq11.glb` | [HQ-11](https://sketchfab.com/3d-models/hq-11-4ed5556d3ea64463b9a8b4483e9a6059) | [billsnavycareer](https://sketchfab.com/billsnavycareer) | see below |
+
+**Do not share `hq11.glb`:** its page says the model comes from War Thunder, so the uploader's CC BY label does not
+cover it. Replace it before any public release. The Free Standard files may be used in a game but not handed out on
+their own, so keep them out of a public repository.
+
 ## 4. First-party
 - All shaders,
   audio synthesis, terrain and code in this repository.

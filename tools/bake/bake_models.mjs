@@ -41,6 +41,14 @@ export const MODELS = {
   'units/sam_radar': { src: 'radar_van', nose: [1, 0], exact: true, ground: true, length: 7.2, tex: 512, thin: [0.12, 0.002], cull: [[-1.1, 0.9, -2.5, 1.1, 2.75, 2.8]], rough: 0.8, metal: 0.1 },
   'units/truck': { src: 'kamaz', nose: [0, 1], exact: true, ground: true, length: 7.8, tex: 1024, rough: 0.85, metal: 0.1 },
   'units/shorad': { src: 'btr', nose: [-1, 0], exact: true, ground: true, length: 7.65, tex: 1024, rough: 0.85, metal: 0.1, grade: { sat: 0.8, gain: 0.8, mix: [0.42, 0.5, 0.36], amount: 0.5 } },
+  // Air defences.
+  'units/hq9': { src: 'hq9', nose: [0, 1], exact: true, ground: true, length: 11.5, tex: 1024, thin: [0.22, 0.004], raise: { box: [-2, 1.72, -0.85, 2, 5, 6], hinge: [1.1, 5.2], deg: 90 }, rough: 0.8, metal: 0.1 },
+  'units/hq11': { src: 'hq11', nose: [0, 1], exact: true, ground: true, length: 14.4, tex: 512, opaque: true, weld: true, thin: [0.15, 0.012], rough: 0.8, metal: 0.1 },
+  'units/s400_tel': { src: 's400_tel', nose: [1, 0], exact: true, ground: true, length: 13.6, tex: 2048, rough: 0.8, metal: 0.1 },
+  'units/s400_radar': { src: 's400_radar', nose: [1, 0], exact: true, ground: true, length: 13.8, tex: 2048, rough: 0.8, metal: 0.1 },
+  'units/thaad': { src: 'thaad', nose: [0, 1], exact: true, ground: true, length: 11.8, tex: 1024, thin: [0.22, 0.004], rough: 0.8, metal: 0.1 },
+  'units/iron_dome_truck': { src: 'iron_dome', nose: [0, 1], exact: true, ground: true, clipX: [-0.1, 9], length: 10.8, tex: 1024, thin: [0.22, 0.004], rough: 0.8, metal: 0.1 },
+  'units/iron_dome': { src: 'iron_dome_system', nose: [0, 1], exact: true, ground: true, length: 7.6, tex: 1024, thin: [0.22, 0.004], rough: 0.8, metal: 0.1 },
   'units/carrier_us': { src: 'carrier_us', nose: [0, 1], exact: true, ground: true, length: 332.8, tex: 2048, rough: 0.8, metal: 0.1 },
   'units/carrier_cn': { src: 'carrier_cn', nose: [0, -1], exact: true, ground: true, length: 304.5, tex: 2048, thin: [0.45, 0.0005], rough: 0.8, metal: 0.1 },
   // The missile file holds six rounds side by side; `pick` is the x range of one.

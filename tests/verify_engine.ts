@@ -125,7 +125,7 @@ const allGlbsValid = aircraftIds.every((id) => {
 });
 assert(allGlbsValid, 'All 23 aircraft .glb files exist in public/models/ with valid binary glTF 2.0 headers');
 
-const unitGlbKeys = ['awacs', 'reaper', 'sam_radar', 'sam_launcher', 'truck', 'shorad', 'tank_m1', 'tank_t90', 'carrier_us', 'carrier_cn'];
+const unitGlbKeys = ['awacs', 'reaper', 'sam_radar', 'sam_launcher', 'truck', 'shorad', 'tank_m1', 'tank_t90', 'carrier_us', 'carrier_cn', 'hq9', 'hq11', 's400_tel', 's400_radar', 'thaad', 'iron_dome', 'iron_dome_truck'];
 const allUnitGlbsValid = unitGlbKeys.every((k) => {
   const full = path.join(publicDir, 'models', 'units', `${k}.glb`);
   if (!fs.existsSync(full)) return false;
@@ -135,7 +135,7 @@ const allUnitGlbsValid = unitGlbKeys.every((k) => {
   fs.closeSync(fd);
   return hdr.toString('ascii') === 'glTF';
 });
-assert(allUnitGlbsValid, 'All 10 real 3D ground ADS / EW / armor / AWACS / Reaper unit .glb files exist in public/models/units/');
+assert(allUnitGlbsValid, 'All 17 real 3D ground ADS / EW / armor / AWACS / Reaper unit .glb files exist in public/models/units/');
 
 const allGlbsUnder10Mb = [
   ...aircraftIds.map((id) => path.join(publicDir, PLAYABLE_AIRCRAFT[id].glbUrl.split('?')[0].replace(/^\//, ''))),
