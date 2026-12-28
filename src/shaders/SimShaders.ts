@@ -359,6 +359,36 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           p = mod(p, 4096.0);
           return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453);
         }
+        /** Height (x) and slope (yz) of gullies running straight down the hill; 'across' points along the contour. */
+        vec3 gullies(vec2 p, vec2 across) {
+          vec2 id = floor(p), f = fract(p);
+          vec3 sum = vec3(0.0);
+          float total = 0.0;
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(i, j), d = f - g - crownHash(id + g) * 0.7;
+            float w = exp(-dot(d, d) * 2.0);
+            float a = dot(d, across) * 6.2832;
+            sum += vec3(cos(a), -sin(a) * across) * w;
+            total += w;
+          }
+          return sum / total;
+        }
+        /** Erosion finer than the 31 m elevation data: big gullies branch into smaller ones. */
+        vec3 erosion(vec2 p, vec3 n, float px) {
+          vec2 across = vec2(-n.z, n.x) / max(length(n.xz), 0.05);
+          vec3 sum = vec3(0.0);
+          float size = 210.0, amp = 1.0;
+          for (int k = 0; k < 4; k++) {
+            float fade = 1.0 - smoothstep(0.12, 0.34, px / size);
+            if (fade <= 0.0) break;
+            vec2 dir = across + vec2(-sum.z, sum.y) * 0.55;
+            sum += gullies(p / size + float(k) * 17.3, dir * 1.15) * amp * fade;
+            size *= 0.43;
+            amp *= 0.66;
+          }
+          return sum;
+        }
+
         /** Slope (xy) and height (z) of the nearest round tree top. */
         vec3 treeCrowns(vec2 p) {
           vec2 id = floor(p), f = fract(p), away = vec2(0.0);
@@ -471,20 +501,38 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           if (uBiome == 1) green = 0.0;
           float woods = uBiome == 1 ? 0.0 : forestMask(land, uBiome == 2 ? 0.095 : 0.05);
 
+          // Loose slopes and rock faces erode; meadows, glaciers and flat ground stay smooth.
+          float px0 = max(length(dFdx(tXZ)), length(dFdy(tXZ)));
+          float steep = smoothstep(0.16, 0.5, length(landN.xz)) * (1.0 - 0.6 * woods);
+          if (steep > 0.02) {
+            vec3 cut = erosion(tXZ, landN, px0) * steep;
+            landN = normalize(landN - vec3(cut.y, 0.0, cut.z) * 0.42 * max(landN.y, 0.35));
+            landS.g *= clamp(1.0 + cut.x * 0.32, 0.45, 1.15);
+            // Snow slides off the ribs and collects in the gullies, and ribs show paler bare rock.
+            land = mix(land, vec3(0.16, 0.15, 0.14), snow * smoothstep(0.35, 1.1, cut.x) * 0.75);
+            land *= 1.0 + cut.x * 0.22 * (1.0 - snow);
+          }
+
           // Cliffs are textured from the side so the pattern does not smear down them.
           vec3 side = pow(abs(landN), vec3(5.0));
           side /= side.x + side.y + side.z;
           float cliff = (side.x + side.z) * (1.0 - 0.7 * snow);
           float flatLayer = snow > 0.5 ? 3.0 : uBiome == 1 ? 4.0 : green > 0.45 ? 2.0 : 0.0;
           vec3 grain = groundDetail(flatLayer, tXZ, uBiome == 2 ? 40.0 : 55.0);
-          vec2 bump = groundRelief(flatLayer, tXZ, 55.0).xy;
+          vec2 bump = groundRelief(flatLayer, tXZ, 55.0).xy * (1.0 - cliff) * (uBiome == 1 ? 0.5 : 1.0);
+          vec3 wallBump = vec3(0.0);
           tRough = mix(0.95, 0.62, snow);
           if (cliff > 0.04) {
             vec2 px = vTerrainWorldPos.zy, pz = vTerrainWorldPos.xy;
             vec3 rockX = groundDetail(1.0, px, 70.0), rockZ = groundDetail(1.0, pz, 70.0);
+            // The canyon and rock faces get their relief from the side as well.
+            vec2 reliefX = groundRelief(1.0, px, 70.0).xy, reliefZ = groundRelief(1.0, pz, 70.0).xy;
+            wallBump = (vec3(0.0, reliefX.y, reliefX.x) * side.x + vec3(reliefZ.x, reliefZ.y, 0.0) * side.z) * cliff;
             grain = mix(grain, (rockX * side.x + rockZ * side.z) / max(side.x + side.z, 0.001), cliff);
           }
           grain = mix(grain, mix(vec3(1.0), grain, 0.45), snow);
+          // Fresh snow reflects about 80%; more than that loses all shape in the sun.
+          land = min(land, vec3(0.56, 0.575, 0.60));
           land *= clamp(grain, 0.2, 2.6);
           // The forest floor is in the shade of the trees standing on it.
           land *= mix(1.0, uBiome == 2 ? 0.55 : 0.7, woods);
@@ -497,7 +545,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
             land *= mix(1.0, 0.35 + 1.15 * crown.z, crownFade);
             bump = mix(bump, crown.xy * 1.5, crownFade);
           }
-          tWorldNormal = normalize(landN + vec3(bump.x, 0.0, -bump.y) * mix(0.9, 0.45, snow));
+          tWorldNormal = normalize(landN + vec3(bump.x, 0.0, -bump.y) * mix(0.9, 0.45, snow) + wallBump * 0.7);
           tSunlit = landS.a;
           tOpen = landS.g;
           // The images show dark sea right up to the shore; a strip of beach hides the mismatch.
@@ -820,7 +868,15 @@ bool cloudBad(const vec4 v) {
           ],
         ]
       : [
-          ['outputColor = clippedColor;', 'outputColor = cloudBad(clippedColor) ? currentColor : clippedColor;'],
+          // Each pixel is only traced every 16th frame, and the stock shader shows that single noisy sample raw,
+          // which speckles the cloud edges. Blend it into the history instead.
+          ['if (currentFrame) {', 'if (false) {'],
+          // Pixels that have just come into view borrow the nearest edge rather than showing raw noise.
+          ['vec2 prevUv = vUv - velocity;', 'vec2 prevUv = clamp(vUv - velocity, 0.0, 1.0);'],
+          [
+            'outputColor = clippedColor;',
+            'outputColor = cloudBad(clippedColor) ? currentColor : currentFrame ? mix(clippedColor, currentColor, 0.3) : clippedColor;',
+          ],
           [
             'outputColor = mix(clippedColor, currentColor, temporalAlpha);',
             'outputColor = cloudBad(clippedColor) ? currentColor : mix(clippedColor, currentColor, temporalAlpha);',
