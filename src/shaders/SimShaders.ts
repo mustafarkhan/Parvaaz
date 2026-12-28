@@ -144,6 +144,8 @@ export interface TerrainUniforms {
   uClear: { value: THREE.Vector3[] };
   /** The airbase, also kept clear: x, z, half width, half length. */
   uClearBase: { value: THREE.Vector4 };
+  /** Cosine and sine of the air base's heading. */
+  uClearDir: { value: THREE.Vector2 };
 }
 
 function makeFallbackDataTexture(r: number, g: number, b: number): THREE.DataTexture {

@@ -70,6 +70,7 @@ export class Forest {
         tLandNormal: terrain.tLandNormal,
         uClear: terrain.uClear,
         uClearBase: terrain.uClearBase,
+        uClearDir: terrain.uClearDir,
       });
       shader.vertexShader = shader.vertexShader
         .replace(
@@ -82,6 +83,7 @@ export class Forest {
           uniform sampler2D tLandNormal;
           uniform vec3 uClear[${MAX_CLEARINGS}];
           uniform vec4 uClearBase;
+          uniform vec2 uClearDir;
           varying vec3 vLeaf;
           varying float vSun;
           ${GLSL_TERRAIN_HEIGHT_LIB}
@@ -101,7 +103,9 @@ export class Forest {
           float woods = forestMask(land, uBiome == 2 ? 0.095 : 0.05);
           float grow = step(0.12, woods) * step(r3, woods * 0.95) * (1.0 - smoothstep(0.72, 1.0, reach + r1 * 0.12));
           for (int i = 0; i < ${MAX_CLEARINGS}; i++) if (distance(at, uClear[i].xy) < uClear[i].z) grow = 0.0;
-          if (all(lessThan(abs(at - uClearBase.xy), uClearBase.zw))) grow = 0.0;
+          vec2 fromBase = at - uClearBase.xy;
+          fromBase = vec2(dot(fromBase, uClearDir), fromBase.y * uClearDir.x - fromBase.x * uClearDir.y);
+          if (all(lessThan(abs(fromBase), uClearBase.zw))) grow = 0.0;
           // Skip trees well outside the view before the costly height lookup.
           vec2 look = -vec2(viewMatrix[0][2], viewMatrix[2][2]);
           vec2 toTree = at - cameraPosition.xz;

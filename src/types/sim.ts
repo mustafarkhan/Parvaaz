@@ -37,6 +37,7 @@ export type AircraftId =
 export type CoalitionId = 'us_nato' | 'eastern_dragon' | 'euro_canard' | 'russian_vks';
 /** The four sides of the war. */
 export type BlocId = 'china_pak' | 'nato' | 'russia' | 'world';
+export type StartId = 'air' | 'base';
 export type TimeId = 'dawn' | 'day' | 'golden' | 'dusk' | 'night';
 export type WeatherId = 'clear' | 'fair' | 'overcast' | 'storm' | 'fog';
 export type GoalTarget = VectorKind | 'raider' | 'submarine';
@@ -154,6 +155,11 @@ export interface FlightState {
   damage: AirframeDamage;
   /** Set when the jet has hit the ground, the sea or something solid. */
   crashed: boolean;
+  /** Why it crashed, when that is more than flying into the ground. */
+  crashCause: string;
+  gearDown: boolean;
+  /** Wheels on a runway or a deck. */
+  onGround: boolean;
   /** Ground collision avoidance is flying the jet. */
   autoPullUp: boolean;
   surfaces: ControlSurfaces;
@@ -323,7 +329,11 @@ export interface MissionScenario {
     targets: GoalTarget[];
     /** Losing this friendly unit loses the mission. */
     protect?: 'friendly_sam';
+    /** Won by taking off, landing at the home base and stopping. */
+    land?: boolean;
   };
+  /** Begin parked on the runway or the catapult instead of in the air. */
+  start?: StartId;
 }
 
 export interface RadioCommsMessage {

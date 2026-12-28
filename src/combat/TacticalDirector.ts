@@ -108,6 +108,8 @@ export class TacticalDirector {
   /** What the weather does to sensors. Set by the game; tests fly in fair weather. */
   public conditions = { heatRange: 1, opticalRange: 1, gunScatter: 1 };
   public missionWon = false;
+  /** Back on the ground at home with every target dealt with. */
+  public playerLanded = false;
   /** Seconds the result stays on screen. */
   public resultSec = 0;
   public objectiveTotal = 0;
@@ -500,12 +502,23 @@ export class TacticalDirector {
         return false;
       }
     }
+    this.refit(player);
+    this.pushRadio('AWACS SKY EYE', '<< Rearmed, refuelled and repaired. >>', 'info');
+    return true;
+  }
+
+  private refit(player: FlightState): void {
     this.rearmPlayer();
     player.hp = player.maxHp;
     player.fuelKg = 8200;
     player.damage = newAirframe();
-    this.pushRadio('AWACS SKY EYE', '<< Rearmed, refuelled and repaired. >>', 'info');
-    return true;
+  }
+
+  /** The ground crew's work once the jet has landed and stopped. Allowed on every difficulty. */
+  public serviceAtBase(player: FlightState): void {
+    this.refit(player);
+    this.pushRadio('GROUND CREW', '<< Welcome back. Rearmed, refuelled and repaired. >>', 'info');
+    if (this.objectivesLeft === 0) this.playerLanded = true;
   }
 
   public rearmPlayer(): void {
@@ -560,6 +573,7 @@ export class TacticalDirector {
     this.kills = 0;
     this.score = 0;
     this.missionWon = false;
+    this.playerLanded = false;
     this.resultSec = 0;
     this.objectiveTotal = 0;
     this.guardedId = null;
@@ -712,7 +726,7 @@ export class TacticalDirector {
       this.lossCause = 'THE UNIT YOU WERE DEFENDING IS GONE';
       this.pushRadio('COMMAND', '<< We lost the battery. Mission failed. >>', 'alert');
       this.onMissionFailed?.();
-    } else if (this.objectiveTotal > 0 && this.objectivesLeft === 0) {
+    } else if ((this.objectiveTotal > 0 || goal.land) && this.objectivesLeft === 0 && (!goal.land || this.playerLanded)) {
       this.missionWon = true;
       this.resultSec = 12;
       this.score += 3000;
@@ -2042,7 +2056,7 @@ export class TacticalDirector {
       this.shotDownCount++;
       this.score = Math.max(0, this.score - 1500);
       if (!player.crashed) this.spawnExplosion(player.position, 16, player.position);
-      if (!this.lossCause) this.lossCause = player.crashed ? 'FLEW INTO THE GROUND' : 'LOST TO DAMAGE';
+      if (!this.lossCause) this.lossCause = player.crashed ? player.crashCause || 'FLEW INTO THE GROUND' : 'LOST TO DAMAGE';
       this.missionLost = this.sparesLeft <= 0;
       if (!this.missionLost) this.sparesLeft--;
       const next = this.missionLost

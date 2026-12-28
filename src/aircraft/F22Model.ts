@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeHudGlass } from '../world/Conditions';
+import { daylight, makeHudGlass } from '../world/Conditions';
 import { createPropellerDiscs } from './Propellers';
 import { drawAfterSky } from '../shaders/GlowPass';
 import { addAirframeDetail } from './AirframeDetail';
@@ -9,12 +9,15 @@ import { createAfterburnerMaterial, createVaporMaterial } from '../shaders/SimSh
 import { AircraftId, ControlInputs, FlightState } from '../types/sim';
 import { PLAYABLE_AIRCRAFT, PlayableAircraftSpec } from './AircraftRegistry';
 import { CockpitRig3D } from './CockpitRig3D';
+import { createLandingGear } from './LandingGear';
 
 interface LoadedJetEntry {
   group: THREE.Group;
   landingOn: THREE.Object3D[];
   landingOff: THREE.Object3D[];
   canopyMeshes: THREE.Mesh[];
+  /** Height of the jet's middle when it stands on its wheels. */
+  gearHeightM: number;
 }
 
 /** Looking up a jet pipe: dark liner, flame-holder rings and vanes, and a glowing turbine face. */
@@ -241,7 +244,21 @@ export class F22Model {
           }
         });
 
+        // Some models have wheels of their own, and in some of those that part is empty.
+        wrapper.updateMatrixWorld(true);
+        const own = new THREE.Box3();
+        for (const n of landingOn) n.traverse((o) => own.expandByObject(o));
+        let gearHeightM = -own.min.y;
+        if (own.isEmpty() || gearHeightM < 1.8) {
+          const built = createLandingGear(wrapper, spec.wingspanHalfM);
+          built.gear.visible = this.gearDeployed;
+          wrapper.add(built.gear);
+          landingOn.push(built.gear);
+          gearHeightM = built.heightM;
+        }
+
         const entry: LoadedJetEntry = {
+          gearHeightM,
           group: wrapper,
           landingOn,
           landingOff,
@@ -307,10 +324,14 @@ export class F22Model {
     for (const [x, y, z] of spec.propellers ?? []) this.nozzlesHolder.add(createPropellerDiscs(x, y, z));
   }
 
-  public toggleGear(): boolean {
-    this.gearDeployed = !this.gearDeployed;
+  public get gearHeightM(): number {
+    return this.activeEntry?.gearHeightM ?? 2.6;
+  }
+
+  public setGear(down: boolean): void {
+    if (down === this.gearDeployed) return;
+    this.gearDeployed = down;
     this.applyGearVisibility();
-    return this.gearDeployed;
   }
 
   private applyGearVisibility(): void {
@@ -367,10 +388,11 @@ export class F22Model {
     this.nozzlesHolder.visible = !cockpitView && !hoodView;
 
     if (this.activeEntry) {
-      const targetCanopyOpacity = cockpitView ? 0.085 : 0.33;
+      // At night the instrument lamp would light the glass brighter than the world behind it.
+      const targetCanopyOpacity = cockpitView ? 0.085 * daylight.value.g : 0.33;
       for (const cm of this.activeEntry.canopyMeshes) {
         const cMat = cm.material as THREE.MeshPhysicalMaterial;
-        if (cMat && Math.abs(cMat.opacity - targetCanopyOpacity) > 0.005) {
+        if (cMat && cMat.opacity !== targetCanopyOpacity) {
           cMat.opacity = targetCanopyOpacity;
         }
       }

@@ -63,8 +63,10 @@ for (const m of MISSION_SCENARIOS) {
       const foes = c.vectors.filter((v) => v.faction === 'hostile');
       count = foes.length;
       const where = `${side} v ${enemy} ${place}`;
-      if (!foes.length || !c.vectors.some((v) => v.faction === 'friendly')) bad.push(`${where}: empty`);
-      if (m.goal && c.objectiveTotal === 0) bad.push(`${where}: no goal`);
+      // A flying lesson has no enemy to beat.
+      const lesson = Boolean(m.goal?.land && !m.goal.targets.length);
+      if ((!foes.length && !lesson) || !c.vectors.some((v) => v.faction === 'friendly')) bad.push(`${where}: empty`);
+      if (m.goal && !lesson && c.objectiveTotal === 0) bad.push(`${where}: no goal`);
       if (m.goal?.protect && !c.guardedId) bad.push(`${where}: nothing to guard`);
       if (c.vectors.some((v) => !Number.isFinite(v.position.lengthSq()))) bad.push(`${where}: lost unit`);
       if (c.vectors.some((v) => v.isGround && terrain(v.position.x, v.position.z) < water)) bad.push(`${where}: tank in the sea`);

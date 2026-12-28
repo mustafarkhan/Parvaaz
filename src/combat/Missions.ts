@@ -3,6 +3,53 @@ import { MissionScenario } from '../types/sim';
 /** Missions work for any side against any other: the forces come from the two blocs. */
 export const MISSION_SCENARIOS: MissionScenario[] = [
   {
+    id: 'first_solo',
+    title: 'FIRST SOLO // TAKE OFF AND LAND',
+    tag: 'AIR BASE OR CARRIER',
+    description:
+      'Take off, fly a circuit and land again. In the Pacific you start on a carrier: a catapult or a ski-jump up, and arrestor wires down.',
+    initialHostileFighters: 0,
+    initialDrones: 0,
+    hasIadsC2: false,
+    friendlyCapCount: 1,
+    respawnWaves: false,
+    start: 'base',
+    goal: { text: 'Take off, then land and stop', targets: [], land: true },
+  },
+  {
+    id: 'scramble',
+    title: 'SCRAMBLE // DEFEND THE BASE',
+    tag: 'RUNWAY START',
+    description:
+      'Attack drones and two fighters are on their way. Get off the runway and shoot down every drone before they reach the air-defence battery.',
+    initialHostileFighters: 2,
+    initialDrones: 0,
+    raiderDrones: 6,
+    hasIadsC2: false,
+    friendlyCapCount: 1,
+    respawnWaves: false,
+    time: 'golden',
+    start: 'base',
+    goal: { text: 'Shoot down every attack drone', targets: ['raider'], protect: 'friendly_sam' },
+  },
+  {
+    id: 'deck_strike',
+    title: 'FLIGHT DECK // LAUNCH, STRIKE, COME HOME',
+    tag: 'CARRIER START + LANDING',
+    description:
+      'Launch from the carrier at dusk, sink the two enemy warships, then bring the jet back and land on the deck. The mission ends on the wires.',
+    initialHostileFighters: 1,
+    initialDrones: 0,
+    hasIadsC2: false,
+    friendlyCapCount: 1,
+    respawnWaves: false,
+    theater: 'pacific',
+    initialShips: 2,
+    time: 'dusk',
+    start: 'base',
+    goal: { text: 'Sink both warships, then land on the carrier', targets: ['ship'], land: true },
+  },
+  {
     id: 'alpine_cap',
     title: 'SKY SHIELD // COMBINED ARMS',
     tag: 'AIR + LAND + JAMMING',

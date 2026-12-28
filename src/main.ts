@@ -24,7 +24,8 @@ import { InputController } from './controls/InputController';
 import { F22FlightModel } from './physics/F22FlightModel';
 import { CANOPY_POST_FRAGMENT_SHADER, GRADE_FRAGMENT_SHADER, SANITIZE_FRAGMENT_SHADER } from './shaders/SimShaders';
 import { DistantDetail } from './world/DistantDetail';
-import { AircraftId, BlocId, CameraMode, MouseControlMode, QualityTier, TheaterId, TimeId, WeatherId } from './types/sim';
+import { AircraftId, BlocId, CameraMode, MouseControlMode, QualityTier, TheaterId, TimeId, WeatherId, StartId } from './types/sim';
+import { BaseOps } from './combat/BaseOps';
 import { BLOCS, rivalOf } from './combat/Blocs';
 import { daylight } from './world/Conditions';
 import { HudRenderer } from './ui/HudRenderer';
@@ -98,6 +99,9 @@ class AlpineRaptorEngine {
   /** Invalidates a pending respawn when a new sortie starts first. */
   private sortieSeq = 0;
 
+  private readonly baseOps: BaseOps;
+  private startAt: StartId = 'air';
+
   constructor() {
     this.simCanvas = document.getElementById('sim-canvas') as HTMLCanvasElement;
     const hudCanvas = document.getElementById('hud-canvas') as HTMLCanvasElement;
@@ -129,6 +133,7 @@ class AlpineRaptorEngine {
     this.sound = new JetSoundEngine();
     this.combat = new TacticalDirector(this.scene);
     this.combat.terrain = this.world.terrainUniforms;
+    this.baseOps = new BaseOps(this.flight, this.combat);
     this.hud = new HudRenderer(hudCanvas);
     this.tacticalModal = new TacticalMapModal();
 
@@ -192,6 +197,11 @@ class AlpineRaptorEngine {
     }
     if (level && level in DIFFICULTIES) this.setDifficulty(level as DifficultyId);
     this.tacticalModal.showDifficulty(this.combat.difficulty.id);
+    try {
+      if (localStorage.getItem('parvaaz.start') === 'base') this.startAt = 'base';
+    } catch {
+      // Private browsing.
+    }
     const [side, enemy] = this.savedSides();
     this.chooseSides(side, enemy);
     this.loadTheaterAndSortie('alpine', 'alpine_cap');
@@ -199,7 +209,14 @@ class AlpineRaptorEngine {
     window.addEventListener('resize', () => this.onResize());
     window.addEventListener('keydown', (e) => {
       if (e.code === 'KeyG' && !e.repeat && !this.tacticalModal.isOpen()) {
-        const down = this.aircraftMesh.toggleGear();
+        const s = this.flight.state;
+        if (s.onGround) return;
+        if (!s.gearDown && s.speedTas > 165) {
+          this.sound.playAvionicsBeep(300, 0.12);
+          this.combat.pushRadio('HYDRAULICS', '<< Too fast for the wheels. Slow down below 320 knots first. >>', 'warn');
+          return;
+        }
+        const down = (s.gearDown = !s.gearDown);
         this.sound.playAvionicsBeep(down ? 440 : 580, 0.1);
         this.combat.pushRadio(
           'HYDRAULICS',
@@ -330,20 +347,25 @@ class AlpineRaptorEngine {
       this.loadTheaterAndSortie(theaterId, scenarioId);
     });
     const spawnPos = new THREE.Vector3(...cfg.spawnPos);
+    // The battle is laid out around the jet, so it comes to the air base when the sortie begins there.
+    const home = this.world.runways[0];
+    const fromBase = home?.spec.kind === 'base' && (scenario?.start === 'base' || this.startAt === 'base');
+    if (fromBase) spawnPos.set(home.spec.origin.x, spawnPos.y, home.spec.origin.z);
+    const headingDeg = fromBase ? home.spec.launch.headingDeg : cfg.spawnHeadingDeg;
     const ground = Math.max(cfg.waterLevelM, this.world.sampleHeight(spawnPos.x, spawnPos.z));
     spawnPos.y = Math.max(spawnPos.y, ground + 680);
 
-    this.flight.resetSortie(spawnPos, cfg.spawnHeadingDeg, cfg.spawnSpeedMps);
-    this.aircraftMesh.clearTrails();
-    this.inputs.syncAimToHeading(cfg.spawnHeadingDeg, 2);
+    this.flight.resetSortie(spawnPos, headingDeg, cfg.spawnSpeedMps);
+    this.inputs.syncAimToHeading(headingDeg, 2);
 
     this.combat.startScenario(
       scenarioId,
       this.flight.state.position,
-      cfg.spawnHeadingDeg,
+      headingDeg,
       this.world.sampleHeight,
       cfg.waterLevelM
     );
+    this.parkIfWanted();
 
     this.tacticalModal.buildHangarUi(
       this.activeAircraftId,
@@ -353,14 +375,29 @@ class AlpineRaptorEngine {
     );
   }
 
+  /** Moves the jet from its place in the air to the runway or the carrier's deck, if the sortie begins there. */
+  private parkIfWanted(): void {
+    const forced = this.combat.activeScenario.start === 'base';
+    const home = this.world.runways[0];
+    this.flight.ground.runways = this.world.runways;
+    this.baseOps.reset(true);
+    if (home && (forced || this.startAt === 'base')) {
+      if (this.baseOps.park(home)) this.inputs.syncAimToHeading(home.spec.launch.headingDeg, 4);
+      else this.combat.pushRadio('DECK CREW', `<< ${this.aircraftMesh.currentSpec.shortName} is too big for the carrier, so you start in the air. >>`, 'warn');
+    }
+    this.aircraftMesh.setGear(this.flight.state.gearDown);
+    this.aircraftMesh.clearTrails();
+    this.tacticalModal.showStart(forced ? 'base' : this.startAt, home?.spec.kind === 'carrier', forced);
+  }
+
   private respawnPlayer(): void {
     const cfg = this.world.currentTheater;
     const pos = new THREE.Vector3(...cfg.spawnPos);
     pos.y = Math.max(pos.y, Math.max(cfg.waterLevelM, this.world.sampleHeight(pos.x, pos.z)) + 680);
     this.flight.resetSortie(pos, cfg.spawnHeadingDeg, cfg.spawnSpeedMps);
     this.flight.state.hp = this.flight.state.maxHp;
-    this.aircraftMesh.clearTrails();
     this.inputs.syncAimToHeading(cfg.spawnHeadingDeg, 2);
+    this.parkIfWanted();
     this.combat.rearmPlayer();
     this.combat.playerDown = false;
     this.combat.lossCause = '';
@@ -370,6 +407,8 @@ class AlpineRaptorEngine {
     this.combat.onMissileLaunched = () => this.sound.triggerMissileLaunch();
     this.combat.onFlareDeployed = () => this.sound.triggerFlarePop();
     this.combat.onExplosion = (distM) => this.sound.triggerExplosion(distM);
+
+    this.flight.ground.onCatapult = () => this.sound.triggerMissileLaunch();
 
     this.inputs.onUserGestureAudio = () => this.sound.ensureStarted();
 
@@ -512,6 +551,8 @@ class AlpineRaptorEngine {
 
     this.tacticalModal.onSelectAircraft = (id) => {
       this.selectPlayableAircraft(id);
+      // A jet of another size may fit the carrier where this one did not, or the other way round.
+      if (this.startAt === 'base' || this.combat.activeScenario.start === 'base') this.loadTheaterAndSortie(this.world.currentTheater.id, this.combat.activeScenario.id);
       this.sound.playAvionicsBeep(660, 0.05, 0.03);
     };
 
@@ -543,6 +584,16 @@ class AlpineRaptorEngine {
       const m = MISSION_SCENARIOS.find((s) => s.id === scenarioId);
       this.setConditions(m?.time ?? 'day', m?.weather ?? 'fair');
       this.loadTheaterAndSortie(this.world.currentTheater.id, scenarioId);
+    };
+
+    this.tacticalModal.onSelectStart = (start) => {
+      this.startAt = start;
+      try {
+        localStorage.setItem('parvaaz.start', start);
+      } catch {
+        // Private browsing: the choice lasts for this visit only.
+      }
+      this.loadTheaterAndSortie(this.world.currentTheater.id, this.combat.activeScenario.id);
     };
 
     this.tacticalModal.onSelectConditions = (time, weather) => this.setConditions(time, weather);
@@ -640,12 +691,14 @@ class AlpineRaptorEngine {
       : ctrl;
 
     this.flight.groundRule = inHangar ? 'off' : 'solid';
-    this.flight.step(
-      dt,
-      activeCtrl,
-      this.world.sampleHeight,
-      this.world.currentTheater.waterLevelM
-    );
+    this.flight.ground.gearM = this.aircraftMesh.gearHeightM;
+    this.flight.ground.settle(this.flight.state);
+    // Behind the briefing screen the jet flies itself, or waits where it stands.
+    if (!inHangar || !this.flight.state.onGround) {
+      this.flight.step(dt, activeCtrl, this.world.sampleHeight, this.world.currentTheater.waterLevelM);
+    }
+    if (!inHangar) this.baseOps.update(dt, this.world.runways);
+    this.aircraftMesh.setGear(this.flight.state.gearDown);
 
     if (!inHangar) {
       this.combat.step(
@@ -771,7 +824,8 @@ class AlpineRaptorEngine {
       this.cameraRig.camera,
       this.cameraRig.mode,
       this.aircraftMesh.currentSpec,
-      inHangar
+      inHangar,
+      this.baseOps
     );
     this.tacticalModal.render(this.world.currentTheater.id, this.flight.state, this.combat);
 

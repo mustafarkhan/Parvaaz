@@ -1,3 +1,4 @@
+import { BaseOps } from '../combat/BaseOps';
 import * as THREE from 'three';
 import { damageReport } from '../physics/AirframeDamage';
 import { PlayableAircraftSpec } from '../aircraft/AircraftRegistry';
@@ -68,7 +69,8 @@ export class HudRenderer {
     camera: THREE.PerspectiveCamera,
     cameraMode: string,
     spec: PlayableAircraftSpec,
-    inHangarBriefing: boolean
+    inHangarBriefing: boolean,
+    baseOps?: BaseOps
   ): void {
     const ctx = this.ctx;
     ctx.save();
@@ -196,6 +198,7 @@ export class HudRenderer {
     if (!inCockpit) this.drawAceCombatAircraftWidget(ctx, state, combat, spec, acGreen, acCyan, acAmber, acRed, acMagenta);
 
     this.drawDamageList(ctx, state, acAmber, acRed);
+    if (baseOps && combat.resultSec <= 0) this.drawBaseOps(ctx, cx, cy, baseOps, state, cameraMode === 'cockpit' ? this.height * 0.17 : this.height * 0.8, acGreen, acAmber, acRed);
     if (combat.missionWon && combat.resultSec > 0) this.drawWinMessage(ctx, cx, this.height * 0.8, combat, acGreen);
     if (state.autoPullUp || state.pullUpWarning) {
       ctx.fillStyle = acRed;
@@ -282,7 +285,7 @@ export class HudRenderer {
     if (goal) {
       const done = combat.objectiveTotal - combat.objectivesLeft;
       const count = combat.objectiveTotal > 1 ? `   ${done} of ${combat.objectiveTotal}` : '';
-      notes.push(combat.missionWon ? ['Mission complete', '#b9ffd8'] : [`${goal.text}${count}`, '#ffffff']);
+      notes.push(combat.missionWon ? ['Mission complete', '#b9ffd8'] : [goal.land && combat.objectiveTotal > 0 && combat.objectivesLeft === 0 ? 'Targets down. Go home and land' : `${goal.text}${count}`, '#ffffff']);
     }
     if (combat.playerRadarJammedLevel > 0.28) notes.push([`Radar jammed ${Math.round(combat.playerRadarJammedLevel * 100)}%   J to burn through`, magenta]);
     if (combat.hostileIadsLinked) notes.push(['Enemy air defences linked', amber]);
@@ -323,6 +326,56 @@ export class HudRenderer {
       ctx.fillText(r.level <= 0.2 ? 'OUT' : `${Math.round(r.level * 100)}%`, x + 242, ry);
       ctx.textAlign = 'left';
     });
+    ctx.restore();
+  }
+
+  /** Take-off and landing help: one line of advice, and on approach the needles, the ball and the numbers. */
+  private drawBaseOps(ctx: CanvasRenderingContext2D, cx: number, cy: number, ops: BaseOps, state: FlightState, y: number, green: string, amber: string, red: string): void {
+    const g = ops.guide;
+    if (!ops.hint && !g) return;
+    ctx.save();
+    ctx.textAlign = 'center';
+    if (ops.hint) {
+      ctx.font = `600 17px ${FONT}`;
+      const w = ctx.measureText(ops.hint).width + 36;
+      ctx.fillStyle = 'rgba(4, 12, 16, 0.55)';
+      ctx.fillRect(cx - w / 2, y - 20, w, 30);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(ops.hint, cx, y + 1);
+    }
+    if (g && g.alongM > 0) {
+      // Deviation needles: fly towards them.
+      const r = 62;
+      const dx = THREE.MathUtils.clamp(-g.offDeg / 4, -1, 1) * r;
+      const dy = THREE.MathUtils.clamp(g.highDeg / 1.6, -1, 1) * r;
+      const near = Math.abs(g.offDeg) < 0.8 && Math.abs(g.highDeg) < 0.5;
+      ctx.strokeStyle = ctx.fillStyle = near ? green : amber;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + dx, cy - r);
+      ctx.lineTo(cx + dx, cy + r);
+      ctx.moveTo(cx - r, cy + dy);
+      ctx.lineTo(cx + r, cy + dy);
+      ctx.stroke();
+      for (const k of [-1, -0.5, 0.5, 1]) {
+        ctx.fillRect(cx + k * r - 1.5, cy - 1.5, 3, 3);
+        ctx.fillRect(cx - 1.5, cy + k * r - 1.5, 3, 3);
+      }
+      // The ball: level with the green bar on the right path, red when dangerously low.
+      const bx = cx + 330;
+      ctx.fillStyle = '#7dffb0';
+      ctx.fillRect(bx - 30, cy - 1.5, 20, 3);
+      ctx.fillRect(bx + 10, cy - 1.5, 20, 3);
+      const ball = THREE.MathUtils.clamp(-g.highDeg / 1.2, -1, 1) * 44;
+      ctx.fillStyle = g.highDeg < -0.9 ? red : amber;
+      ctx.beginPath();
+      ctx.arc(bx, cy + ball, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = `500 13px ${FONT}`;
+      ctx.fillStyle = green;
+      const dist = g.alongM > 1800 ? `${(g.alongM / 1000).toFixed(1)} km` : `${Math.round(g.alongM / 10) * 10} m`;
+      ctx.fillText(`${g.runway.spec.name}   ${dist}   heading ${String(Math.round(g.line.headingDeg) || 360).padStart(3, '0')}   ${Math.round(-state.velocity.y * 10) / 10} m/s down`, cx, y + 26);
+    }
     ctx.restore();
   }
 

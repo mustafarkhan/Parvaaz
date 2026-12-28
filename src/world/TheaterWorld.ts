@@ -24,6 +24,9 @@ import {
 import { BlocId, QualityTier, TheaterConfig, TheaterId, TimeId, WeatherId } from '../types/sim';
 import { castTerrainShadows, getRealTerrain, loadRealTerrain, sampleHeights } from './RealTerrain';
 import { Forest } from './Forest';
+import { baseRunway, carrierRunway, createRunwaySurface, createUsDeckPaint, createWires, RunwayLights } from './Airfields';
+import { Runway } from './Runway';
+import { findBaseSite } from './BaseSite';
 import { daylight, setDaylight, TIMES, WEATHER, WeatherProfile } from './Conditions';
 import { drawAfterSky } from '../shaders/GlowPass';
 import { BLOCS } from '../combat/Blocs';
@@ -322,6 +325,9 @@ export class TheaterWorld {
   private terrainMesh: THREE.Mesh;
   private waterMesh: THREE.Mesh;
   private landmarksGroup = new THREE.Group();
+  /** Everywhere the player can land. The first is home. */
+  public runways: Runway[] = [];
+  private runwayLights: RunwayLights[] = [];
 
   /** The finished cloud picture and how far away the clouds in it are. */
   public cloudBuffers(): CloudBuffers {
@@ -445,6 +451,7 @@ export class TheaterWorld {
       tLandNormal: { value: null },
       uClear: { value: Array.from({ length: MAX_CLEARINGS }, () => new THREE.Vector3()) },
       uClearBase: { value: new THREE.Vector4() },
+      uClearDir: { value: new THREE.Vector2(1, 0) },
       tGround: { value: makeGroundArray(1, new Uint8Array(4 * GROUND_LAYERS).fill(128)) },
       tGroundRelief: { value: makeGroundArray(1, new Uint8Array(4 * GROUND_LAYERS).fill(128)) },
     };
@@ -833,6 +840,8 @@ export class TheaterWorld {
 
   private buildTheaterLandmarks(id: TheaterId): void {
     this.landmarksGroup.clear();
+    this.runways = [];
+    this.runwayLights = [];
     this.terrainUniforms.uClearBase.value.set(0, 0, 0, 0);
     const wl = this.currentTheater.waterLevelM;
 
@@ -841,13 +850,19 @@ export class TheaterWorld {
       const american = this.side === 'nato' || this.side === 'world';
       const carrier = american ? createModelInstance('units/carrier_us') : createShipModel('carrier');
       carrier.position.set(450, wl, 1200);
-      if (american) for (const [x, z, deg] of [[27, -30, 150], [28, -14, 150], [28, 2, 150], [28, 18, 150], [28, 34, 150], [9, -112, 90]]) {
+      if (american) for (const [x, z, deg] of [[27, -30, 150], [28, -14, 150], [28, 2, 150], [28, 18, 150], [28, 34, 150]]) {
         const jet = createModelInstance(own.deckJet);
         jet.position.set(x, 24.75, z);
         jet.rotation.y = THREE.MathUtils.degToRad(deg);
         carrier.add(jet);
       }
-      this.landmarksGroup.add(carrier);
+      const deck = carrierRunway(american, carrier.position);
+      const fittings = new THREE.Group();
+      fittings.position.copy(deck.spec.origin);
+      if (american) fittings.add(createUsDeckPaint());
+      fittings.add(createWires(deck));
+      this.landmarksGroup.add(carrier, fittings);
+      this.addRunway(deck);
       for (const [x, z] of [[900, 2050], [-350, 2300]]) {
         const sub = createShipModel('submarine', own.submarine.model);
         sub.position.set(x, wl, z);
@@ -868,49 +883,26 @@ export class TheaterWorld {
     }
   }
 
+  private addRunway(runway: Runway): void {
+    const lights = new RunwayLights(runway);
+    lights.points.position.copy(runway.spec.origin);
+    lights.points.rotation.y = -THREE.MathUtils.degToRad(runway.spec.yawDeg ?? 0);
+    this.landmarksGroup.add(lights.points);
+    this.runways.push(runway);
+    this.runwayLights.push(lights);
+  }
+
   private createForwardAirbaseComplex(id: TheaterId): THREE.Group {
     const g = new THREE.Group();
     const wl = this.currentTheater.waterLevelM;
-    let bestX = 0;
-    let bestZ = 3400;
-    let bestY = sampleTheaterTerrainHeight(id, bestX, bestZ);
-    // The runway needs the flattest strip around, not just the lowest point.
-    let bestSpread = Infinity;
-    for (let k = 0; k < 140; k++) {
-      const tx = Math.cos(k * 0.8) * (600 + k * 70);
-      const tz = 3200 + Math.sin(k * 0.8) * (600 + k * 70);
-      let lo = Infinity;
-      let hi = -Infinity;
-      for (let s = -1000; s <= 1000; s += 250) {
-        for (const side of [-90, 90]) {
-          const ty = sampleTheaterTerrainHeight(id, tx + side, tz + s);
-          lo = Math.min(lo, ty);
-          hi = Math.max(hi, ty);
-        }
-      }
-      if (lo > wl + 4 && hi - lo < bestSpread) {
-        bestSpread = hi - lo;
-        bestX = tx;
-        bestZ = tz;
-        bestY = hi;
-      }
-    }
-    const baseElev = Math.max(wl + 14, bestY + 2);
-    g.position.set(bestX, baseElev, bestZ);
-
-    this.terrainUniforms.uClearBase.value.set(bestX, bestZ, 110, 1080);
+    const site = findBaseSite((x, z) => sampleTheaterTerrainHeight(id, x, z), wl);
+    const yaw = THREE.MathUtils.degToRad(site.headingDeg);
+    const baseElev = Math.max(wl + 14, site.groundM + 2);
+    g.position.set(site.x, baseElev, site.z);
+    g.rotation.y = -yaw;
+    this.terrainUniforms.uClearBase.value.set(site.x, site.z, 150, 2100);
+    this.terrainUniforms.uClearDir.value.set(Math.cos(yaw), Math.sin(yaw));
     const berm = createEarthwork(this.terrainUniforms, { half: new THREE.Vector2(95, 1010), bankM: 260, topM: 0 }, 48, 120);
-
-    const runway = new THREE.Mesh(
-      new THREE.BoxGeometry(58, 1.4, 1950),
-      new THREE.MeshStandardMaterial({ color: 0x23272d, roughness: 0.82, metalness: 0.05 })
-    );
-    runway.receiveShadow = true;
-
-    const stripeMat = new THREE.MeshBasicMaterial({ color: 0xe9eef4 });
-    const centerStripe = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1820), stripeMat);
-    centerStripe.rotation.x = -Math.PI / 2;
-    centerStripe.position.y = 0.82;
 
     const shelterMat = new THREE.MeshStandardMaterial({ color: 0x4f565d, roughness: 0.72, metalness: 0.25 });
     for (let i = -2; i <= 1; i++) {
@@ -930,7 +922,16 @@ export class TheaterWorld {
     );
     cab.position.set(-56, 36, -120);
 
-    g.add(berm, runway, centerStripe, tower, cab);
+    this.addRunway(baseRunway(new THREE.Vector3(site.x, baseElev + 0.7, site.z), site.headingDeg, site.aheadDeg, site.behindDeg));
+    const surface = createRunwaySurface(site.headingDeg);
+    surface.position.y = 0.7;
+    for (const z of [-240, -80, 80]) {
+      const jet = createModelInstance(BLOCS[this.side].deckJet);
+      jet.position.set(66, 2.65, z);
+      jet.rotation.y = Math.PI;
+      g.add(jet);
+    }
+    g.add(berm, surface, tower, cab);
     return g;
   }
 
@@ -960,6 +961,7 @@ export class TheaterWorld {
     this.lastUpdateSec = timeSec;
 
     this.updateTerrainFollow(playerPos);
+    for (const l of this.runwayLights) l.update(playerPos, this.isNight, this.weatherProfile.sun < 0.5 || this.sunElevationDeg < 8);
     this.forest.update(
       this.camera,
       playerPos,

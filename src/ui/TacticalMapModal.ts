@@ -11,8 +11,7 @@ import {
   QualityTier,
   TheaterId,
   TimeId,
-  WeatherId,
-} from '../types/sim';
+  WeatherId, StartId } from '../types/sim';
 import { BLOC_IDS, BLOCS } from '../combat/Blocs';
 import { TIMES, WEATHER } from '../world/Conditions';
 import { MUNITION_REGISTRY } from '../weapons/WeaponRegistry';
@@ -42,6 +41,7 @@ export class TacticalMapModal {
   public onSelectSides?: (side: BlocId, enemy: BlocId) => void;
   public onToggleVoiceRadio?: (enabled: boolean) => void;
   public onSelectConditions?: (time: TimeId, weather: WeatherId) => void;
+  public onSelectStart?: (start: StartId) => void;
   public onSelectDifficulty?: (id: DifficultyId) => void;
   public onSelectQuality?: (tier: QualityTier) => void;
   public onTeleportToWorldXZ?: (wx: number, wz: number) => void;
@@ -89,6 +89,13 @@ export class TacticalMapModal {
     this.fillPills('weather-pills', 'ac-pill', (Object.keys(WEATHER) as WeatherId[]).map((id) => [id, WEATHER[id].label, WEATHER[id].summary]), weather, (id) =>
       this.onSelectConditions?.(this.time, id as WeatherId)
     );
+  }
+
+  /** `forced` when the mission itself begins on the ground. */
+  public showStart(start: StartId, carrier: boolean, forced: boolean): void {
+    const items = [['base', carrier ? 'CARRIER' : 'RUNWAY', 'Begin parked and take off yourself']];
+    if (!forced) items.unshift(['air', 'IN THE AIR', 'Begin in flight']);
+    this.fillPills('start-pills', 'ac-pill', items, start, (id) => this.onSelectStart?.(id as StartId));
   }
 
   private fillPills(hostId: string, cls: string, items: string[][], active: string, onPick: (id: string) => void): void {

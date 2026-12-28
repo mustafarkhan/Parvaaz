@@ -36,13 +36,13 @@
         <div class="controls-body">
           <div><kbd>Mouse</kbd> Aim Director • <kbd>Alt+Mouse</kbd> Cockpit Free-Look</div>
           <div><kbd>W</kbd><kbd>S</kbd> Pitch • <kbd>A</kbd><kbd>D</kbd> Roll • <kbd>Q</kbd><kbd>E</kbd> Rudder Yaw</div>
-          <div><kbd>Shift</kbd>/<kbd>Ctrl</kbd> Throttle &amp; Afterburner • <kbd>B</kbd> Airbrake</div>
+          <div><kbd>Shift</kbd>/<kbd>Ctrl</kbd> Throttle &amp; Afterburner • <kbd>B</kbd> Airbrake &amp; Wheel Brakes</div>
           <div><kbd>1</kbd> BVR • <kbd>2</kbd> WVR • <kbd>3</kbd> A2G Strike • <kbd>4</kbd> SEAD / ARM • <kbd>5</kbd> Night Vision</div>
           <div><kbd>F</kbd>/<kbd>RMB</kbd> Launch Missile • <kbd>Space</kbd>/<kbd>LMB</kbd> Cannon</div>
           <div><kbd>J</kbd> Cycle EW Suite (<code>STBY</code> / <code>ECM JAM</code> / <code>ECCM HOJ</code>)</div>
           <div><kbd>T</kbd> AWACS Priority BRAA Order • <kbd>Alt+1..4</kbd> Wingman/ELINT</div>
           <div><kbd>N</kbd> Full NATO Link-16 C2 Battlespace Radar • <kbd>Z</kbd> Scope Zoom</div>
-          <div><kbd>C</kbd> 3D Cockpit MFDs / Chase • <kbd>K</kbd> Seeker Cam • <kbd>V</kbd> PSM • <kbd>G</kbd> Gear</div>
+          <div><kbd>C</kbd> 3D Cockpit MFDs / Chase • <kbd>K</kbd> Seeker Cam • <kbd>V</kbd> PSM • <kbd>G</kbd> Landing Gear (needed to land)</div>
           <div><kbd>I</kbd> Radar Mode • <kbd>O</kbd> Launch Decoy • <kbd>P</kbd> Dazzle Spy Satellite</div>
           <div><kbd>[</kbd><kbd>]</kbd><kbd>\</kbd> Change Left / Centre / Right Cockpit Display</div>
           <div><kbd>Tab</kbd> Next Target • <kbd>X</kbd> Chaff/Flares • <kbd>L</kbd> 3D Links • <kbd>R</kbd> Rearm</div>
@@ -59,6 +59,10 @@
           </div>
 
           <div class="hangar-top-controls">
+            <div class="pill-group" title="Where the sortie begins">
+              <span class="group-lbl">START</span>
+              <span id="start-pills" class="pill-row"></span>
+            </div>
             <div class="pill-group" title="Time of day">
               <span class="group-lbl">TIME</span>
               <span id="tod-pills" class="pill-row"></span>

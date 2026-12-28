@@ -617,7 +617,8 @@ kbd {
 .ac-sortie-btn {
   /* Stays in reach on short windows, where the mission list scrolls beneath it. */
   position: sticky;
-  bottom: 0;
+  /* Covers the panel's own padding, so nothing shows below the button. */
+  bottom: -12px;
   margin-top: auto;
   background: linear-gradient(90deg, rgba(143, 216, 255, 0.24), rgba(185, 255, 216, 0.24)), #0b151d;
   border: 1px solid var(--ac-cyan);

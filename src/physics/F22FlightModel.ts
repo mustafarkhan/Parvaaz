@@ -3,6 +3,7 @@ import { DIFFICULTIES, DifficultyProfile } from '../combat/Difficulty';
 import { newAirframe, stepAirframe } from './AirframeDamage';
 import { PLAYABLE_AIRCRAFT, PlayableAircraftSpec } from '../aircraft/AircraftRegistry';
 import { AircraftId, ControlInputs, FccMode, FlightState } from '../types/sim';
+import { GroundRoll } from './GroundRoll';
 import { sampleAtmosphere, tasToIasKnots } from './Atmosphere';
 
 // F-22A Raptor Reference Physical Constants
@@ -30,6 +31,8 @@ export class F22FlightModel {
   /** 'off' keeps the briefing screen's autopilot jet from crashing. */
   public groundRule: 'solid' | 'off' = 'solid';
   public rules: Pick<DifficultyProfile, 'forgivingGround' | 'overstress' | 'groundAvoidance'> = DIFFICULTIES.real;
+  /** Wheels, runways, catapult and arrestor wires. */
+  public readonly ground = new GroundRoll();
   /** Strength of the wind gusts in metres per second. */
   public gustMps = 0;
   private gustClock = 0;
@@ -89,6 +92,9 @@ export class F22FlightModel {
       fuelKg: 8200,
       damage: newAirframe(),
       crashed: false,
+      crashCause: '',
+      gearDown: false,
+      onGround: false,
       autoPullUp: false,
       surfaces: {
         leftStabilator: 0,
@@ -129,6 +135,10 @@ export class F22FlightModel {
     this.state.fuelKg = 8200;
     this.state.damage = newAirframe();
     this.state.crashed = false;
+    this.state.crashCause = '';
+    this.state.gearDown = false;
+    this.state.onGround = false;
+    this.ground.reset();
     this.gcasSec = 0;
     this.state.accelMps2 = 0;
     this.state.sonicBoomPulse = 0;
@@ -146,7 +156,8 @@ export class F22FlightModel {
 
   private hasGroundAvoidance(): boolean {
     const g = this.rules.groundAvoidance;
-    return this.groundRule === 'solid' && (g === 'all' || (g === 'fitted' && GCAS_FITTED.has(this.spec.id)));
+    // With the wheels down the pilot means to meet the ground.
+    return this.groundRule === 'solid' && !this.state.gearDown && (g === 'all' || (g === 'fitted' && GCAS_FITTED.has(this.spec.id)));
   }
 
   /** Out of control: no thrust, a slow roll and the nose dropping. */
@@ -199,6 +210,12 @@ export class F22FlightModel {
       }
       if (s.hp > 0) return false;
     }
+    this.wreck(groundY);
+    return true;
+  }
+
+  private wreck(groundY: number): void {
+    const s = this.state;
     s.hp = 0;
     s.crashed = true;
     s.position.y = groundY + 1;
@@ -206,7 +223,6 @@ export class F22FlightModel {
     s.angularVelocity.set(0, 0, 0);
     s.speedTas = 0;
     s.altitudeAglM = 0;
-    return true;
   }
 
   public pulseWeaponBayDoors(): void {
@@ -374,13 +390,16 @@ export class F22FlightModel {
           : 1.28 / Math.sqrt(Math.max(1.0, s.mach * s.mach - 0.55));
     const wings = (s.damage.leftWing + s.damage.rightWing) / 2;
     cL *= THREE.MathUtils.clamp(machFactor, 0.72, 1.32) * (0.55 + 0.45 * wings);
+    // Flaps come down with the wheels.
+    const flaps = s.gearDown ? 1 - THREE.MathUtils.smoothstep(speed, 110, 150) : 0;
+    cL += 0.38 * flaps * THREE.MathUtils.clamp(1 - (absAlphaDeg - 16) / 14, 0, 1);
 
     // Transonic wave drag bump around Mach 0.95 - 1.22 (F-22 supercruise low wave drag!)
     const transonicBump = 0.016 * Math.exp(-Math.pow((s.mach - 1.06) / 0.16, 2));
     const inducedDrag = (cL * cL) / (Math.PI * (WING_SPAN_M * WING_SPAN_M / WING_AREA_M2) * 0.82);
     const highAlphaPlateDrag = absAlphaDeg > 22 ? 1.45 * Math.pow(Math.sin(alpha), 2) : 0;
     const brakeDrag = s.surfaces.airbrakeDeploy * 0.085 + s.surfaces.bayDoorsOpen * 0.012;
-    const cD = 0.0155 + inducedDrag + transonicBump + highAlphaPlateDrag + brakeDrag + (1 - wings) * 0.03;
+    const cD = 0.0155 + inducedDrag + transonicBump + highAlphaPlateDrag + brakeDrag + (1 - wings) * 0.03 + (s.gearDown ? 0.03 + 0.035 * flaps : 0);
 
     const cY = -0.82 * beta;
 
@@ -544,9 +563,20 @@ export class F22FlightModel {
       Math.min(1, 16 * dt);
 
     // 8. Terrain Floor & Safety Bounce / Crash Protection
-    const groundY = Math.max(waterLevelM, sampleTerrainHeight(s.position.x, s.position.z));
+    let groundY = Math.max(waterLevelM, sampleTerrainHeight(s.position.x, s.position.z));
+    if (this.groundRule === 'solid') {
+      const cause = this.ground.step(dt, s, inputs, this.rules.forgivingGround);
+      if (cause) {
+        s.crashCause = cause;
+        this.wreck(Math.max(groundY, s.position.y - 1));
+        return;
+      }
+    }
+    const deckY = this.groundRule === 'solid' ? this.ground.surfaceY : null;
+    // The wheels decide what happens on a runway, not the floor below it.
+    if (deckY !== null) groundY = Math.min(deckY, s.position.y - 5);
     s.altitudeM = s.position.y;
-    s.altitudeAglM = s.position.y - groundY;
+    s.altitudeAglM = s.position.y - (deckY ?? groundY);
 
     if (s.position.y < groundY + 4.5 && this.groundRule === 'solid' && this.strikeGround(groundY, sampleTerrainHeight, waterLevelM)) return;
     if (s.position.y < groundY + 4.5) {
@@ -585,9 +615,9 @@ export class F22FlightModel {
     }
 
     s.verticalSpeedMps = s.velocity.y;
-    s.stallWarning = (s.speedIas < 135 && absAlphaDeg > 20) || absAlphaDeg > 32;
+    s.stallWarning = !s.onGround && ((s.speedIas < 135 && absAlphaDeg > 20) || absAlphaDeg > 32);
     s.overGWarning = s.gLoad > 8.8 || s.gLoad < -2.8;
     s.pullUpWarning =
-      s.altitudeAglM < 240 && s.verticalSpeedMps < -22 && s.altitudeAglM / -s.verticalSpeedMps < 4.2;
+      !s.gearDown && s.altitudeAglM < 240 && s.verticalSpeedMps < -22 && s.altitudeAglM / -s.verticalSpeedMps < 4.2;
   }
 }

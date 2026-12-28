@@ -46,6 +46,16 @@ Pick your side and your enemy in the hangar. Each side brings its own jets, miss
 
 Time of day (dawn, day, golden hour, dusk, night) and weather (clear, fair, overcast, storm, fog) can be set for any mission. Cloud and rain shorten the reach of heat seekers and cameras, storms shake the jet, and **5** switches night vision on. Missions are in `src/combat/Missions.ts`; most have a goal that wins them, and the drone attack can be lost.
 
+### Take-off, landing and carriers
+
+Choose **START: RUNWAY** or **CARRIER** in the hangar, or fly a mission that begins there: First Solo, Scramble, Flight Deck.
+
+- **Take off:** hold **Shift** for full power. On the American carrier the catapult fires by itself; on the Liaoning the brakes let go and the ski-jump throws you up. Pull up gently with **S**, then wheels up with **G**.
+- **Land:** below 320 knots press **G**. Follow the needles and the amber ball to the runway, at about 145 knots. On a carrier put the wheels down before the wires; miss them all and you go round again. Hold **B** for the wheel brakes.
+- **Stop** on the ground and the crew repairs, refuels and rearms the jet, then moves it back to the start.
+
+The wheels, wires and catapult are in `src/physics/GroundRoll.ts`, runways and decks in `src/world/Airfields.ts`. Bombers are too big for the carriers.
+
 ### Difficulty levels
 
 Choose the level at the top of the hangar. Changing it restarts the mission.
