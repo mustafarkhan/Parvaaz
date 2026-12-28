@@ -15,7 +15,7 @@ export const MODELS = {
   'su-25': { src: 'su25', noseX: true, nose: [0, 1], length: 15.53, cutY: -1.2, grade: { sat: 0.28, gain: 0.72, mix: [0.52, 0.55, 0.42], amount: 0.35 } },
   gripen: { src: 'gripen', noseX: true, nose: [-1, 0.8], length: 14.9 },
   'mirage-2000': { src: 'mirage2000', noseX: true, nose: [-1, 0.85], length: 14.36, grade: { sat: 0.8, gain: 0.8 } },
-  'b-2': { src: 'b2', noseX: true, nose: [-1, -0.28], length: 21.03, cutY: 0.0, drop: 'B2Gomi|B2Misil|B2FusePu', grade: { sat: 0.12, gain: 1.05 } },
+  'b-2': { src: 'b2', noseX: true, nose: [-1, -0.28], length: 21.03, cutY: 0.0, drop: 'B2Gomi|B2Misil|B2FusePu', canopy: 0x1a1c1e, grade: { sat: 0.12, gain: 1.05 } },
   // Uploaded Sketchfab files.
   'j-35': { src: 'j35', noseX: true, nose: [0, 1], exact: true, length: 17.3, front: true, thin: [0.24, 0.001] },
   'jf-17': { src: 'jf17_ls6', noseX: true, nose: [0, 1], exact: true, length: 14.93, front: true, thin: [0.4, 0.0004] },
@@ -32,6 +32,10 @@ export const MODELS = {
   'j-20': { src: 'j20', noseX: true, nose: [0, 1], exact: true, length: 21.2, canopy: 0x2a2820, grade: { sat: 1, gain: 1.12 } },
   'su-30': { src: 'su30', noseX: true, nose: [1, 0], exact: true, length: 21.94, canopy: 0x20262c, drop: '^ *Plumes' },
   'units/burke': { src: 'burke', nose: [0, 1], exact: true, length: 155.3, keepY: true, rough: 0.7, metal: 0.15, grade: { sat: 0.9, gain: 1.35 } },
+  'units/lider': { src: 'lider', nose: [0, -1], exact: true, length: 190, keepY: true, lower: 2.6, thin: [0.45, 0.0006], rough: 0.65, metal: 0.12, grade: { sat: 0.8, gain: 0.33, mix: [0.94, 1, 1.06], amount: 0.5 } },
+  'units/sejong': { src: 'sejong', nose: [1, 0], exact: true, length: 165.9, keepY: true, drop: 'sea_', rough: 0.65, metal: 0.12,
+    // The hull number is mirrored on one side.
+    blank: { match: 'hull', box: [0.68, 0.93, 0.75, 0.97], color: '#bfbfbf' }, grade: { sat: 0.45, gain: 0.37, mix: [0.94, 1, 1.06], amount: 0.5 } },
   // Ground units, support aircraft and carriers. `ground` puts the lowest point at y = 0.
   'units/tank_t90': { src: 'tank_t90', nose: [1, 0], exact: true, ground: true, length: 9.53, thin: [0.12, 0.003], rough: 0.8, metal: 0.1 },
   'units/tank_m1': { src: 'tank_m1', nose: [-1, 0], exact: true, ground: true, length: 9.77, tex: 2048, rough: 0.8, metal: 0.1 },

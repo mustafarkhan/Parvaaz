@@ -154,13 +154,11 @@ export class CockpitRig3D {
       roughness: 0.4,
       metalness: 0.5,
     });
-    const hudGlassMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(0x42ffa8),
+    // Nearly clear: a real combiner only takes a hint of green.
+    const hudGlassMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0.012, 0.05, 0.032),
       transparent: true,
-      opacity: 0.10,
-      roughness: 0.03,
-      metalness: 0.1,
-      clearcoat: 1.0,
+      opacity: 0.12,
       side: THREE.DoubleSide,
       depthWrite: false,
     });

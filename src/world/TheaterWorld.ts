@@ -24,6 +24,7 @@ import {
 import { QualityTier, TheaterConfig, TheaterId } from '../types/sim';
 import { castTerrainShadows, getRealTerrain, loadRealTerrain, sampleHeights } from './RealTerrain';
 import { Forest } from './Forest';
+import { createShipModel } from '../combat/ShipModels';
 import { createModelInstance } from './ModelLibrary';
 import {
   MAX_CLEARINGS,
@@ -430,7 +431,7 @@ export class TheaterWorld {
       loadTiled('/textures/terrain_normal.png', false, 'tNormal');
     }
 
-    const normGeo = new THREE.PlaneGeometry(2, 2, 420, 420);
+    const normGeo = new THREE.PlaneGeometry(2, 2, 560, 560);
     normGeo.rotateX(-Math.PI / 2);
     this.terrainMesh = new THREE.Mesh(normGeo, terrainMat);
     this.terrainMesh.frustumCulled = false;
@@ -689,7 +690,7 @@ export class TheaterWorld {
         [-950, 400],
         [1650, 350],
       ]) {
-        const ddg = createModelInstance('units/burke');
+        const ddg = createShipModel('destroyer', 'burke');
         ddg.position.set(ox, wl, oz);
         this.landmarksGroup.add(ddg);
       }

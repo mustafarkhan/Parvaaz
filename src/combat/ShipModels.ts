@@ -1,18 +1,23 @@
 import * as THREE from 'three';
 import { createModelInstance } from '../world/ModelLibrary';
 
+/** Real ship models in public/models/units, origin at the waterline. */
+export type ShipModelId = 'burke' | 'lider' | 'sejong';
+
 export type ShipClass = 'destroyer' | 'frigate' | 'landing' | 'carrier';
 
 interface HullSpec {
   length: number;
   beam: number;
   freeboard: number;
+  /** How much higher the bow stands, as a share of freeboard. */
+  sheer?: number;
 }
 
 export const SHIP_HULLS: Record<ShipClass, HullSpec> = {
   destroyer: { length: 157, beam: 17, freeboard: 8 },
   frigate: { length: 134, beam: 16, freeboard: 7 },
-  landing: { length: 210, beam: 28, freeboard: 13 },
+  landing: { length: 210, beam: 30, freeboard: 18, sheer: 0.02 },
   carrier: { length: 304, beam: 38, freeboard: 17 },
 };
 
@@ -34,7 +39,7 @@ function buildHull(h: HullSpec): THREE.BufferGeometry {
     const t = s / stations; // 0 bow, 1 stern
     const deck = Math.min(1, Math.pow(t / 0.34, 0.62)) * (t > 0.9 ? 1 - (t - 0.9) * 0.9 : 1);
     const keel = Math.min(1, Math.pow(t / 0.42, 1.1));
-    const sheer = h.freeboard * (1 + 0.55 * Math.pow(Math.max(0, 1 - t / 0.35), 2));
+    const sheer = h.freeboard * (1 + (h.sheer ?? 0.55) * Math.pow(Math.max(0, 1 - t / 0.35), 2));
     for (const [x, y] of ring) {
       const width = THREE.MathUtils.lerp(keel * 0.92, deck, y) * h.beam * 0.5;
       const rake = (1 - t) * (1 - y) * 9;
@@ -82,9 +87,20 @@ const NOISE = /* glsl */ `
   }
 `;
 
+const SHIP_MODELS: Record<ShipModelId, { length: number; beam: number }> = {
+  burke: { length: 155, beam: 20 },
+  lider: { length: 190, beam: 24 },
+  sejong: { length: 166, beam: 21 },
+};
+
 /** Naval paint: welded plates, salt and rust streaks, doors, and the black and red bands at the waterline. */
 function paintedSteel(color: number, roughness: number, hull: boolean): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.15, side: hull ? THREE.DoubleSide : THREE.FrontSide });
+  return weather(mat, hull ? 'hull' : 'top');
+}
+
+/** Adds plates, streaks and wear to a material whose vertices are in ship metres. Real models bring their own waterline and doors. */
+function weather(mat: THREE.MeshStandardMaterial, part: 'hull' | 'top' | 'model'): THREE.MeshStandardMaterial {
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vShip;\nvarying vec3 vShipN;')
@@ -113,7 +129,7 @@ function paintedSteel(color: number, roughness: number, hull: boolean): THREE.Me
             float foam = 0.35 * sn(vec2(q.x * 0.3, 2.0));
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.018), 1.0 - smoothstep(1.5, 1.62, vShip.y));
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.018, 0.012), 1.0 - smoothstep(0.55 + foam, 0.7 + foam, vShip.y));
-          #else
+          #elif defined(SHIP_DECK)
             // Watertight doors along the deck line.
             vec2 d = vec2(mod(q.x + 3.0, 8.5) - 4.0, q.y - SHIP_DECK - 1.25);
             float door = step(abs(d.x), 0.45) * step(abs(d.y), 1.0) * wall * step(0.35, sh(vec2(floor((q.x + 3.0) / 8.5), 3.0)));
@@ -122,7 +138,7 @@ function paintedSteel(color: number, roughness: number, hull: boolean): THREE.Me
         }`
       );
   };
-  mat.customProgramCacheKey = () => `ship-${hull}`;
+  mat.customProgramCacheKey = () => `ship-${part}`;
   return mat;
 }
 
@@ -168,10 +184,23 @@ function createWake(length: number, beam: number): THREE.Mesh {
   return wake;
 }
 
+function dressShip(ship: THREE.Object3D): void {
+  ship.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    o.castShadow = o.receiveShadow = true;
+    if (o.material instanceof THREE.MeshStandardMaterial && !o.material.transparent) weather(o.material, 'model');
+  });
+}
+
 /** Modern surface combatant in metres, bow towards -Z, origin at the waterline. */
-export function createShipModel(cls: ShipClass): THREE.Group {
+export function createShipModel(cls: ShipClass, model?: ShipModelId): THREE.Group {
   const h = SHIP_HULLS[cls];
   const g = new THREE.Group();
+  if (model) {
+    const { length, beam } = SHIP_MODELS[model];
+    g.add(createModelInstance(`units/${model}`, undefined, dressShip), createWake(length - 16, beam));
+    return g;
+  }
   if (cls === 'carrier') {
     const hull = createModelInstance('units/carrier_cn');
     hull.position.y = -9; // The model's keel is at y = 0.
@@ -204,12 +233,57 @@ export function createShipModel(cls: ShipClass): THREE.Group {
   const fb = h.freeboard;
 
   if (cls === 'landing') {
-    add(new THREE.BoxGeometry(h.beam * 0.98, 0.8, L * 0.86), deckMat, 0, fb + 0.3, L * 0.04);
-    add(slopedBlock(9, 17, 52, 1.2), topMat, h.beam * 0.36, fb + 9, 0);
-    add(slopedBlock(5, 13, 6, 0.9), topMat, h.beam * 0.36, fb + 23, -8);
-    const dish = add(new THREE.BoxGeometry(7, 4, 0.7), darkMat, h.beam * 0.36, fb + 31, -8);
+    // Helicopter carrier: a full-length flight deck, the island to starboard, a lift aft and a dock gate in the stern.
+    const top = fb + 0.6;
+    const lineMat = new THREE.MeshStandardMaterial({ color: 0x9b9f9c, roughness: 0.9, metalness: 0 });
+    const line = (w: number, l: number, x: number, z: number): void => void add(new THREE.BoxGeometry(w, 0.06, l), lineMat, x, top + 0.5, z);
+    add(new THREE.BoxGeometry(h.beam * 1.06, 0.9, L * 0.8), deckMat, 0, top, L * 0.09);
+    add(new THREE.BoxGeometry(h.beam * 0.72, 0.9, L * 0.17), deckMat, 0, top - 0.02, -L * 0.39);
+    for (let z = -L * 0.42; z < L * 0.46; z += 9) line(0.35, 5, -5, z);
+    line(0.4, L * 0.78, -h.beam * 0.5, L * 0.09);
+    line(0.4, L * 0.92, 3.6, L * 0.02);
+    const spot = new THREE.RingGeometry(4.3, 4.8, 36);
+    const helo = new THREE.CapsuleGeometry(1.15, 5, 6, 14);
+    const blade = new THREE.BoxGeometry(0.4, 0.07, 15);
+    for (let i = 0; i < 6; i++) {
+      const z = -L * 0.36 + i * L * 0.15;
+      add(spot, lineMat, -5, top + 0.52, z).rotation.x = -Math.PI / 2;
+      if (i % 2 === 0) continue;
+      add(helo, darkMat, -5, top + 2.1, z).rotation.x = Math.PI / 2;
+      add(new THREE.BoxGeometry(0.5, 0.6, 6.5), darkMat, -5, top + 2.7, z + 6);
+      add(new THREE.BoxGeometry(0.2, 2.2, 1.3), darkMat, -5, top + 3.6, z + 9);
+      for (const turn of [0.5, 0.5 + Math.PI / 2]) add(blade, darkMat, -5, top + 3.7, z).rotation.y = turn;
+    }
+    add(new THREE.BoxGeometry(12, 0.08, 14), darkMat, -3, top + 0.47, L * 0.44);
+
+    const ix = h.beam * 0.36;
+    add(slopedBlock(8.6, 7.5, 50, 0.5), topMat, ix, top + 4, -6);
+    add(slopedBlock(7.6, 5.5, 22, 0.6), topMat, ix, top + 10.4, -18);
+    add(slopedBlock(6.4, 4, 13, 0.7), topMat, ix, top + 14.8, -18);
+    add(slopedBlock(6.8, 6.5, 12, 0.9), topMat, ix, top + 10.8, 8);
+    for (const dz of [-2.6, 2.6]) add(new THREE.CylinderGeometry(1, 1.1, 2.4, 16), darkMat, ix, top + 15, 8 + dz);
+    for (const [y, z, len, half] of [[12, -29, 20, 3.55], [15.6, -24.4, 11, 2.95]] as const) {
+      for (let i = 0; i < 6; i++) add(new THREE.BoxGeometry(0.95, 1, 0.15), glassMat, ix - 2.9 + i * 1.16, top + y, z + 0.45);
+      for (let i = 0; i < len / 1.6; i++) add(new THREE.BoxGeometry(0.15, 1, 1.15), glassMat, ix - half, top + y, z + 2 + i * 1.6);
+    }
+    add(new THREE.CylinderGeometry(0.5, 1.6, 15, 8), topMat, ix, top + 24, -17);
+    for (const [y, w] of [[23, 8], [26.5, 5.5], [29.5, 3.5]] as const) add(new THREE.BoxGeometry(w, 0.25, 0.25), darkMat, ix, top + y, -17);
+    add(new THREE.CylinderGeometry(0.4, 1.1, 9, 8), topMat, ix, top + 18.4, 1.2);
+    for (const [y, z, r] of [[18.2, -23, 1.5], [8.8, 15, 1.4], [23.6, 1.2, 1.2]] as const) add(new THREE.SphereGeometry(r, 20, 14), domeMat, ix, top + y, z);
+    const dish = add(new THREE.BoxGeometry(6.4, 2.4, 0.6), darkMat, ix, top + 32.4, -17);
     dish.name = 'rotating_radar';
-    for (let i = 0; i < 6; i++) add(new THREE.CylinderGeometry(4.2, 4.2, 0.1, 24), hullMat, -4, fb + 0.76, -60 + i * 26);
+
+    for (const sx of [-1, 1]) {
+      const side = sx * h.beam * 0.49;
+      for (const z of [-L * 0.16, L * 0.02, L * 0.2]) add(new THREE.BoxGeometry(0.5, 3.4, 13), darkMat, side, fb - 5, z);
+      for (const z of [-L * 0.17, L * 0.01]) add(new THREE.CapsuleGeometry(1.2, 6, 6, 12), boatMat, side + sx * 0.3, fb - 5.2, z).rotation.x = Math.PI / 2;
+      for (const z of [-L * 0.29, L * 0.46]) {
+        add(new THREE.CylinderGeometry(1.1, 1.3, 1.4, 12), topMat, sx * h.beam * 0.44, top + 1, z);
+        add(new THREE.CylinderGeometry(0.13, 0.13, 3, 8), darkMat, sx * h.beam * 0.44, top + 1.9, z - Math.sign(-z) * 1.6).rotation.x = Math.PI / 2;
+      }
+      for (let i = 0; i < 5; i++) add(new THREE.CylinderGeometry(0.03, 0.08, 9, 5), darkMat, sx * (h.beam * 0.54), top + 3, -L * 0.3 + i * L * 0.16).rotation.z = -sx * 0.5;
+    }
+    add(new THREE.BoxGeometry(h.beam * 0.56, fb - 7, 0.4), darkMat, 0, fb * 0.5 - 1, L / 2 + 0.1);
     return g;
   }
 

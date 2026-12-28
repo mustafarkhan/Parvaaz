@@ -47,6 +47,8 @@ meshes thinned.
 | `units/sam_radar.glb` | [Anti-aircraft gun fire control radar vehicle](https://sketchfab.com/models/7605ca0df95544b9a0584e1f91413703) | [lizhiqiang89](https://sketchfab.com/lizhiqiang89) |
 | `units/truck.glb` | [Kamaz 5330](https://sketchfab.com/models/e86a62f4b8c84e03b2c6e32c51474bc7) | [davidbroutian](https://sketchfab.com/davidbroutian) |
 | `units/shorad.glb` | [BTR 80](https://sketchfab.com/models/004c8509eb1e4aad8093eba9b4707e79), repainted; the gun and missile turret is first-party | [davidbroutian](https://sketchfab.com/davidbroutian) |
+| `units/lider.glb` | [Lider-class Destroyer](https://sketchfab.com/models/dc650194765848f2a9cf5def8518ec73), repainted grey | [DenisGLabrecque](https://sketchfab.com/DenisGLabrecque) |
+| `units/sejong.glb` | [Sejong the Great](https://sketchfab.com/models/53fe4b88a9df4fefb5c1fe40df02666f), sea removed, repainted, hull number painted out | [snrnsrk5](https://sketchfab.com/snrnsrk5) |
 | `units/carrier_us.glb` | [Gerald Ford Aircraft Carrier](https://sketchfab.com/models/324120997379466caad30917911bcd8b) | [Uxxman](https://sketchfab.com/Uxxman) |
 | `units/carrier_cn.glb` | [Aircraft carrier](https://sketchfab.com/models/d82f913d5d3e47129ad5676856b7b41b) | [huangzf](https://sketchfab.com/huangzf) |
 

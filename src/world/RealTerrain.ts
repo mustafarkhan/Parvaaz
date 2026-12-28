@@ -61,6 +61,76 @@ export function sampleHeights(h: Float32Array, x: number, z: number): number {
   return sum / 36;
 }
 
+/**
+ * Brings back the hard ridges that 31 m data and spline lookup round off. First it turns heights into spline
+ * weights, so the surface passes through every measured height. Then steep ground gets crags that run downhill.
+ * `layered` rock also steps back in ledges, like the sandstone walls of Zion. Lakes, valleys and beaches are left exactly as measured.
+ */
+export function sharpenHeights(h: Float32Array, layered = false): void {
+  const fine = splineWeightsFor(h);
+  const noise = new Float32Array(256 * 256);
+  let seed = 7;
+  for (let i = 0; i < noise.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    noise[i] = seed / 4294967296;
+  }
+  const value = (x: number, z: number): number => {
+    const ix = Math.floor(x);
+    const iz = Math.floor(z);
+    let f = x - ix;
+    let t = z - iz;
+    f = f * f * (3 - 2 * f);
+    t = t * t * (3 - 2 * t);
+    const x0 = ix & 255;
+    const x1 = (ix + 1) & 255;
+    const r0 = (iz & 255) * 256;
+    const r1 = ((iz + 1) & 255) * 256;
+    const a = noise[r0 + x0] + (noise[r0 + x1] - noise[r0 + x0]) * f;
+    const b = noise[r1 + x0] + (noise[r1 + x1] - noise[r1 + x0]) * f;
+    return a + (b - a) * t;
+  };
+  const src = h.slice();
+  for (let z = 2; z < N - 2; z++) {
+    for (let x = 2; x < N - 2; x++) {
+      const i = z * N + x;
+      const dx = (src[i + 2] - src[i - 2]) / (4 * STEP);
+      const dz = (src[i + 2 * N] - src[i - 2 * N]) / (4 * STEP);
+      const slope = Math.hypot(dx, dz);
+      if (slope < 0.25) continue;
+      let steep = Math.min(1, (slope - 0.25) / 0.65);
+      steep *= steep * (3 - 2 * steep);
+      // Bending the pattern keeps the ribs from looking like a repeating stamp.
+      const bend = value(x * 0.09, z * 0.09) * 2.4;
+      const big = 1 - Math.abs(value(x * 0.17 + bend, z * 0.17 - bend) * 2 - 1);
+      const small = 1 - Math.abs(value(x * 0.39 - bend, z * 0.39 + 31) * 2 - 1);
+      h[i] += (fine[i] - src[i]) * Math.min(1, steep * 3) + steep * ((big - 0.5) * 62 + (small - 0.5) * 32);
+      if (layered) {
+        const bed = h[i] / 74 + bend * 0.25;
+        const f = bed - Math.floor(bed);
+        const step = Math.min(1, Math.max(0, (f - 0.45) / 0.4));
+        h[i] += (step * step * (3 - 2 * step) - f) * 74 * 0.75 * steep;
+      }
+    }
+  }
+}
+
+/** Standard recursive filter that inverts the cubic B-spline's smoothing, first along rows, then along columns. */
+function splineWeightsFor(h: Float32Array): Float32Array {
+  const pole = Math.sqrt(3) - 2;
+  const c = Float32Array.from(h, (v) => v * 36);
+  const pass = (start: number, step: number): void => {
+    let v = c[start] / (1 - pole);
+    c[start] = v;
+    for (let k = 1; k < N; k++) c[start + k * step] = v = c[start + k * step] + pole * v;
+    v = (-pole / (1 - pole)) * c[start + (N - 1) * step];
+    c[start + (N - 1) * step] = v;
+    for (let k = N - 2; k >= 0; k--) c[start + k * step] = v = pole * (v - c[start + k * step]);
+  };
+  for (let z = 0; z < N; z++) pass(z * N, 1);
+  for (let x = 0; x < N; x++) pass(x, N);
+  return c;
+}
+
 /** Slope in red and blue, sky openness in green, and direct sun (written by `castTerrainShadows`) in alpha. */
 function buildNormals(h: Float32Array): Uint8Array<ArrayBuffer> {
   const open = skyOpenness(h);
@@ -159,6 +229,7 @@ export function loadRealTerrain(id: TheaterId): Promise<void> {
     if (!res.ok || !res.body) throw new Error(`/terrain/${id}.height: HTTP ${res.status}`);
     const raw = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     const heights = decodeHeights(new Uint8Array(raw));
+    sharpenHeights(heights, id === 'canyon');
 
     const heightTexture = new THREE.DataTexture(heights as Float32Array<ArrayBuffer>, N, N, THREE.RedFormat, THREE.FloatType);
     heightTexture.needsUpdate = true;

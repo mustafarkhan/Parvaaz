@@ -32,7 +32,7 @@ import {
   shapeAimPoint,
 } from './MissileKinematics';
 import { RadarEnvironment, RadarMode, RadarSystem, RadarTrack } from './RadarSystem';
-import { createShipModel, ShipClass } from './ShipModels';
+import { createShipModel, ShipClass, ShipModelId } from './ShipModels';
 import { createMissileModel, missileModelFor } from './MissileModels';
 import { SpaceLayer } from './SpaceLayer';
 
@@ -147,6 +147,8 @@ interface OpforPackageConfig {
   tankLabel: string;
   /** Fleets with a `carrier` sail it as the protected ship instead of `landing`. */
   ships: Record<Exclude<ShipClass, 'carrier'>, string> & { carrier?: string };
+  /** Real model for the fleet's destroyer; without one the ship is built from parts. */
+  destroyerModel?: ShipModelId;
 }
 
 export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
@@ -170,7 +172,8 @@ export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
     medSamRangeM: 14200,
     shoradLabel: 'PANTSIR-S1 (SA-22)',
     tankLabel: 'T-90M PRORYV MBT',
-    ships: { destroyer: 'UDALOY-CLASS DESTROYER', frigate: 'ADMIRAL GORSHKOV FRIGATE', landing: 'IVAN GREN LANDING SHIP', carrier: 'KUZNETSOV-CLASS CARRIER' },
+    destroyerModel: 'lider',
+    ships: { destroyer: 'LIDER-CLASS DESTROYER', frigate: 'ADMIRAL GORSHKOV FRIGATE', landing: 'IVAN GREN LANDING SHIP', carrier: 'KUZNETSOV-CLASS CARRIER' },
   },
   eastern_a2ad: {
     id: 'eastern_a2ad',
@@ -210,7 +213,8 @@ export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
     medSamRangeM: 14000,
     shoradLabel: 'SKYRANGER 30 SHORAD',
     tankLabel: 'LEOPARD 2A8 MBT',
-    ships: { destroyer: 'HORIZON-CLASS DESTROYER', frigate: 'FREMM FRIGATE', landing: 'MISTRAL LANDING SHIP' },
+    destroyerModel: 'burke',
+    ships: { destroyer: 'ARLEIGH BURKE DESTROYER', frigate: 'FREMM FRIGATE', landing: 'MISTRAL LANDING SHIP' },
   },
   red_flag_mixed: {
     id: 'red_flag_mixed',
@@ -233,7 +237,8 @@ export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
     medSamRangeM: 14500,
     shoradLabel: 'PANTSIR-S1 / TOR-M2',
     tankLabel: 'T-90M / ZTZ-99A ARMOR',
-    ships: { destroyer: 'TYPE 052D DESTROYER', frigate: 'ADMIRAL GORSHKOV FRIGATE', landing: 'TYPE 075 LANDING SHIP', carrier: 'TYPE 001 CARRIER LIAONING' },
+    destroyerModel: 'sejong',
+    ships: { destroyer: 'SEJONG THE GREAT DESTROYER', frigate: 'ADMIRAL GORSHKOV FRIGATE', landing: 'TYPE 075 LANDING SHIP', carrier: 'TYPE 001 CARRIER LIAONING' },
   },
 };
 
@@ -871,6 +876,7 @@ export class TacticalDirector {
     speedMps: number;
     orbitRadiusM?: number;
     shipClass?: ShipClass;
+    shipModel?: ShipModelId;
   }): VectorEntity {
     const id = `vec_${this.nextEntitySeq++}`;
     const q = new THREE.Quaternion().setFromAxisAngle(
@@ -899,7 +905,7 @@ export class TacticalDirector {
     const isNaval = opts.kind === 'ship';
 
     const mesh = isNaval
-      ? createShipModel(opts.shipClass ?? 'destroyer')
+      ? createShipModel(opts.shipClass ?? 'destroyer', opts.shipModel)
       : opts.kind === 'decoy'
         ? createMissileModel('strake')
         : this.createVectorMesh(opts.faction, opts.kind, opts.typeLabel, opts.aircraftGlbKey);
@@ -1021,6 +1027,7 @@ export class TacticalDirector {
         faction: 'hostile',
         kind: 'ship',
         shipClass: slot.cls,
+        shipModel: slot.cls === 'destroyer' ? pkg.destroyerModel : undefined,
         adsBaseRangeM: slot.cls === 'destroyer' ? 17500 : slot.cls === 'frigate' ? 12000 : 5000,
         position: centre!.clone().add(new THREE.Vector3(slot.x, 0, slot.z)),
         headingDeg: 0,
@@ -1041,6 +1048,7 @@ export class TacticalDirector {
         faction: 'friendly',
         kind: 'ship',
         shipClass: 'destroyer',
+        shipModel: pkg.destroyerModel === 'burke' ? 'sejong' : 'burke',
         adsBaseRangeM: 15000,
         position: new THREE.Vector3(x, waterLevelM, z),
         headingDeg,
