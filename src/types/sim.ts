@@ -19,6 +19,7 @@ export type AircraftId =
   | 'f15'
   | 'f16'
   | 'a10'
+  | 'su30'
   | 'su27'
   | 'su34'
   | 'su25'

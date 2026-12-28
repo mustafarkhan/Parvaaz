@@ -16,6 +16,20 @@ export const MODELS = {
   gripen: { src: 'gripen', noseX: true, nose: [-1, 0.8], length: 14.9 },
   'mirage-2000': { src: 'mirage2000', noseX: true, nose: [-1, 0.85], length: 14.36, grade: { sat: 0.8, gain: 0.8 } },
   'b-2': { src: 'b2', noseX: true, nose: [-1, -0.28], length: 21.03, cutY: 0.0, drop: 'B2Gomi|B2Misil|B2FusePu', grade: { sat: 0.12, gain: 1.05 } },
+  // Uploaded Sketchfab files.
+  'j-35': { src: 'j35', noseX: true, nose: [0, 1], exact: true, length: 17.3, front: true, thin: [0.24, 0.001] },
+  'jf-17': { src: 'jf17_ls6', noseX: true, nose: [0, 1], exact: true, length: 14.93, front: true, thin: [0.4, 0.0004] },
+  'j-10c': { src: 'j10_b', noseX: true, nose: [1, 0], exact: true, length: 16.9, canopy: 0x20262c,
+    // The source has the J-10A nose. The C drops the pitot boom and splitter plate for a bump intake with the
+    // lower lip forward, and carries an infrared sensor ahead of the windscreen.
+    cull: [[-0.12, -1.1, -9, 0.12, -0.7, -7.1], [-0.52, -1.42, -4.15, 0.52, -1.05, -3.4]],
+    warp: { x: 0.8, y: [-1.24, -1.88], z0: -4.29, z1: -2.4, dz: [1.05, -0.12] },
+    add: [
+      { at: [0, -0.99, -6.85], size: [0.17, 0.17, 0.62], color: 0x55585c },
+      { at: [0.01, -1.27, -3.05], size: [0.46, 0.27, 1.15], color: 0xaebcc4 },
+      { at: [0.24, -0.44, -5.55], size: [0.12, 0.13, 0.15], color: 0x15181c, rough: 0.15 },
+    ] },
+  'su-30': { src: 'su30', noseX: true, nose: [1, 0], exact: true, length: 21.94, canopy: 0x20262c, drop: '^ *Plumes' },
   'units/burke': { src: 'burke', nose: [0, 1], exact: true, length: 155.3, keepY: true, rough: 0.7, metal: 0.15, grade: { sat: 0.9, gain: 1.35 } },
   // The missile file holds six rounds side by side; `pick` is the x range of one.
   'weapons/short': { src: 'missiles', nose: [0, 1], exact: true, pick: [11.5, 21], length: 3.0 },
@@ -25,6 +39,7 @@ export const MODELS = {
   'weapons/medium': { src: 'missiles', nose: [0, 1], exact: true, pick: [-28.8, -20.5], length: 3.66, grade: { sat: 0.1, gain: 1.5 } },
 };
 
+// A name is skipped when its source file is not in <source-dir>.
 const [dir, ...only] = process.argv.slice(2);
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const page = await browser.newPage();
@@ -33,7 +48,7 @@ page.on('pageerror', (e) => console.log('page error', e.message));
 await page.goto('http://127.0.0.1:5173/tools/bake/bake.html');
 await page.waitForFunction('window.ready');
 for (const [name, cfg] of Object.entries(MODELS)) {
-  if (only.length && !only.includes(name)) continue;
+  if ((only.length && !only.includes(name)) || !fs.existsSync(path.join(dir, cfg.src + '.glb'))) continue;
   const src = '/' + path.relative(process.cwd(), path.join(dir, cfg.src + '.glb'));
   const { b64, info } = await page.evaluate(([u, c]) => window.bake(u, c), [src, cfg]);
   const out = path.join('public/models', name + '.glb');

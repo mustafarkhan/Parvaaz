@@ -15,8 +15,8 @@ npm test           # engine verification suite
 
 ## Features
 
-- **22 playable aircraft**: F-22A, F-35A, F-15EX, F-16V, A-10C, B-2A, J-20A, J-35A, J-10C, JF-17C Block III,
-  Rafale F4, Eurofighter Typhoon T4, Gripen, Mirage 2000-5F, Su-57, Su-35S, Su-27SM3, Su-34, Su-25SM3, MiG-29S,
+- **23 playable aircraft**: F-22A, F-35A, F-15EX, F-16V, A-10C, B-2A, J-20A, J-35, J-10C, JF-17C Block III,
+  Rafale F4, Eurofighter Typhoon T4, Gripen, Mirage 2000-5F, Su-57, Su-35S, Su-30SM, Su-27SM3, Su-34, Su-25SM3, MiG-29S,
   MiG-31BM, Tu-22M3. Each has its own flight tuning, radar/EW suite and gun.
 - **Artist-modelled PBR `.glb` airframes** with real 3D cockpits. Cockpit view (`C`) puts you inside the textured
   cockpit with live 3D MFDs (Link-16 TSD, SMS/EW spectrum, AESA B-scope), a HUD combiner, warning lights and an

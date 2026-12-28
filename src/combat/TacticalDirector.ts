@@ -134,6 +134,7 @@ export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
       { glb: 'su57', label: 'SU-57 FELON', rwr: '57', hasEscortEw: true },
       { glb: 'su35', label: 'SU-35S FLANKER-E', rwr: '35', hasEscortEw: true },
       { glb: 'mig31', label: 'MIG-31BM FOXHOUND', rwr: '31', hasEscortEw: true },
+      { glb: 'su30', label: 'SU-30SM FLANKER-H', rwr: '30', hasEscortEw: true },
       { glb: 'su27', label: 'SU-27SM3 FLANKER', rwr: '27' },
       { glb: 'mig29', label: 'MIG-29S FULCRUM', rwr: '29' },
       { glb: 'su34', label: 'SU-34 FULLBACK', rwr: '34', hasEscortEw: true },
@@ -153,7 +154,7 @@ export const OPFOR_PACKAGES: Record<OpforPresetId, OpforPackageConfig> = {
     label: 'DRAGON A2/AD & HQ-9B NET',
     fighters: [
       { glb: 'j20', label: 'J-20A MIGHTY DRAGON', rwr: '20', hasEscortEw: true },
-      { glb: 'j35', label: 'J-35A GYRFALCON', rwr: 'J5' },
+      { glb: 'j35', label: 'J-35 BLUE SHARK', rwr: 'J5' },
       { glb: 'j10c', label: 'J-10C VIGOROUS DRAGON', rwr: '10', hasEscortEw: true },
       { glb: 'jf17', label: 'JF-17C BLOCK III', rwr: 'JF' },
     ],
@@ -234,6 +235,7 @@ const FIGHTER_RCS: Partial<Record<AircraftId, number>> = {
   mig29: 4,
   su34: 5.5,
   su25: 7,
+  su30: 7,
   su27: 8,
   mig31: 12,
   tu22m: 22,
@@ -1472,6 +1474,7 @@ export class TacticalDirector {
     if (t.includes('RAFALE')) return 'rafale';
     if (t.includes('TYPHOON') || t.includes('EUROFIGHTER')) return 'eurofighter';
     if (t.includes('57')) return 'su57';
+    if (t.includes('SU-30')) return 'su30';
     if (t.includes('35S') || t.includes('FLANKER')) return 'su35';
     if (t.includes('35')) return 'f35';
     if (t.includes('22')) return 'f22';

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import { MeshoptSimplifier } from 'meshoptimizer';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const chain = (o) => { let s = ''; for (; o; o = o.parent) s += ' ' + (o.name || ''); return s; };
@@ -42,13 +43,43 @@ const grade = ({ sat = 1, gain = 1, mix = [0, 0, 0], amount = 0 }) => (r, g, b) 
   return [r, g, b].map((v, i) => Math.min(1, ((l + (v - l) * sat) * (1 - amount) + mix[i] * l * 2 * amount) * gain));
 };
 
+/** Removes triangles that lie wholly inside any box. Boxes are [x0, y0, z0, x1, y1, z1] in metres, nose to -Z. */
+function cull(g, boxes) {
+  const p = g.attributes.position, keep = [];
+  const inside = (i, b) => [p.getX(i), p.getY(i), p.getZ(i)].every((v, k) => v >= b[k] && v <= b[k + 3]);
+  for (let i = 0; i < p.count; i += 3) if (!boxes.some((b) => inside(i, b) && inside(i + 1, b) && inside(i + 2, b))) keep.push(i, i + 1, i + 2);
+  if (keep.length === p.count) return g;
+  g.setIndex(keep); return g.toNonIndexed();
+}
+
+/** Slides an intake mouth: vertices ahead of z1 move by dz[0] at height y[0], blending to dz[1] at height y[1]. */
+function warp(g, { x, y, z0, z1, dz }) {
+  const p = g.attributes.position, sat = (v) => Math.min(1, Math.max(0, v));
+  for (let i = 0; i < p.count; i++) {
+    if (Math.abs(p.getX(i)) > x || p.getY(i) > y[0] + 0.02 || p.getZ(i) > z1 || p.getZ(i) < z0 - 0.3) continue;
+    const t = sat((p.getY(i) - y[0]) / (y[1] - y[0]));
+    p.setZ(i, p.getZ(i) + sat((z1 - p.getZ(i)) / (z1 - z0)) * (dz[0] * (1 - t) + dz[1] * t));
+  }
+  return g;
+}
+
+/** Thins a dense mesh towards `ratio` of its triangles, moving no surface by more than `err` of the model size. */
+function simplify(g, [ratio, err]) {
+  const src = new Uint32Array(g.index.array), pos = new Float32Array(g.attributes.position.array);
+  const [idx] = MeshoptSimplifier.simplify(src, pos, 3, Math.floor((src.length * ratio) / 3) * 3, err);
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  return mergeVertices(g.toNonIndexed(), 1e-5);
+}
+
 window.bake = async (url, cfg) => {
+  await MeshoptSimplifier.ready;
   const { scene } = await new GLTFLoader().loadAsync(url);
   scene.updateMatrixWorld(true);
   const drop = cfg.drop ? new RegExp(cfg.drop, 'i') : null;
   let meshes = [];
   scene.traverse((o) => {
-    if (!o.isMesh) return;
+    // Some files carry fully invisible helper parts.
+    if (!o.isMesh || (o.material.transparent && o.material.opacity < 0.02)) return;
     const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
     if (o.matrixWorld.determinant() < 0 && g.index) { const a = g.index.array; for (let i = 0; i < a.length; i += 3) [a[i], a[i + 1]] = [a[i + 1], a[i]]; }
     g.computeBoundingBox();
@@ -89,9 +120,10 @@ window.bake = async (url, cfg) => {
   for (const { g, m } of meshes) {
     const key = [m.color.getHexString(), m.map?.source.uuid, m.transparent, m.opacity.toFixed(2), m.side, m.map?.wrapS].join();
     if (!groups.has(key)) {
-      const mat = new THREE.MeshStandardMaterial({ color: m.color, map: m.map, transparent: m.transparent, opacity: m.opacity, side: m.side,
+      const mat = new THREE.MeshStandardMaterial({ color: m.color, map: m.map, transparent: m.transparent, opacity: m.opacity, side: cfg.front ? THREE.FrontSide : m.side,
         roughness: m.transparent ? 0.08 : cfg.rough ?? 0.5, metalness: cfg.metal ?? 0.25, alphaTest: m.alphaTest });
       mat.name = (m.transparent && m.opacity < 0.95 ? 'glass_' : 'skin_') + groups.size;
+      if (cfg.canopy && m.transparent && m.opacity > 0.3 && m.opacity < 0.65) { mat.color.set(cfg.canopy); mat.opacity = 0.6; }
       if (fn && !m.transparent) {
         if (m.map) {
           if (!tinted.has(m.map.source.uuid)) { const t = m.map.clone(); t.source = new THREE.Source(tint(m.map.image, fn)); t.needsUpdate = true; tinted.set(m.map.source.uuid, t); }
@@ -106,12 +138,21 @@ window.bake = async (url, cfg) => {
     n.setAttribute('position', g.attributes.position); n.setAttribute('normal', g.attributes.normal);
     if (m.map && g.attributes.uv) n.setAttribute('uv', g.attributes.uv);
     if (g.index) n.setIndex(g.index);
-    groups.get(key).geos.push(n.index ? n.toNonIndexed() : n);
+    const flat = n.index ? n.toNonIndexed() : n, kept = cfg.cull ? cull(flat, cfg.cull) : flat;
+    if (cfg.warp) warp(kept, cfg.warp);
+    if (kept.attributes.position.count) groups.get(key).geos.push(kept);
+  }
+  // Extra smooth shapes: { at, size, color } ellipsoids.
+  for (const [i, { at, size, color, rough = 0.5 }] of (cfg.add ?? []).entries()) {
+    const g = new THREE.SphereGeometry(1, 40, 28).scale(...size).translate(...at); g.deleteAttribute('uv');
+    groups.set('add' + i, { mat: Object.assign(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.25 }), { name: 'skin_add' + i }), geos: [g.toNonIndexed()] });
   }
   const out = new THREE.Group(); let tris = 0;
   for (const { mat, geos } of groups.values()) {
+    if (!geos.length) continue;
     if (mat.map) for (const g of geos) if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-    const g = mergeVertices(mergeGeometries(geos), 1e-4);
+    let g = mergeVertices(mergeGeometries(geos), 1e-4);
+    if (cfg.thin && g.index.count > 6000) g = simplify(g, cfg.thin);
     tris += g.index.count / 3;
     const mesh = new THREE.Mesh(g, mat); mesh.name = mat.name; out.add(mesh);
   }
