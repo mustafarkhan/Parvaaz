@@ -395,6 +395,24 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           return sum;
         }
 
+        /** Desert bushes and boulders: slope (xy), height (z), and in w the shade they throw away from the sun. */
+        vec4 desertScrub(vec2 p, vec2 shade, float density) {
+          vec2 id = floor(p), f = fract(p);
+          vec4 r = vec4(0.0);
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(i, j), h = crownHash(id + g + 57.0);
+            if (h.x > density) continue;
+            vec2 d = f - g - 0.15 - 0.7 * fract(h * 17.3);
+            float size = 0.13 + 0.2 * h.y;
+            // A ragged outline, so they do not read as neat discs.
+            float ragged = 1.0 + 0.22 * sin(atan(d.y, d.x) * 5.0 + h.x * 90.0) + 0.12 * sin(atan(d.y, d.x) * 11.0 + h.y * 70.0);
+            float top = 1.0 - dot(d, d) / (size * size) * ragged;
+            if (top > r.z) r.xyz = vec3(d.x / size, -d.y / size, top);
+            vec2 s = d - shade * size;
+            r.w = max(r.w, 1.0 - dot(s, s) / (size * size));
+          }
+          return r;
+        }
         /** Slope (xy) and height (z) of the nearest round tree top. */
         vec3 treeCrowns(vec2 p) {
           vec2 id = floor(p), f = fract(p), away = vec2(0.0);
@@ -451,7 +469,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
         );
         // Each branch depends only on uniforms, so skipped lookups cost nothing.
         vec3 forestCol = vec3(0.0);
-        if (!uReal || uBiome != 1) forestCol = mix(
+        if (!uReal) forestCol = mix(
           mix(texture2D(tForest, uvMacro).rgb, texture2D(tForest, uvMeso).rgb, 0.50),
           texture2D(tForest, uvMicro).rgb,
           0.24
@@ -527,31 +545,54 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           float cliff = (side.x + side.z) * (1.0 - 0.7 * snow);
           float flatLayer = snow > 0.5 ? 3.0 : uBiome == 1 ? 4.0 : green > 0.45 ? 2.0 : 0.0;
           vec3 grain = groundDetail(flatLayer, tXZ, uBiome == 2 ? 40.0 : 55.0);
-          vec2 bump = groundRelief(flatLayer, tXZ, 55.0).xy * (1.0 - cliff) * (uBiome == 1 ? 0.5 : 1.0);
+          vec2 bump = groundRelief(flatLayer, tXZ, 55.0).xy * (1.0 - cliff) * (uBiome == 1 ? 0.95 : 1.0);
           vec3 wallBump = vec3(0.0);
           tRough = mix(0.95, 0.62, snow);
           if (cliff > 0.04) {
             vec2 px = vTerrainWorldPos.zy, pz = vTerrainWorldPos.xy;
-            vec3 rockX = groundDetail(1.0, px, 70.0), rockZ = groundDetail(1.0, pz, 70.0);
+            // Most cliffs face mainly one way, and then the other side is not worth its lookups.
+            vec3 rockX = vec3(1.0), rockZ = vec3(1.0);
+            vec2 reliefX = vec2(0.0), reliefZ = vec2(0.0);
+            if (side.x > 0.015) { rockX = groundDetail(1.0, px, 70.0); reliefX = groundRelief(1.0, px, 70.0).xy; }
+            if (side.z > 0.015) { rockZ = groundDetail(1.0, pz, 70.0); reliefZ = groundRelief(1.0, pz, 70.0).xy; }
             // The canyon and rock faces get their relief from the side as well.
-            vec2 reliefX = groundRelief(1.0, px, 70.0).xy, reliefZ = groundRelief(1.0, pz, 70.0).xy;
             wallBump = (vec3(0.0, reliefX.y, reliefX.x) * side.x + vec3(reliefZ.x, reliefZ.y, 0.0) * side.z) * cliff;
             grain = mix(grain, (rockX * side.x + rockZ * side.z) / max(side.x + side.z, 0.001), cliff);
           }
           if (uBiome == 1) {
             // Sandstone lies in level beds: the rock photo stretched along the contour gives each cliff its layers.
-            float along = dot(tXZ, vec2(0.0021, 0.0017)), warp = (rockCol.r - 0.35) * 0.35;
+            float along = dot(tXZ, vec2(0.0021, 0.0017)), warp = nMacro.x * 0.10 + nMeso.x * 0.02;
             float beds = texture(tGround, vec3(along, tHC / 210.0 + warp, 1.0)).g;
-            float thin = texture(tGround, vec3(along * 4.0 + 0.37, tHC / 46.0 + warp * 3.0, 1.0)).g;
+            float thin = texture(tGround, vec3(along * 4.0 + 0.37, tHC / 46.0 + warp * 1.6, 1.0)).g;
             float bedSharp = 1.0 - smoothstep(3.0, 14.0, px0);
             float bands = clamp((beds - 0.5) * 1.5 + (thin - 0.5) * 1.1 * bedSharp, -0.55, 0.5);
-            float wall = smoothstep(0.18, 0.5, length(landN.xz));
+            // Only on real walls: on a gentle slope the beds would stretch into long smears.
+            float wall = smoothstep(0.42, 0.72, length(landN.xz));
             grain *= mix(vec3(1.0), 1.0 + bands * vec3(0.8, 1.0, 1.12), wall);
             wallBump.y += bands * 0.55 * wall * bedSharp;
+
+            // The floor: stony patches between sandy ones, dry washes, and scrub that shows how big things are.
+            float level = (1.0 - smoothstep(0.40, 0.66, length(landN.xz))) * (1.0 - 0.8 * cliff);
+            if (level > 0.02) {
+              float patchy = clamp(0.5 + (nMeso.x + nMeso.y) * 0.9 + nMacro.x * 0.6, 0.0, 1.0);
+              vec3 stones = groundDetail(0.0, tXZ, 38.0);
+              grain = mix(grain, mix(grain, stones, 0.75) * mix(vec3(1.08, 1.02, 0.94), vec3(0.80, 0.80, 0.82), patchy), level);
+              bump += groundRelief(0.0, tXZ, 38.0).xy * 0.55 * patchy * level;
+              float drawn = 1.0 - smoothstep(0.8, 3.2, px0);
+              if (drawn > 0.0) {
+                vec2 shade = -normalize(uSunDir.xz + 1e-4) * clamp(length(uSunDir.xz) / max(uSunDir.y, 0.25), 0.3, 1.8);
+                vec4 bush = desertScrub(tXZ / 6.5, shade, 0.16 + 0.42 * patchy);
+                float leaf = smoothstep(0.0, 0.5, bush.z) * drawn * level * 0.9;
+                grain *= 1.0 - 0.55 * smoothstep(0.0, 0.5, bush.w) * drawn * level;
+                land = mix(land, vec3(0.085, 0.088, 0.048) * (0.45 + 0.9 * bush.z) * (0.55 + 0.9 * nMicro.z * rockCol.r), leaf);
+                bump = mix(bump, bush.xy * 1.2, leaf);
+              }
+            }
           }
           grain = mix(grain, mix(vec3(1.0), grain, 0.45), snow);
           // Fresh snow reflects about 80%; more than that loses all shape in the sun.
-          land = min(land, vec3(0.56, 0.575, 0.60));
+          if (uBiome == 1) land *= min(1.0, 0.40 / max(land.r, 0.01));
+          else land = min(land, vec3(0.56, 0.575, 0.60));
           land *= clamp(grain, 0.2, 2.6);
           // The forest floor is in the shade of the trees standing on it.
           land *= mix(1.0, uBiome == 2 ? 0.55 : 0.7, woods);
@@ -605,6 +646,16 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
   return mat;
 }
 
+/** Headings of the wind waves: alternating sides of the wind, fanning out as the waves get shorter. */
+function waveDirections(count: number): string {
+  let turn = 0.35;
+  return Array.from({ length: count }, (_, i) => {
+    const a = 0.7 + (i % 2 === 0 ? 1 : -1) * turn;
+    turn = ((turn + 0.618) % 1) * 1.15;
+    return `vec2(${Math.cos(a).toFixed(5)}, ${Math.sin(a).toFixed(5)})`;
+  }).join(', ');
+}
+
 export function createPbrWaterMaterial(uTime: { value: number }, terrain: TerrainUniforms): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.1, metalness: 0, envMapIntensity: 1.0 });
 
@@ -635,8 +686,17 @@ export function createPbrWaterMaterial(uTime: { value: number }, terrain: Terrai
         varying vec3 vWaterWorldPos;
         ${GLSL_TERRAIN_HEIGHT_LIB}
 
+        float roughElevation(vec2 xz) {
+          vec2 g = xz / 31.25 + 1023.5, f = fract(g);
+          ivec2 a = ivec2(floor(g));
+          int x0 = mirrorTexel(a.x), x1 = mirrorTexel(a.x + 1), z0 = mirrorTexel(a.y), z1 = mirrorTexel(a.y + 1);
+          return mix(mix(texelFetch(tHeight, ivec2(x0, z0), 0).r, texelFetch(tHeight, ivec2(x1, z0), 0).r, f.x),
+                     mix(texelFetch(tHeight, ivec2(x0, z1), 0).r, texelFetch(tHeight, ivec2(x1, z1), 0).r, f.x), f.y);
+        }
+
         /** Breaking crests: short streaks across the wind that flare up, thin out and die, each on its own clock. */
         float whitecaps(vec2 p, float gust, float grain, float px) {
+          if (px >= 9.0) return 0.0;
           mat2 wind = mat2(0.765, 0.644, -0.644, 0.765);
           float sum = 0.0;
           for (int layer = 0; layer < 2; layer++) {
@@ -663,17 +723,23 @@ export function createPbrWaterMaterial(uTime: { value: number }, terrain: Terrai
          * the waves too small to draw at this distance. That variance becomes roughness, which is what spreads
          * the sun into a long glittering path instead of a single bright spot.
          */
+        const vec2 WAVE_DIR[13] = vec2[13](${waveDirections(13)});
         vec4 windWaves(vec2 p, float px, float calm) {
           vec4 sum = vec4(0.0);
-          float len = 190.0, turn = 0.35;
+          float len = 190.0;
           for (int i = 0; i < 13; i++) {
-            float k = 6.2832 / len;
-            // Alternating sides of the wind, fanning out as the waves get shorter.
-            float a = 0.7 + (i % 2 == 0 ? 1.0 : -1.0) * turn;
-            p += 0.03 * len * vec2(sin(p.y / len * 1.3 + float(i)), cos(p.x / len * 1.1 + float(i) * 1.7));
-            vec2 dir = vec2(cos(a), sin(a));
             float steep = (len > 40.0 ? 0.03 : 0.082) * calm;
             float seen = 1.0 - smoothstep(0.16, 0.42, px / len);
+            // Too small to draw from here, and so is every shorter one: only the roughness is left to add.
+            if (seen <= 0.0) {
+              sum.w += steep * steep * 0.5;
+              len *= 0.68;
+              continue;
+            }
+            float k = 6.2832 / len;
+            // The long waves bend everything after them; the short ones would add nothing you can see.
+            if (i < 10) p += 0.03 * len * vec2(sin(p.y / len * 1.3 + float(i)), cos(p.x / len * 1.1 + float(i) * 1.7));
+            vec2 dir = WAVE_DIR[i];
             float phase = dot(dir, p) * k - uTime * sqrt(9.81 * k) + float(i) * 2.4;
             float s = sin(phase);
             sum.x += s * steep / k * seen;
@@ -681,7 +747,6 @@ export function createPbrWaterMaterial(uTime: { value: number }, terrain: Terrai
             sum.yz += dir * cos(phase) * (1.0 + 0.45 * s) * steep * seen;
             sum.w += steep * steep * 0.5 * (1.0 - seen * seen);
             len *= 0.68;
-            turn = fract(turn + 0.618) * 1.15;
           }
           return sum;
         }
@@ -705,7 +770,13 @@ export function createPbrWaterMaterial(uTime: { value: number }, terrain: Terrai
                  + texture2D(tNormal, turnB * wp * 0.083 - uTime * vec2(0.021, 0.032)).xy - 1.0;
         wave.yz += rip * 0.20 * calm;
 
-        float seaDepth = uReal ? max(0.0, uWaterLevel - realElevation(wp)) : 60.0;
+        float seaDepth = 60.0;
+        if (uReal) {
+          // Only shallow water needs the smooth, slower height lookup.
+          seaDepth = uWaterLevel - roughElevation(wp);
+          if (seaDepth < 30.0) seaDepth = uWaterLevel - realElevation(wp);
+          seaDepth = max(0.0, seaDepth);
+        }
         float shallow = exp(-seaDepth * 0.16);
         vec3 deepCol = uBiome == 2 ? vec3(0.0035, 0.0165, 0.0255) : vec3(0.008, 0.024, 0.024);
         vec3 shoalCol = uBiome == 2 ? vec3(0.045, 0.19, 0.17) : vec3(0.05, 0.085, 0.06);

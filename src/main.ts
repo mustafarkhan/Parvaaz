@@ -23,6 +23,7 @@ import { MISSION_SCENARIOS, TacticalDirector } from './combat/TacticalDirector';
 import { InputController } from './controls/InputController';
 import { F22FlightModel } from './physics/F22FlightModel';
 import { CANOPY_POST_FRAGMENT_SHADER, GRADE_FRAGMENT_SHADER, SANITIZE_FRAGMENT_SHADER } from './shaders/SimShaders';
+import { DistantDetail } from './world/DistantDetail';
 import { AircraftId, CameraMode, MouseControlMode, QualityTier, TheaterId } from './types/sim';
 import { HudRenderer } from './ui/HudRenderer';
 import { TacticalMapModal } from './ui/TacticalMapModal';
@@ -66,6 +67,7 @@ class AlpineRaptorEngine {
   private readonly scene: THREE.Scene;
 
   private readonly composer: EffectComposer;
+  private readonly distantDetail = new DistantDetail();
   private readonly bloomPass: EffectPass;
   private readonly smaaPass: EffectPass;
   private readonly canopyEffect: CanopyPostEffect;
@@ -692,6 +694,12 @@ class AlpineRaptorEngine {
       this.aircraftMesh.root,
       this.flight.state,
       this.combat
+    );
+    this.distantDetail.update(
+      [...this.combat.vectors.map((v) => v.mesh), ...this.combat.wrecks.map((w) => w.mesh), this.world.group],
+      this.cameraRig.camera,
+      this.renderer.domElement.height,
+      this.combat.getLockedTarget()?.mesh
     );
     this.composer.render(dt);
 

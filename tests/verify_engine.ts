@@ -1,3 +1,4 @@
+import { DistantDetail, simplifyOnGrid } from '../src/world/DistantDetail';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
@@ -391,6 +392,28 @@ assert(
   mockWaterShader.fragmentShader.includes('uniform mat4 uViewMatrix;'),
   'PBR Water onBeforeCompile injects uViewMatrix uniform cleanly into fragment shader'
 );
+
+const ball = new THREE.SphereGeometry(10, 320, 200);
+const coarse = simplifyOnGrid(ball, 1);
+coarse.computeBoundingBox();
+const coarsePos = coarse.attributes.position;
+let onSurface = true;
+for (let i = 0; i < coarsePos.count; i++) onSurface &&= Math.abs(Math.hypot(coarsePos.getX(i), coarsePos.getY(i), coarsePos.getZ(i)) - 10) < 1e-3;
+assert(
+  coarse.index!.count < ball.index!.count / 3 && coarse.index!.count > 300 && onSurface && coarse.boundingBox!.getSize(new THREE.Vector3()).x > 19,
+  'Far-away units get a much lighter shape of the same size and outline'
+);
+const farCamera = new THREE.PerspectiveCamera(60, 1.6, 1, 50000);
+const unit = new THREE.Mesh(ball);
+const land = new THREE.Mesh(ball);
+land.frustumCulled = false;
+const distant = new DistantDetail();
+farCamera.position.set(0, 0, 9000);
+distant.update([unit, land], farCamera, 900);
+const lightFar = unit.geometry !== ball && land.geometry === ball;
+farCamera.position.set(0, 0, 40);
+distant.update([unit, land], farCamera, 900);
+assert(lightFar && unit.geometry === ball, 'Full detail returns up close, and shader-shaped land and sea are never simplified');
 
 console.log(`\n========================================`);
 console.log(`VERIFICATION SUMMARY: ${passed} PASSED, ${failed} FAILED`);

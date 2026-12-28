@@ -367,7 +367,7 @@ export class TacticalDirector {
   private nextMsgId = 1;
 
   private readonly effects = new EffectsSystem();
-  private wrecks: Array<{ mesh: THREE.Object3D; age: number; naval: boolean; velocity?: THREE.Vector3; spin?: number }> = [];
+  public wrecks: Array<{ mesh: THREE.Object3D; age: number; naval: boolean; velocity?: THREE.Vector3; spin?: number }> = [];
   private hostileCounterspaceTimer = 70;
   private hostileCounterspaceIdx = 0;
   private ccipTimer = 0;
