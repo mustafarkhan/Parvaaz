@@ -5,6 +5,11 @@
 > redistribution and commercial use. Verify each source's terms before making this repository public or
 > shipping a commercial build.
 
+> [!CAUTION]
+> **Do not distribute `j-20.glb`, `j-35.glb` or `jf-17.glb`.** Their Sketchfab pages carry Creative Commons licences,
+> but the uploaders say the models come from other games: Modern Warships (`j-20.glb`) and War Thunder (`j-35.glb`,
+> `jf-17.glb`). An uploader cannot license another company's work, so these must be replaced before the game is shared.
+
 ## 1. Sketchfab PBR aircraft by `bohmerang` — CC BY-NC-SA 4.0 (non-commercial)
 Created by **[bohmerang](https://sketchfab.com/bohmerang)** under
 **[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)**:
