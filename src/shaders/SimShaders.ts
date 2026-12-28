@@ -736,6 +736,12 @@ export function createPbrWaterMaterial(uTime: { value: number }, terrain: Terrai
               len *= 0.68;
               continue;
             }
+            // Swell comes in groups, and from high up it fades, or the longest waves would cross in an even grid.
+            if (i < 6) {
+              vec2 far = p / (len * 5.0);
+              float group = 0.5 + 0.5 * sin(far.x * 1.7 + 1.9 * sin(far.y * 1.1 + float(i) * 2.1) + float(i) * 1.3);
+              seen *= mix(1.0, 0.25 + 0.75 * group, 0.7) * mix(1.0, 0.22, smoothstep(1.2, 7.0, px));
+            }
             float k = 6.2832 / len;
             // The long waves bend everything after them; the short ones would add nothing you can see.
             if (i < 10) p += 0.03 * len * vec2(sin(p.y / len * 1.3 + float(i)), cos(p.x / len * 1.1 + float(i) * 1.7));
@@ -920,10 +926,8 @@ export const CANOPY_POST_FRAGMENT_SHADER = /* glsl */ `
     col *= 1.0 + clamp((here - mean) / (here + mean + 0.0005), -0.16, 0.16) * 0.85;
 
     if (uCockpitMode > 0.5) {
-      float angle = atan(centered.y, centered.x);
-      float ringScratch = sin(length(centered) * 260.0 + sin(angle * 7.0) * 6.0);
-      float fineScratch = smoothstep(0.965, 1.0, ringScratch) * (0.35 + 0.65 * canopyHash(floor(uv * 240.0)));
-      col += vec3(1.0, 0.92, 0.76) * fineScratch * uSunGlare * 0.22;
+      // Looking towards the sun, the glass glows softly.
+      col += vec3(1.0, 0.92, 0.76) * uSunGlare * 0.012 * (1.0 - r2);
 
       // Rain streaks: thin, short-lived beads that run back along the canopy glass.
       if (uCloudWetness > 0.01) {

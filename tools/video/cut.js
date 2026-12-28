@@ -3,7 +3,11 @@ window.cutFilm = async (timeline) => {
   const W = 1920;
   const H = 1080;
   const { fps, shots } = timeline;
-  const bitrate = timeline.bitrate;
+  const { bitrate, height = H, skip = 1 } = timeline;
+  const width = Math.round((W * height) / H);
+  const small = new OffscreenCanvas(width, height);
+  const pen = small.getContext('2d');
+  pen.imageSmoothingQuality = 'high';
   const bytes = async (name) => Uint8Array.from(atob(await readFile(name)), (ch) => ch.charCodeAt(0));
   const target = new Mp4Muxer.ArrayBufferTarget();
   const wav = await bytes('music.wav');
@@ -11,13 +15,13 @@ window.cutFilm = async (timeline) => {
   const muxer = new Mp4Muxer.Muxer({
     target,
     fastStart: 'in-memory',
-    video: { codec: 'avc', width: W, height: H, frameRate: fps },
+    video: { codec: 'avc', width, height, frameRate: fps / skip },
     audio: { codec: 'aac', numberOfChannels: 2, sampleRate: 48000 },
   });
   let failed = null;
   const fail = (e) => (failed = e);
   const enc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: fail });
-  enc.configure({ codec: 'avc1.64002a', width: W, height: H, bitrate, framerate: fps, hardwareAcceleration: 'prefer-hardware', latencyMode: 'quality' });
+  enc.configure({ codec: 'avc1.64002a', width, height, bitrate, framerate: fps / skip, hardwareAcceleration: 'prefer-hardware', latencyMode: 'quality' });
   let written = 0;
   const giveUp = setInterval(() => { if (written === seenBefore) failed ??= new Error(`stuck at frame ${written}, ${enc.state}, ${enc.encodeQueueSize} waiting`); seenBefore = written; }, 15000);
   let seenBefore = -1;
@@ -35,9 +39,12 @@ window.cutFilm = async (timeline) => {
         const k = seen++ - first;
         if (k >= 0 && k < count) {
           const n = start + k;
-          const v = new VideoFrame(f, { timestamp: Math.round((n * 1e6) / fps), duration: Math.round(1e6 / fps) });
-          enc.encode(v, { keyFrame: k === 0 || n % 120 === 0 });
-          v.close();
+          if (n % skip === 0) {
+            if (height !== H) pen.drawImage(f, 0, 0, width, height);
+            const v = new VideoFrame(height === H ? f : small, { timestamp: Math.round((n * 1e6) / fps), duration: Math.round((skip * 1e6) / fps) });
+            enc.encode(v, { keyFrame: k === 0 || n % 120 === 0 });
+            v.close();
+          }
           written++;
         }
         f.close();
@@ -77,7 +84,7 @@ window.cutFilm = async (timeline) => {
     let s = '';
     const part = out.subarray(i, i + 3e6);
     for (let k = 0; k < part.length; k += 32768) s += String.fromCharCode(...part.subarray(k, k + 32768));
-    await saveFile('parvaaz-demo.mp4', btoa(s), i > 0);
+    await saveFile(timeline.file, btoa(s), i > 0);
   }
   return `${written} frames, ${(out.length / 1e6).toFixed(1)} MB`;
 };

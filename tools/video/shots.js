@@ -100,7 +100,26 @@
   out.width = W;
   out.height = H;
   const g = out.getContext('2d');
-  const FONT = '"Avenir Next Condensed", "Helvetica Neue", sans-serif';
+  const FONT = '"Saira Semi Condensed", "Avenir Next Condensed", sans-serif';
+  // Several moments of each frame are blended here, as a real camera shutter would.
+  const acc = document.createElement('canvas');
+  acc.width = W;
+  acc.height = H;
+  const ag = acc.getContext('2d');
+  const grain = document.createElement('canvas');
+  grain.width = grain.height = 512;
+  {
+    const q = grain.getContext('2d');
+    const px = q.createImageData(512, 512);
+    for (let i = 0; i < px.data.length; i += 4) { px.data[i] = px.data[i + 1] = px.data[i + 2] = Math.random() * 255; px.data[i + 3] = 255; }
+    q.putImageData(px, 0, 0);
+  }
+  const GRADES = {
+    warm: ['contrast(1.1) saturate(1.12)', 'rgba(20,60,110,0.30)', 'rgba(255,120,40,0.26)'],
+    cold: ['contrast(1.14) saturate(0.9)', 'rgba(10,60,110,0.42)', 'rgba(30,90,120,0.22)'],
+    sea: ['contrast(1.12) saturate(1.06)', 'rgba(255,150,70,0.16)', 'rgba(0,90,100,0.42)'],
+    hot: ['contrast(1.16) saturate(1.18)', 'rgba(150,40,20,0.22)', 'rgba(255,90,20,0.30)'],
+  };
   const spaced = (text, x, y, size, weight, gap, align = 'left', color = '#fff') => {
     g.font = `${weight} ${size}px ${FONT}`;
     g.letterSpacing = `${gap}px`;
@@ -127,14 +146,47 @@
   };
   const compose = (shot, t) => {
     g.globalAlpha = 1;
-    g.drawImage(document.getElementById('sim-canvas'), 0, 0, W, H);
+    const grade = GRADES[shot.grade];
+    // Each cut lands with a short push in and a shudder.
+    const kick = shot.punch === undefined ? 0 : shot.punch * Math.exp(-t * 9);
+    const zoom = 1 + kick * 0.09;
+    const src = acc;
+    g.save();
+    if (grade) g.filter = grade[0];
+    g.translate(W / 2 + Math.sin(t * 90) * kick * 14, H / 2 + Math.cos(t * 77) * kick * 10);
+    g.scale(zoom, zoom);
+    g.drawImage(src, -W / 2, -H / 2, W, H);
+    g.restore();
+    if (grade) {
+      const l = g.createLinearGradient(0, 0, 0, H);
+      l.addColorStop(0, grade[1]);
+      l.addColorStop(1, grade[2]);
+      g.globalCompositeOperation = 'soft-light';
+      g.fillStyle = l;
+      g.fillRect(0, 0, W, H);
+      g.globalAlpha = 0.055;
+      g.globalCompositeOperation = 'overlay';
+      const n = Math.floor(t * 24);
+      g.translate(-((n * 197) % 512), -((n * 331) % 512));
+      g.fillStyle = g.createPattern(grain, 'repeat');
+      g.fillRect(0, 0, W + 512, H + 512);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = 'source-over';
+      if (shot.glitch && t < 0.085) {
+        for (let k = 0; k < 9; k++) {
+          const y = ((k * 7919 + n * 104729) % 97) / 97 * H;
+          g.drawImage(out, 0, y, W, 34, ((k * 53) % 11 - 5) * 26, y, W, 34);
+        }
+      }
+    }
     if (shot.hud) g.drawImage(document.getElementById('hud-canvas'), 0, 0, W, H);
     const v = g.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, H * 1.05);
     v.addColorStop(0, 'rgba(0,0,0,0)');
     v.addColorStop(1, 'rgba(0,0,0,0.42)');
     g.fillStyle = v;
     g.fillRect(0, 0, W, H);
-    if (!shot.hud) {
+    if (!shot.hud || shot.bars) {
       g.fillStyle = '#000';
       g.fillRect(0, 0, W, 132);
       g.fillRect(0, H - 132, W, 132);
@@ -209,8 +261,9 @@
     return best ?? V(cx, h(cx, cz), cz);
   };
 
-  window.film = { litSpot, s, c, p, V, UP, clamp, ease, mix, dirOf, look, place, fly, put, ground, aimCam, rel, spaced, g, W, H, DT, clear, jet, unit, mine, hidePlayer, cam, setCtrl: (o) => (ctrl = { ...idle, ...o }) };
+  window.film = { litSpot, s, c, p, V, UP, clamp, ease, mix, dirOf, look, place, fly, put, ground, aimCam, rel, spaced, g, W, H, DT, dt: DT, sim: 0, FONT, clear, jet, unit, mine, hidePlayer, cam, setCtrl: (o) => (ctrl = { ...idle, ...o }) };
   const shots = {};
+  window.filmShots = shots;
   window.addShots = (o) => Object.assign(shots, o);
 
   let stage = '';
@@ -258,6 +311,8 @@
     c.munitions.length = 0;
     c.effects.clear();
     s.aircraftMesh.root.visible = true;
+    window.film.sim = 0;
+    window.film.dt = DT;
     shot.start?.(ctx);
     for (let i = 0; i < 40; i++) {
       frame(0.00001);
@@ -288,10 +343,25 @@
     const log = [];
     for (let i = 0; i < n; i++) {
       shotT = i * DT;
-      shot.step?.(shotT, ctx);
-      // A check only draws every third frame; the game itself still runs every one.
-      s.composer.render = encoder || i % 3 === 0 ? draw : () => {};
-      frame(DT * (shot.slow ?? 1));
+      const rate = typeof shot.slow === 'function' ? shot.slow(shotT) : shot.slow ?? 1;
+      const wanted = encoder || i % 3 === 0;
+      // The shutter is open for the second half of the frame. A check only draws every third frame, once.
+      const parts = shot.blur && encoder ? [0.5, 0.125, 0.125, 0.125, 0.125] : [1];
+      let drawn = 0;
+      for (const [k, part] of parts.entries()) {
+        const step = DT * rate * part;
+        shotT = i * DT + parts.slice(0, k).reduce((a, x) => a + x, 0) * DT;
+        window.film.dt = step;
+        window.film.sim += step;
+        shot.step?.(shotT, ctx);
+        const show = wanted && (parts.length === 1 || k > 0);
+        s.composer.render = show ? draw : () => {};
+        frame(step);
+        if (!show) continue;
+        ag.globalAlpha = 1 / ++drawn;
+        ag.drawImage(document.getElementById('sim-canvas'), 0, 0, W, H);
+      }
+      shotT = i * DT;
       if (encoder || i % 3 === 0) compose(shot, shotT);
       for (const st of stills) if (i === Math.round((st * FPS) / 3) * 3) await saveFile(`${name}-${st}.jpg`, out.toDataURL('image/jpeg', 0.9).split(',')[1], false);
       if (shot.log && i % 30 === 0) log.push(shot.log(ctx));

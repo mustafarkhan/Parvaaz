@@ -6,6 +6,9 @@
  *   python3 tools/video/music.py OUT/music.wav     make the score and sound effects
  *   node tools/video/film.mjs cut                  join shots and music.wav into parvaaz-demo.mp4
  *
+ * CUT='{"height":720,"skip":2,"bitrate":1800000,"file":"small.mp4"}' makes a small copy to send.
+ * FILM=trailer does the same with trailer.js, trailer.json and trailer_music.py.
+ *
  * Needs the dev server on port 5173, Google Chrome, and `playwright-core` and `mp4-muxer` in NODE_LIBS.
  */
 import fs from 'node:fs';
@@ -17,6 +20,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = process.env.OUT ?? path.join(here, 'out');
 const need = createRequire(path.join(process.env.NODE_LIBS ?? here, 'x.js'));
 const { chromium } = need('playwright-core');
+const FILM = process.env.FILM ?? 'demo'; // 'demo' or 'trailer'
 const [mode, list] = process.argv.slice(2);
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -35,18 +39,19 @@ await page.exposeFunction('saveFile', (name, b64, append) => {
 });
 
 if (mode === 'cut') {
-  const timeline = JSON.parse(fs.readFileSync(path.join(here, 'timeline.json')));
+  const timeline = JSON.parse(fs.readFileSync(path.join(here, FILM === 'demo' ? 'timeline.json' : `${FILM}.json`)));
   await page.goto('http://127.0.0.1:5173/README-none.html').catch(() => {});
   await page.setContent('<html></html>');
   await page.addScriptTag({ path: path.join(process.env.NODE_LIBS ?? here, 'node_modules/mp4-muxer/build/mp4-muxer.js') });
   await page.addScriptTag({ path: path.join(here, 'cut.js') });
   await page.exposeFunction('readFile', (name) => fs.readFileSync(path.join(OUT, path.basename(name))).toString('base64'));
-  console.log(await page.evaluate((t) => window.cutFilm(t), timeline));
+  console.log(await page.evaluate((t) => window.cutFilm(t), { ...timeline, file: `parvaaz-${FILM}.mp4`, ...JSON.parse(process.env.CUT ?? '{}') }));
 } else {
   await page.goto('http://127.0.0.1:5173/');
   await page.waitForTimeout(6000);
   await page.addScriptTag({ path: path.join(here, 'shots.js') });
   await page.addScriptTag({ path: path.join(here, 'script.js') });
+  if (FILM !== 'demo') await page.addScriptTag({ path: path.join(here, `${FILM}.js`) });
   await page.click('#btn-resume', { timeout: 20000 });
   for (const item of list.split(',')) {
     const t0 = Date.now();
@@ -54,7 +59,7 @@ if (mode === 'cut') {
     const [name, ...stills] = item.split('@');
     const info = await Promise.race([
       page.evaluate(([n, m, st]) => window.filmShot(n, m, st), [name, mode, stills.map(Number)]),
-      new Promise((r) => setTimeout(r, mode === 'shoot' ? 150000 : 40000, null)),
+      new Promise((r) => setTimeout(r, mode === 'shoot' ? 300000 : 60000, null)),
     ]);
     if (!info) {
       console.log(name, 'got stuck');
