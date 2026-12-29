@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { TacticalDirector } from './TacticalDirector';
 import { FlightState, MunitionEntity, VectorEntity, WarForceCounts } from '../types/sim';
 import { BLOCS, shipOf } from './Blocs';
-import { createMissileModel } from './MissileModels';
+import { createBallisticModel, createMissileModel } from './MissileModels';
 import { createSonobuoy, createTorpedoModel } from './UnitModels';
 
 type Ground = (x: number, z: number) => number;
@@ -479,8 +479,7 @@ export class WarForces {
     const T = big ? 58 : fromAir ? THREE.MathUtils.clamp(flat / 420, 1.5, 9) : THREE.MathUtils.clamp(flat / 430, 9, 30);
     const velocity = at.clone().sub(start).divideScalar(T);
     velocity.y += 0.5 * G * T;
-    const mesh = createMissileModel(big ? 'long' : 'medium');
-    if (big) mesh.scale.setScalar(2);
+    const mesh = big ? createBallisticModel(from.typeLabel) : createMissileModel('medium');
     mesh.position.copy(start);
     this.d.group.add(mesh);
     if (!fromAir) this.d.effects.launchBlast(start);

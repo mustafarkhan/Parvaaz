@@ -149,6 +149,22 @@ export const MUNITION_REGISTRY: Record<MunitionCode, MunitionSpec> = {
     hojCapable: true,
     brevityCall: 'Fox 3! R-37M Hypersonic',
   },
+  'AIM-54A': {
+    code: 'AIM-54A',
+    name: 'AIM-54A Phoenix',
+    shortHud: 'AIM-54A',
+    slotType: 'AIM120',
+    originTag: 'USA/IRN',
+    seekerDesc: 'Mach 4.3 Heavy Fleet-Defence Missile',
+    maxRangeKm: 38,
+    noEscapeKm: 13,
+    maxSpeedMps: 1340,
+    motorBurnSec: 11.0,
+    maxG: 20,
+    damage: 240,
+    hojCapable: true,
+    brevityCall: 'Fox 3! Phoenix away',
+  },
 
   // ======================== SLOT 2: WVR DOGFIGHT ========================
   'AIM-9X': {

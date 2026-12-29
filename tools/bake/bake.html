@@ -169,6 +169,23 @@ const specGloss = (parser) => ({
 window.bake = async (url, cfg) => {
   await MeshoptSimplifier.ready;
   const { scene } = await new GLTFLoader().register(specGloss).loadAsync(url);
+  // Rockets that stand on their tail are laid down first, nose to +Z.
+  if (cfg.stand) scene.rotation.x = Math.PI / 2;
+  scene.updateMatrixWorld(true);
+  // `reach` moves the hands of a figure that faces +Z: metres to its right, up and forward of the head bone.
+  if (cfg.reach) {
+    const bone = (n) => { let r; scene.traverse((o) => { if (o.isBone && o.name.includes(n)) r ??= o; }); return r; };
+    const at = (o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld), head = at(bone('Head1')), m = (head.y - at(bone('R_Foot')).y) / 1.5;
+    for (const [side, [x, y, z]] of Object.entries(cfg.reach)) {
+      const goal = head.clone().add(new THREE.Vector3(-x, y, z).multiplyScalar(m)), hand = bone(side + '_Hand');
+      for (let i = 0; i < 60; i++) for (const part of ['_Forearm', '_UpperArm']) {
+        const b = bone(side + part), from = at(b), turn = new THREE.Quaternion().setFromUnitVectors(at(hand).sub(from).normalize(), goal.clone().sub(from).normalize());
+        const up = b.parent.getWorldQuaternion(new THREE.Quaternion());
+        b.quaternion.premultiply(up.clone().invert().multiply(turn).multiply(up)); b.updateWorldMatrix(false, true);
+      }
+      console.log(side, 'hand is', at(hand).distanceTo(goal) / m, 'm from its place');
+    }
+  }
   scene.updateMatrixWorld(true);
   if (cfg.opaque) scene.traverse((o) => { if (o.isMesh) Object.assign(o.material, { transparent: false, opacity: 1, alphaTest: 0 }); });
   const drop = cfg.drop ? new RegExp(cfg.drop, 'i') : null;
@@ -226,6 +243,11 @@ window.bake = async (url, cfg) => {
   const long = new THREE.Box3(); for (const { g } of meshes) long.union(g.boundingBox);
   // `cutUp` is the same as cutLow, in metres above the lowest point.
   if (cfg.cutUp) cfg.cutLow = long.min.y + (cfg.cutUp * (long.max.z - long.min.z)) / cfg.length;
+  // `gear` lists boxes in metres as measured in a first bake, nose to -Z, and drops the pieces that lie inside them.
+  if (cfg.gear) {
+    const k = (long.max.z - long.min.z) / cfg.length, m = long.getCenter(new THREE.Vector3()).toArray();
+    cfg.pieces = cfg.gear.map((b) => b.map((v, i) => v * k + m[i % 3]));
+  }
   if (cfg.cutLow !== undefined || cfg.pieces || cfg.tiny || cfg.list) for (const k of meshes) { k.g = dropPieces(k.g.index ? k.g.toNonIndexed() : k.g, cfg.cutLow ?? -Infinity, cfg.pieces ?? [], (cfg.tiny ?? 0) * (long.max.z - long.min.z), cfg.list ? (cfg.list[k.m.name] ??= []) : null); k.g.computeBoundingBox(); }
   meshes = meshes.filter((k) => k.g.attributes.position.count);
   const box = new THREE.Box3(); for (const { g } of meshes) box.union(g.boundingBox);

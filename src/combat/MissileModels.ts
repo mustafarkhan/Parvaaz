@@ -3,7 +3,7 @@ import { MunitionCode } from '../types/sim';
 import { createModelInstance } from '../world/ModelLibrary';
 
 /** Airframe shapes available for rounds in flight. Real missiles map to the closest one. */
-export type MissileShape = 'short' | 'medium' | 'long' | 'strake' | 'cruise' | 'aim120' | 'grom' | 'kh555' | 'fab3000' | 'b28';
+export type MissileShape = 'short' | 'medium' | 'long' | 'strake' | 'cruise' | 'aim120' | 'grom' | 'kh555' | 'fab3000' | 'b28' | 'fateh110' | 'kheibar' | 'fattah' | 'fp7' | 'prsm' | 'satan';
 
 const SHAPES: Partial<Record<MunitionCode, MissileShape>> = {
   'AIM-9X': 'short',
@@ -13,6 +13,7 @@ const SHAPES: Partial<Record<MunitionCode, MissileShape>> = {
   'MICA-EM': 'strake',
   'R-74M2': 'short',
   'R-37M': 'long',
+  'AIM-54A': 'long',
   'PL-17': 'long',
   'AGM-65G': 'long',
   'AGM-88G': 'medium',
@@ -38,6 +39,23 @@ export function missileModelFor(code: MunitionCode): MissileShape {
 
 const standInGeo = new THREE.CylinderGeometry(0.11, 0.14, 3.7, 8).rotateX(Math.PI / 2);
 const standInMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.5, roughness: 0.35 });
+
+/** Ballistic missiles in flight, by a word in the launcher's label, and how much they are drawn over real size. */
+const BALLISTIC_SHAPES: Array<[string, MissileShape, number]> = [
+  ['ATACMS', 'prsm', 2],
+  ['SAPSAN', 'fp7', 1.5],
+  ['ZOLFAGHAR', 'fateh110', 1.3],
+  ['KHEIBAR', 'kheibar', 1.2],
+  ['FATTAH', 'fattah', 1.3],
+  ['R-36M', 'satan', 0.9],
+];
+
+export function createBallisticModel(launcher: string): THREE.Group {
+  const [, shape, scale] = BALLISTIC_SHAPES.find(([name]) => launcher.includes(name)) ?? ['', 'long' as const, 2];
+  const mesh = createMissileModel(shape);
+  mesh.scale.setScalar(scale);
+  return mesh;
+}
 
 export function createMissileModel(shape: MissileShape): THREE.Group {
   return createModelInstance(`weapons/${shape}`, new THREE.Mesh(standInGeo, standInMat));

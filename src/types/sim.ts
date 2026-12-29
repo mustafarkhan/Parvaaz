@@ -41,7 +41,11 @@ export type AircraftId =
   | 'f16a'
   | 'f16i'
   | 'tu160'
-  | 'b2';
+  | 'b2'
+  | 'f14'
+  | 'kf21'
+  | 'b52'
+  | 'h6k';
 
 export type CoalitionId = 'us_nato' | 'eastern_dragon' | 'euro_canard' | 'russian_vks';
 /** The four sides of the war. */
@@ -67,6 +71,7 @@ export type MunitionCode =
   | 'MICA-EM'
   | 'R-77M'
   | 'R-37M'
+  | 'AIM-54A'
   // Slot 2: WVR Dogfight HOBS
   | 'AIM-9X'
   | 'PL-10'

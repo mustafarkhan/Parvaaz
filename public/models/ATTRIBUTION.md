@@ -24,7 +24,6 @@ Created by **[bohmerang](https://sketchfab.com/bohmerang)** under
 | `a-10.glb` | A-10 Thunderbolt II | original |
 | `su-57.glb` | Su-57 Felon | original |
 | `su-35.glb` | Su-35 Flanker-E | original |
-| `eurofighter.glb` | Eurofighter Typhoon | repacked, textures downsampled to 1024² (obtained via `Harim-99/2024-Theta-HackaTon`) |
 | `rafale.glb` | Dassault Rafale M | repacked, textures downsampled to 1024² (obtained via `ahadsts9901/threejs-with-nextjs`) |
 
 ## 2. Chengdu J-20 by `42manako` — CC BY-NC 4.0 (non-commercial)
@@ -268,6 +267,49 @@ before the game is shared; so must those under the Sketchfab Standard licence th
 | `units/type214.glb` | [KoreaNavy -Son Won il- Class(Type214) Submarine](https://sketchfab.com/3d-models/koreanavy-son-won-il-classtype214-submarine-d89f6a3cfc2d46ae9464b6527ac1221f) | Artech | CC-BY-4.0 |  |
 | `units/yisunshin.glb` | [Yi Sun-shin class destroyer](https://sketchfab.com/3d-models/yi-sun-shin-class-destroyer-63796a140a5f4280b7a2201a5f531ed2) | KoreanNavy | CC-BY-4.0 |  |
 | `units/zlt11.glb` | [Chinese ZLT-11](https://sketchfab.com/3d-models/chinese-zlt-11-48bbc0e9092045c0a990ef7afdab4a49) | 42manako | CC-BY-4.0 | War Thunder |
+
+### Fourth upload
+
+| File | Source | Author | Licence | Remark |
+|---|---|---|---|---|
+| `b-52.glb` | [Boeing B-52 Stratofortress](https://sketchfab.com/3d-models/boeing-b-52-stratofortress-38b0c64bd552431394efa8625d7f5144) | bohmerang | CC-BY-4.0 |  |
+| `f-14.glb` | [F-14 Tomcat Top Gun (Gear UP) Downloadable](https://sketchfab.com/3d-models/f-14-tomcat-top-gun-gear-up-downloadable-9d2d0c87539046aa8c2198fcc47cdcf8) | dwsd | CC-BY-4.0 |  |
+| `h-6k.glb` | [Chinese H-6K](https://sketchfab.com/3d-models/chinese-h-6k-3a6f25b90d5e42e092379ca2f9602a67) | 42manako | CC-BY-4.0 |  |
+| `kf-21.glb` | [KF-21A Boramae Fighter Jet](https://sketchfab.com/3d-models/kf-21a-boramae-fighter-jet-f4f82afcfe5a41bfab790418f9b94ba2) | Muhamad Mirza Arrafi | CC-BY-4.0 |  |
+| `typhoon.glb` | [Eurofighter Typhoon FGR4 – RAF (WARNO mod)](https://sketchfab.com/3d-models/eurofighter-typhoon-fgr4-raf-warno-mod-4997977a4eaf4eea970a50f36f401d58) | rran81 | SKETCHFAB Standard | WARNO mod |
+| `units/a50.glb` | [Beriev A50](https://sketchfab.com/3d-models/beriev-a50-e0a7e6d5dfe54ce986870103fb9916c0) | MaX3Dd | CC-BY-4.0 |  |
+| `units/bavar373.glb` | [bavar-373 air defense system](https://sketchfab.com/3d-models/bavar-373-air-defense-system-a49d3fb48c354888a593b418f86db77d) | Chenzoss | CC-BY-4.0 |  |
+| `units/carrier_qe.glb` | [HMS Queen Elizabeth R08 Aircraft Carrier](https://sketchfab.com/3d-models/hms-queen-elizabeth-r08-aircraft-carrier-b7394547685749ae9e1c48afe29586ab) | Muhamad Mirza Arrafi | CC-BY-4.0 |  |
+| `units/carrier_vikrant.glb` | [ins vikrant aircraft carrier](https://sketchfab.com/3d-models/ins-vikrant-aircraft-carrier-7fc21f7a6d6e4fc5ade592f5f4eec0a0) | Chenzoss | CC-BY-4.0 |  |
+| `units/crotale.glb` | [Crotale NG SAM – French Army (WARNO mod)](https://sketchfab.com/3d-models/crotale-ng-sam-french-army-warno-mod-c656347ad30e411bb59dd065869ad20a) | rran81 | SKETCHFAB Standard | WARNO mod |
+| `units/gorshkov.glb` | [Admiral Gorshkov-class frigate](https://sketchfab.com/3d-models/admiral-gorshkov-class-frigate-ce703cd12a544ae581d53af40a61e433) | 42manako | CC-BY-4.0 |  |
+| `units/griffon.glb` | [VBMR Griffon Command – French Army (WARNO mod)](https://sketchfab.com/3d-models/vbmr-griffon-command-french-army-warno-mod-200a7bd974d841c88a1cc7b5704f88db) | rran81 | SKETCHFAB Standard | WARNO mod |
+| `units/hq2_truck.glb` | [Shaanxi SX2190 Missile Launcher](https://sketchfab.com/3d-models/shaanxi-sx2190-missile-launcher-a3cb343f3bf8486c8a0482df5b753c38) | Muhamad Mirza Arrafi | CC-BY-4.0 |  |
+| `units/iskander_cn.glb` | [Chinese 9K720 Iskander TELAR](https://sketchfab.com/3d-models/chinese-9k720-iskander-telar-1fff10b191114e638a1a261e70480fb1) | 42manako | CC-BY-4.0 |  |
+| `units/jiangwei.glb` | [Jiangwei-class frigate Luoyang](https://sketchfab.com/3d-models/jiangwei-class-frigate-luoyang-f7cc3dc91c084674863b4f9c36a7048a) | 42manako | CC-BY-4.0 |  |
+| `units/leclerc.glb` | [Leclerc AZUR](https://sketchfab.com/3d-models/leclerc-azur-b6a58cbe330342adb615a11850e745d8) | Jeyhun1985 | CC-BY-4.0 |  |
+| `units/mhx.glb` | [MH-X Silent Hawk](https://sketchfab.com/3d-models/mh-x-silent-hawk-a2e8172a314b4a9595a26cb77301b717) | 42manako | CC-BY-4.0 |  |
+| `units/mohajer6.glb` | [Qods Mohajer-6 - Iranian Surveillance UAV drone](https://sketchfab.com/3d-models/qods-mohajer-6-iranian-surveillance-uav-drone-454fa50f1c95418ca25e54d44148bb33) | 𝙁𝙇𝙄𝙂𝙃𝙏𝘾𝙇𝙐𝘽 | CC-BY-4.0 |  |
+| `units/sampt.glb` | [SAMP/T Mamba SAM – French Army (WARNO mod)](https://sketchfab.com/3d-models/sampt-mamba-sam-french-army-warno-mod-c261b0c9b9ca4a5f9e8df569f9e294a4) | rran81 | SKETCHFAB Standard | WARNO mod |
+| `units/sapsan.glb` | [Sapsan Grim-2 Ukraine](https://sketchfab.com/3d-models/sapsan-grim-2-ukraine-6839433ac06b41f0beb07d3e52e0c9ab) | Muhamad Mirza Arrafi | CC-BY-4.0 |  |
+| `units/satan_silo.glb` | [Strategic nuclear missile R-36M (SS-18 Satan)](https://sketchfab.com/3d-models/strategic-nuclear-missile-r-36m-ss-18-satan-de83c0d0a16144efa499b44975740d58) | Bogdan Kuznetsov | CC-BY-4.0 |  |
+| `units/sh15.glb` | [SU-15_self-propelled_howitzer](https://sketchfab.com/3d-models/su-15-self-propelled-howitzer-2bef90c3d4494b9d84d96313a57e6d4d) | ahsan78600 | CC-BY-4.0 |  |
+| `units/spetsnaz.glb` | [Modern Spetsnaz urban CSS ct team](https://sketchfab.com/3d-models/modern-spetsnaz-urban-css-ct-team-ff3911326bfd4ef9ad18c81c75032320) | Someone | CC-BY-4.0 | Counter-Strike: Source |
+| `units/spetsnaz_b.glb` | [Modern Spetsnaz urban CSS ct team](https://sketchfab.com/3d-models/modern-spetsnaz-urban-css-ct-team-ff3911326bfd4ef9ad18c81c75032320) | Someone | CC-BY-4.0 | Counter-Strike: Source |
+| `units/tiger.glb` | [Tiger HAD AA – French Army (WARNO mod)](https://sketchfab.com/3d-models/tiger-had-aa-french-army-warno-mod-3532451a867343a2973b902ae12a5e3e) | rran81 | SKETCHFAB Standard | WARNO mod |
+| `units/type45.glb` | [TYPE-45 DESTROYER CLASS](https://sketchfab.com/3d-models/type-45-destroyer-class-a471949e73d04c838416fca2f7813c8e) | nazidefenseforceofficial | CC-BY-4.0 |  |
+| `units/vanguard.glb` | [HMS Vanguard S28](https://sketchfab.com/3d-models/hms-vanguard-s28-806c645990fc4157a10eda10bc4e1895) | SB-129 | CC-BY-4.0 |  |
+| `units/visakhapatnam.glb` | [INS Visakhapatnam](https://sketchfab.com/3d-models/ins-visakhapatnam-6f1e468e925848f98bc5104e0fd1f8ea) | TopNotch Assets | CC-BY-4.0 |  |
+| `units/y20.glb` | [Xi'an Y-20](https://sketchfab.com/3d-models/xian-y-20-1df63a1d32cc4e9289c63c8b8c735d28) | 42manako | CC-BY-4.0 |  |
+| `units/z10me.glb` | [Changhe Z-10](https://sketchfab.com/3d-models/changhe-z-10-519df675d6c9482f8caae4b9ed6fa90a) | 42manako | CC-BY-4.0 |  |
+| `units/z8.glb` | [Changhe Z-8 gunship](https://sketchfab.com/3d-models/changhe-z-8-gunship-e4f032a020654ec6b07acc61b63b85ae) | 42manako | CC-BY-4.0 |  |
+| `units/zemledeliye.glb` | [Russian Zemledeliye remote minelayer](https://sketchfab.com/3d-models/russian-zemledeliye-remote-minelayer-6be85fe9a34941f1b37cae5dd21fdb81) | 42manako | CC-BY-4.0 |  |
+| `weapons/fateh110.glb` | [Missile FATEH 110](https://sketchfab.com/3d-models/missile-fateh-110-5da58f2682aa4d07bd030fc5f77652a0) | ahmagh2e | CC-BY-4.0 |  |
+| `weapons/fattah.glb` | [Supersonic missile](https://sketchfab.com/3d-models/supersonic-missile-6d4775247d89404797d72c84310837c9) | Chenzoss | CC-BY-4.0 |  |
+| `weapons/fp7.glb` | [FP-7 Ukrainian ballistic missile / Fire Point](https://sketchfab.com/3d-models/fp-7-ukrainian-ballistic-missile-fire-point-df2ecd133bcc4d58923d077c34b07c36) | xFORTUNAx | CC-BY-4.0 |  |
+| `weapons/kheibar.glb` | [kheibar shekan](https://sketchfab.com/3d-models/kheibar-shekan-33caeda50fbd487ab84f58d052da5bb8) | Chenzoss | CC-BY-4.0 |  |
+| `weapons/prsm.glb` | [PrSM Precision Strike Missile (Low Poly)](https://sketchfab.com/3d-models/prsm-precision-strike-missile-low-poly-75065b2372e04c5a8c7266730c84e5be) | xFORTUNAx | CC-BY-4.0 |  |
+| `weapons/satan.glb` | [Strategic nuclear missile R-36M (SS-18 Satan)](https://sketchfab.com/3d-models/strategic-nuclear-missile-r-36m-ss-18-satan-de83c0d0a16144efa499b44975740d58) | Bogdan Kuznetsov | CC-BY-4.0 |  |
 
 ## 7. Terrain (`public/terrain`)
 - **Colour:** [Sentinel-2 cloudless](https://s2maps.eu) by [EOX IT Services GmbH](https://eox.at) (contains modified

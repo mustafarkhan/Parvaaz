@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createModelInstance } from '../world/ModelLibrary';
 
 const paint = (color: number, roughness = 0.8, metalness = 0.08): THREE.MeshStandardMaterial =>
   new THREE.MeshStandardMaterial({ color, roughness, metalness });
@@ -13,7 +14,7 @@ function part(g: THREE.Group, geo: THREE.BufferGeometry, mat: THREE.Material, x:
 }
 
 /** Two soldiers in a sandbag ring, one with a launch tube on the shoulder. Ground is 2.5 m below the origin. */
-export function createMissileTeam(friendly: boolean): THREE.Group {
+export function createMissileTeam(friendly: boolean, russian = false): THREE.Group {
   const g = new THREE.Group();
   const cloth = paint(friendly ? 0x7d7252 : 0x4a5138, 0.95, 0);
   const vest = paint(friendly ? 0x5d5540 : 0x30362a, 0.95, 0);
@@ -37,11 +38,21 @@ export function createMissileTeam(friendly: boolean): THREE.Group {
     part(g, new THREE.SphereGeometry(0.155, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), vest, x, hip + 0.79, z);
     return hip;
   };
-  const hip = soldier(0, 0, false);
-  soldier(1.1, 0.5, true);
+  let hip = -1.66;
+  if (russian) {
+    for (const [name, x, z, turn] of [['spetsnaz', 0, 0, 0], ['spetsnaz_b', 1.1, 0.7, -0.5]] as const) {
+      const man = createModelInstance(`units/${name}`);
+      man.position.set(x, -2.5, z);
+      man.rotation.y = turn;
+      g.add(man);
+    }
+  } else {
+    hip = soldier(0, 0, false);
+    soldier(1.1, 0.5, true);
+  }
   const tube = new THREE.Group();
-  tube.position.set(0.2, hip + 0.68, -0.2);
-  tube.rotation.x = 0.55;
+  tube.position.set(russian ? 0.17 : 0.2, hip + 0.68, russian ? -0.05 : -0.2);
+  tube.rotation.x = russian ? 0.32 : 0.55;
   part(tube, new THREE.CylinderGeometry(0.06, 0.06, 1.6, 16), dark, 0, 0, 0, Math.PI / 2);
   part(tube, new THREE.CylinderGeometry(0.085, 0.085, 0.12, 16), dark, 0, 0, -0.8, Math.PI / 2);
   part(tube, new THREE.BoxGeometry(0.07, 0.24, 0.12), dark, 0, -0.13, -0.32);
@@ -53,6 +64,19 @@ export function createMissileTeam(friendly: boolean): THREE.Group {
       part(g, sack, bag, 0.5 + Math.cos(a) * 2, -2.38 + row * 0.27, 0.2 + Math.sin(a) * 2, Math.PI / 2, 0, a);
     }
   }
+  return g;
+}
+
+/** Concrete ring and slid-back hatch of a missile silo, 8 m across. */
+export function createMissileSilo(): THREE.Group {
+  const g = new THREE.Group();
+  const concrete = paint(0x77756c, 0.95, 0);
+  const steel = paint(0x4b5044, 0.7, 0.3);
+  part(g, new THREE.CylinderGeometry(4.6, 6.2, 1.4, 32, 1, true), concrete, 0, -2.1, 0);
+  part(g, new THREE.RingGeometry(2.7, 4.6, 40), concrete, 0, -1.4, 0, -Math.PI / 2);
+  part(g, new THREE.CircleGeometry(2.7, 32), paint(0x070807, 1, 0), 0, -1.75, 0, -Math.PI / 2);
+  part(g, new THREE.CylinderGeometry(3.1, 3.3, 1.1, 32), steel, 0, -1, 7.6);
+  for (const x of [-2.2, 2.2]) part(g, new THREE.BoxGeometry(0.3, 0.3, 7), steel, x, -1.5, 6.8);
   return g;
 }
 
