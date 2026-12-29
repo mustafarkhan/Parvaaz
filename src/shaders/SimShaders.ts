@@ -1020,43 +1020,11 @@ export const SKY_FRAGMENT_SHADER = '/* Bruneton @takram/three-atmosphere uSunDir
 export const TERRAIN_FRAGMENT_SHADER = GLSL_TERRAIN_HEIGHT_LIB + '/* uBiome */';
 export const WATER_FRAGMENT_SHADER = '/* fresnel PBR Gerstner ocean */';
 
-export const AFTERBURNER_VERTEX_SHADER = /* glsl */ `
+export const VAPOR_VERTEX_SHADER = /* glsl */ `
   varying vec2 vUv;
   void main() {
     vUv = uv;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-export const AFTERBURNER_FRAGMENT_SHADER = /* glsl */ `
-  precision highp float;
-  varying vec2 vUv;
-
-  uniform float uAfterburner;
-  uniform float uTime;
-
-  void main() {
-    if (uAfterburner < 0.01) discard;
-
-    float axial = clamp(vUv.y, 0.0, 1.0);
-    float radial = abs(vUv.x - 0.5) * 2.0;
-
-    float turbulence = 0.90 + 0.10 * sin(uTime * 82.0 + axial * 26.0) * cos(uTime * 57.0 - radial * 8.0);
-    float diamondWave = pow(max(0.0, sin(axial * 28.0 - uTime * 9.5)), 3.2);
-    float shockDiamond = diamondWave * (1.0 - axial * 0.85) * (1.0 - radial * 0.65) * uAfterburner;
-
-    vec3 plasmaBlue = vec3(0.10, 0.28, 0.95);
-    vec3 coreWhite = vec3(1.25, 1.05, 0.85);
-    vec3 flameAmber = vec3(1.05, 0.38, 0.08);
-
-    vec3 col = mix(plasmaBlue, flameAmber, smoothstep(0.10, 0.72, axial));
-    col = mix(col, coreWhite, shockDiamond * 0.85 + (1.0 - radial) * (1.0 - axial) * 0.65);
-
-    float radialProfile = pow(max(0.0, 1.0 - radial), 1.45);
-    float axialProfile = pow(max(0.0, 1.0 - axial), 1.15);
-    float alpha = clamp((radialProfile * axialProfile * 0.95 + shockDiamond * 0.55) * uAfterburner * turbulence, 0.0, 0.96);
-
-    gl_FragColor = vec4(col * uAfterburner, alpha);
   }
 `;
 
@@ -1221,24 +1189,9 @@ export const SANITIZE_FRAGMENT_SHADER = /* glsl */ `
   }
 `;
 
-export function createAfterburnerMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    vertexShader: AFTERBURNER_VERTEX_SHADER,
-    fragmentShader: AFTERBURNER_FRAGMENT_SHADER,
-    uniforms: {
-      uAfterburner: { value: 0.0 },
-      uTime: { value: 0.0 },
-    },
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-  });
-}
-
 export function createVaporMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    vertexShader: AFTERBURNER_VERTEX_SHADER,
+    vertexShader: VAPOR_VERTEX_SHADER,
     fragmentShader: VAPOR_FRAGMENT_SHADER,
     uniforms: {
       uDaylight: daylight,
