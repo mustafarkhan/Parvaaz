@@ -106,12 +106,13 @@ export class StrikeShow {
     }
     for (let i = this.shadows.length - 1; i >= 0; i--) if (this.shadows[i].dead && this.shadows[i] !== now) this.shadows.splice(i, 1);
     if (this.mode === 'off') return null;
-    const busy = now && (now.dead || now.age < LAUNCH_VIEW_SEC || left(now) < IMPACT_VIEW_SEC + 4);
-    if (busy || (!now && (!safe || this.handsOnSec > 0))) return null;
+    const ending = now && (now.dead || left(now) < IMPACT_VIEW_SEC + 4);
+    if (ending || (now && now.age < 6) || (!now && (!safe || this.handsOnSec > 0))) return null;
     const all = [...rounds, ...this.shadows].filter((r) => !r.dead && !r.wing && r !== now && (this.mode === 'all' || !r.hostile) && (!this.isShadow(r) || this.mode === 'all'));
     // An impact cannot wait. Of two, the bigger weapon goes first.
     const falling = all.filter((r) => left(r) < IMPACT_VIEW_SEC && left(r) > 0.4 && !this.note(r).impact && (!this.isShadow(r) || this.note(r).launch)).sort((a, b) => weight(b) - weight(a))[0];
     if (falling) return { watch: falling };
+    if (now && now.age < LAUNCH_VIEW_SEC) return null;
     const rising = all.filter((r) => r.age >= 0 && r.age < 6 && !this.note(r).launch && (!this.isShadow(r) || this.restSec <= 0)).sort((a, b) => weight(b) - weight(a))[0];
     if (rising) return { watch: rising };
     // Their missiles are followed off the pad. Then the pilot has the jet back until the impact.

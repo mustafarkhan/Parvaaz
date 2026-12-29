@@ -178,6 +178,7 @@ console.log('What the camera shows');
     t += DT;
     show.track(d.munitions, d.vectors, d.strikes.heightAt, DT);
     for (const r of d.strikes.rounds) if (r.hostile && !r.wing) fired.set(r.id, r.name);
+    d.strikes.showing = cam.round !== null;
     const cue = show.cue(d.strikes.rounds, cam.round, true);
     if (cue === 'leave') cam.stop();
     else if (cue) cam.watch(cue.watch);

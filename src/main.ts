@@ -983,6 +983,7 @@ class AlpineRaptorEngine {
         );
         this.cyber.step(dt, s);
       }
+      this.combat.strikes.showing = this.strikeCam.round !== null;
       this.show.track(this.combat.munitions, this.combat.vectors, this.combat.strikes.heightAt, dt * this.warp);
       const over = this.combat.missionLost && !this.combat.playerDown && !this.skipEnding && this.ending() !== undefined;
       const cue = this.show.cue(this.combat.strikes.rounds, this.strikeCam.round, over || (!this.combat.showFullBattlespaceMap && this.safeToWatch()));

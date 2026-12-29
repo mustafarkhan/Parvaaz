@@ -17,6 +17,7 @@ interface Running {
 /** Seconds between the player's nuclear strike and the answer leaving the ground. */
 export const ANSWER_SEC = 45;
 const MOST_ANSWERS = 3;
+const LONGEST_WAIT_SEC = 45;
 /** What the enemy goes for in orbit, most painful loss first, and what each one costs. */
 const EYES: Array<[SatelliteRole, string]> = [
   ['GNSS', 'Satellite-guided bombs will miss by 70 metres'],
@@ -79,6 +80,9 @@ export class EnemyStrikes {
         this.d.pushRadio('SPACE CMD', `<< Heat at a launch site. They are getting ${this.s.nameOf(plan.kind, true)} ready. >>`, 'warn', 'ORBITAL');
       }
       if (r.inSec > 0) continue;
+      // While the camera shows another strike, or soon will, it waits a little, so that both are seen.
+      const taken = this.s.showing || this.s.rounds.some((q) => !q.dead && (q.age < 12 || q.totalSec - q.age < 32));
+      if (taken && !this.s.isNuclear(plan.kind) && r.inSec > -LONGEST_WAIT_SEC) continue;
       this.launch(plan.kind, from[this.turn % Math.max(1, from.length)] ?? null);
       r.left--;
       r.warned = false;

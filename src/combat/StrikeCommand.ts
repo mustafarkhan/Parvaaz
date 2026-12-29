@@ -187,6 +187,8 @@ export class StrikeCommand {
   public jolt = 0;
   public readonly clouds: NuclearCloud[] = [];
   public readonly enemy: EnemyStrikes;
+  /** The strike camera is showing something. */
+  public showing = false;
   private targetId: string | null = null;
   private seq = 0;
   private defenders: Defender[] = [];
