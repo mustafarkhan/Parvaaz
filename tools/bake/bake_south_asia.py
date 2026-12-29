@@ -88,6 +88,29 @@ def photo(band):
     return np.clip(255 * (grey + (rgb - grey) * 1.3), 0, 255)
 
 
+def tidal_water(index):
+    """Sea and creeks from the water index. Creeks come out joined up and wide enough to survive the game's smoothing."""
+    # The filters below take whatever lies beyond the edge for dry land, so give them some margin.
+    index = np.pad(index, 12, mode="edge")
+    ring = ndimage.generate_binary_structure(2, 1)
+    full = np.ones((3, 3), bool)
+    # Follow each creek along its fainter stretches, as long as they touch clear water.
+    # A creek's faint stretches still stand out from the mud beside them; wet mud flats do not.
+    sharp = index - ndimage.gaussian_filter(np.minimum(index, 0.05), 8) > 0.05
+    wet = ndimage.binary_propagation(index > 0.05, mask=(index > 0.05) | (sharp & (index > -0.07)), structure=full)
+    wet = ndimage.binary_closing(wet, ring, iterations=1)
+    wide = ndimage.binary_opening(wet, ring, iterations=2)
+    narrow = wet & ~ndimage.binary_dilation(wide, full, iterations=2)
+    # Loose puddles are only noise from the air. Creeks are long, or run out to the sea.
+    label, n = ndimage.label(wet, full)
+    size = ndimage.sum_labels(wet, label, np.arange(n + 1))
+    keep = size[label] > 250
+    wet = (wet & keep) | ndimage.binary_dilation(narrow & keep, full)
+    label, n = ndimage.label(~wet)
+    size = ndimage.sum_labels(~wet, label, np.arange(n + 1))
+    return (wet | (size[label] < 40))[12:-12, 12:-12]
+
+
 def main():
     os.makedirs("public/terrain", exist_ok=True)
     for name in sys.argv[2:] or THEATRES:
@@ -102,10 +125,8 @@ def main():
         else:
             # The delta is too flat for elevation data to tell mud from sea, so the photograph draws the shore.
             half = band.reshape(4, 2048, 2, 2048, 2).mean((2, 4))
-            wet = (half[1] - half[3]) / np.maximum(1, half[1] + half[3]) > 0.05
             unseen = half.sum(0) == 0
-            wet |= unseen
-            wet = ndimage.binary_opening(ndimage.binary_closing(wet, iterations=1), iterations=1)
+            wet = tidal_water((half[1] - half[3]) / np.maximum(1, half[1] + half[3])) | unseen
             sea = ndimage.distance_transform_edt(wet) * SIZE_M / 2048
             shore = ndimage.distance_transform_edt(~wet) * SIZE_M / 2048
             land = np.maximum(ndimage.gaussian_filter(np.clip(h, 0, 60), 2), 0) + 1.5 + 7 * (1 - np.exp(-shore / 400))
@@ -115,7 +136,7 @@ def main():
             deep = np.array([24, 52, 66], np.float32)
             mix = big(np.where(wet, clear, 1.0)) * (1 - big(unseen))
             rgb = rgb * mix + deep * (1 - mix)
-            h = water + np.where(wet, -np.minimum(45, 1.5 + sea / 32), land)
+            h = water + np.where(wet, -np.minimum(45, 4 + sea / 32), land)
         q = np.clip(np.round(h * 10), 0, 65535).astype(np.uint16)
         raw = np.frombuffer(np.diff(q, axis=1, prepend=np.uint16(0)).astype("<u2").tobytes(), np.uint8)
         with open(f"public/terrain/{name}.height", "wb") as f:

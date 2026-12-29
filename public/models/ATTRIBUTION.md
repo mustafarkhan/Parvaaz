@@ -385,6 +385,9 @@ before the game is shared; so must those under the Sketchfab Standard licence th
   Terrain Tiles; colour from the [ESA WorldCover](https://esa-worldcover.org) 2021 Sentinel-2 composite, © ESA WorldCover project,
   contains modified Copernicus Sentinel data (2021), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Resampled, cropped and recoloured.
 
+In the India v Pakistan war the game paints Indian roundels over the French and Russian markings of the Rafale, Mirage 2000,
+Su-30 and MiG-29 (`src/aircraft/Markings.ts`). The model files themselves are unchanged.
+
 ## Map of the subcontinent (`src/data/southAsia.ts`)
 
 Borders, coast and rivers from [Natural Earth](https://www.naturalearthdata.com), air base positions from

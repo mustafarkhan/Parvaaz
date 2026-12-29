@@ -552,6 +552,7 @@ export class TheaterWorld {
     this.terrainUniforms = {
       uCenterXZ: { value: new THREE.Vector2(0, 0) },
       uBiome: { value: 0 },
+      uGround: { value: 0 },
       uWaterLevel: { value: this.currentTheater.waterLevelM },
       uSunDir: { value: this.sunDirection.clone() },
       uViewMatrix: { value: camera.matrixWorldInverse.clone() },
@@ -957,6 +958,7 @@ export class TheaterWorld {
     this.cloudsEffect.cloudLayers[1].height = 1400;
 
     this.terrainUniforms.uBiome.value = BIOME[id];
+    this.terrainUniforms.uGround.value = id === 'thar' ? 1 : id === 'sircreek' ? 2 : 0;
     const real = getRealTerrain(id);
     this.terrainUniforms.uReal.value = Boolean(real);
     this.terrainUniforms.tHeight.value = real?.heightTexture ?? null;

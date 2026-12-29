@@ -29,6 +29,7 @@ import { DistantDetail } from './world/DistantDetail';
 import { AircraftId, BlocId, CameraMode, MouseControlMode, QualityTier, SeasonId, TheaterId, TimeId, WeatherId, StartId, WarDomain } from './types/sim';
 import { BaseOps } from './combat/BaseOps';
 import { BLOCS, isWarSide, rivalOf } from './combat/Blocs';
+import { wearIndianMarkings } from './aircraft/Markings';
 import { CyberOps } from './combat/CyberOps';
 import { DOMAIN_INFO, FINALE_ID, IndoPakWar, openBattle } from './combat/IndoPakWar';
 import { CyberPanel } from './ui/CyberPanel';
@@ -294,6 +295,7 @@ class AlpineRaptorEngine {
     this.combat.enemy = enemy === side ? rivalOf(side) : enemy;
     this.world.side = side;
     this.world.enemy = this.combat.enemy;
+    wearIndianMarkings(isWarSide(side));
     this.tacticalModal.showSides(side, this.combat.enemy);
     this.warp = 1;
     const { roster } = BLOCS[side];

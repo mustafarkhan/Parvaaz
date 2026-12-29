@@ -997,10 +997,11 @@ body.watching #flight-hint { display: none; }
 
 .cyber-panel {
   position: fixed;
-  left: 24px;
+  left: 16px;
   top: 40%;
   z-index: 13;
-  width: 216px;
+  /* The speed scale stands at 23% of the window's width; stay clear of its figures. */
+  width: clamp(128px, calc(23vw - 104px), 216px);
   padding: 8px 10px;
   background: rgba(4, 11, 19, 0.62);
   border-left: 2px solid var(--ac-cyan);
