@@ -461,6 +461,25 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           f = f * f * (3.0 - 2.0 * f);
           return mix(mix(crownHash(i).x, crownHash(i + vec2(1.0, 0.0)).x, f.x), mix(crownHash(i + vec2(0.0, 1.0)).x, crownHash(i + vec2(1.0, 1.0)).x, f.x), f.y);
         }
+        /** Thorn bushes and grass tufts on the sand: how much leaf covers it (x), how sunlit that leaf is (y) and the shade beside it (z). */
+        vec3 thornScrub(vec2 p, vec2 shade, float density) {
+          vec2 id = floor(p), f = fract(p);
+          vec3 r = vec3(0.0, 0.5, 0.0);
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(i, j), h = crownHash(id + g + 57.0);
+            if (h.x > density) continue;
+            float size = 0.09 + 0.17 * h.y * h.y;
+            vec2 d = (f - g - 0.2 - 0.6 * fract(h * 17.3)) / size;
+            // Clumps of leaf with sand showing between them, thinning out towards the edge.
+            float clump = duneNoise(d * 2.1 + h * 40.0) * 0.6 + duneNoise(d * 5.3 + h * 90.0) * 0.4;
+            float leaf = smoothstep(1.0, 0.45, length(d) + (0.5 - clump) * 0.95);
+            if (leaf > r.x) r.xy = vec2(leaf, clamp(0.5 - 0.42 * dot(d, normalize(shade)) + (clump - 0.5) * 0.9, 0.0, 1.0));
+            // The shade starts under the bush and thins out away from the sun.
+            float along = clamp(dot(d, shade) / dot(shade, shade), 0.0, 1.0);
+            r.z = max(r.z, smoothstep(1.05, 0.25, length(d - shade * along) / (1.0 - 0.35 * along) + (0.5 - clump) * 0.5) * (1.0 - 0.45 * along));
+          }
+          return r;
+        }
         /** Wind-blown ridges: a long climb and a short, steep fall, winding and never evenly spaced. Height in metres. */
         float duneRidges(vec2 p, float spacing, float high) {
           // The Thar's dunes run north-north-east, as the streaks in the satellite picture do.
@@ -701,11 +720,10 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
               float drawn = 1.0 - smoothstep(0.8, 3.2, px0);
               if (drawn > 0.0) {
                 vec2 shade = -normalize(uSunDir.xz + 1e-4) * clamp(length(uSunDir.xz) / max(uSunDir.y, 0.25), 0.3, 1.8);
-                vec4 bush = desertScrub(tXZ / 11.0, shade, 0.10 * smoothstep(0.15, -0.35, dune.z));
-                float leaf = smoothstep(0.0, 0.5, bush.z) * drawn * open * 0.85;
-                grain *= 1.0 - 0.45 * smoothstep(0.0, 0.5, bush.w) * drawn * open;
-                land = mix(land, vec3(0.095, 0.095, 0.05) * (0.45 + 0.9 * bush.z), leaf);
-                bump = mix(bump, bush.xy * 1.2, leaf);
+                vec3 bush = thornScrub(tXZ / 9.0, shade * 0.75, 0.16 * smoothstep(0.15, -0.35, dune.z));
+                float leaf = bush.x * drawn * open;
+                grain *= 1.0 - 0.38 * bush.z * drawn * open;
+                land = mix(land, mix(vec3(0.075, 0.072, 0.036), vec3(0.2, 0.185, 0.095), bush.y), leaf * 0.85);
               }
             } else if (level > 0.02) {
               float patchy = clamp(0.5 + (nMeso.x + nMeso.y) * 0.9 + nMacro.x * 0.6, 0.0, 1.0);

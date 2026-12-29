@@ -959,6 +959,12 @@ export class TheaterWorld {
 
     this.terrainUniforms.uBiome.value = BIOME[id];
     this.terrainUniforms.uGround.value = id === 'thar' ? 1 : id === 'sircreek' ? 2 : 0;
+    // Sir Creek's mudflats lie only a metre or two above the tide. From high up the depth buffer cannot tell the two
+    // apart, so there the water is counted as a few steps farther away and the land always wins.
+    const water = this.waterMesh.material as THREE.Material;
+    water.polygonOffset = id === 'sircreek';
+    water.polygonOffsetFactor = 0;
+    water.polygonOffsetUnits = 4;
     const real = getRealTerrain(id);
     this.terrainUniforms.uReal.value = Boolean(real);
     this.terrainUniforms.tHeight.value = real?.heightTexture ?? null;
