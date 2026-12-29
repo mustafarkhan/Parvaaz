@@ -213,8 +213,17 @@ def gun(d):
     return filt(rng.standard_normal(len(t)), 90, 3600) * beat * 2 * adsr(d, 0.01, 0.08)
 
 
+def rotor(d, peak):
+    """Helicopters coming close: blade slaps over a turbine."""
+    t = T(d)
+    env = 1 / (1 + ((t - peak) / 1.1) ** 2) + 0.12
+    slap = sum(np.maximum(0, np.sin(2 * np.pi * f * t + o)) ** 9 for f, o in ((18, 0), (21, 1.3), (17, 2.1)))
+    n = rng.standard_normal(len(t))
+    return (filt(n, 40, 500) * slap * 2.2 + filt(n, 900, 3800) * 0.25) * env * adsr(d, 0.3, 0.2)
+
+
 def finish(path):
-    SOUNDS = {'jet': jet, 'launch': launch, 'blast': blast, 'gun': gun}
+    SOUNDS = {'jet': jet, 'launch': launch, 'blast': blast, 'gun': gun, 'rotor': rotor}
     for s in tl['shots']:
         for name, t, gain, pan, *args in s.get('sounds', []):
             x = SOUNDS[name](*args)

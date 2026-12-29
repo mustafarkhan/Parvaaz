@@ -7,7 +7,7 @@
  *   node tools/video/film.mjs cut                  join shots and music.wav into parvaaz-demo.mp4
  *
  * CUT='{"height":720,"skip":2,"bitrate":1800000,"file":"small.mp4"}' makes a small copy to send.
- * FILM=trailer does the same with trailer.js, trailer.json and trailer_music.py, and FILM=showcase with the long demo.
+ * FILM=trailer does the same with trailer.js, trailer.json and trailer_music.py, FILM=showcase with the long demo and FILM=intro with the two-minute intro.
  *
  * Needs the dev server on port 5173, Google Chrome, and `playwright-core` and `mp4-muxer` in NODE_LIBS.
  */
@@ -20,7 +20,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = process.env.OUT ?? path.join(here, 'out');
 const need = createRequire(path.join(process.env.NODE_LIBS ?? here, 'x.js'));
 const { chromium } = need('playwright-core');
-const FILM = process.env.FILM ?? 'demo'; // 'demo', 'trailer' or 'showcase'
+const FILM = process.env.FILM ?? 'demo'; // 'demo', 'trailer', 'showcase' or 'intro'
 const [mode, list] = process.argv.slice(2);
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -51,8 +51,9 @@ if (mode === 'cut') {
   await page.waitForTimeout(6000);
   await page.addScriptTag({ path: path.join(here, 'shots.js') });
   await page.addScriptTag({ path: path.join(here, 'script.js') });
-  // The long demo borrows some shots of the trailer.
-  if (FILM === 'showcase') await page.addScriptTag({ path: path.join(here, 'trailer.js') });
+  // The long demo borrows some shots of the trailer, and the intro borrows from both.
+  if (FILM === 'showcase' || FILM === 'intro') await page.addScriptTag({ path: path.join(here, 'trailer.js') });
+  if (FILM === 'intro') await page.addScriptTag({ path: path.join(here, 'showcase.js') });
   if (FILM !== 'demo') await page.addScriptTag({ path: path.join(here, `${FILM}.js`) });
   await page.click('#btn-resume', { timeout: 20000 });
   for (const item of list.split(',')) {
