@@ -146,7 +146,9 @@ const FRAG = /* glsl */ `
       t += len;
     }
     float gone = 1.0 - smoothstep(uLife * 0.65, uLife, uAge);
-    float haze = exp(-(from + 0.3) * uSize / 70000.0) * (1.0 - cloudInFront((from + 0.4) * uSize));
+    // The blast tears the overcast open. Only from far away do the clouds in between hide it.
+    float covered = cloudInFront((from + 0.4) * uSize) * smoothstep(3.0, 7.0, length(eye));
+    float haze = exp(-(from + 0.3) * uSize / 70000.0) * (1.0 - covered);
     gl_FragColor = vec4(light, 1.0 - clear) * gone * haze;
   }
 `;
