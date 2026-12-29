@@ -61,6 +61,36 @@ export function drawAfterSky(object: THREE.Object3D, soft: number): void {
   mat.customProgramCacheKey = () => `after-sky-${soft}-${premultiplied}`;
 }
 
+const SCENE = /* glsl */ `
+  uniform float uGlowOn;
+  uniform sampler2D uGlowDepth;
+  uniform sampler2D uGlowClouds;
+  uniform sampler2D uGlowCloudDistance;
+  uniform vec2 uGlowSize;
+  uniform vec2 uGlowNearFar;
+  float glowDistance(float d) {
+    return uGlowNearFar.x * uGlowNearFar.y / (uGlowNearFar.y - d * (uGlowNearFar.y - uGlowNearFar.x));
+  }
+  /** Metres to the solid thing behind this pixel, measured straight ahead. */
+  float sceneDistance() {
+    if (uGlowOn < 0.5) return 1e7;
+    float d = texture2D(uGlowDepth, gl_FragCoord.xy / uGlowSize).r;
+    return d >= 1.0 ? 1e7 : glowDistance(d);
+  }
+  float cloudInFront(float mine) {
+    if (uGlowOn < 0.5) return 0.0;
+    vec2 at = gl_FragCoord.xy / uGlowSize;
+    return texture2D(uGlowClouds, at).a * smoothstep(0.85, 1.15, mine / max(texture2D(uGlowCloudDistance, at).r, 1.0));
+  }
+`;
+
+/** Like drawAfterSky, for volumes that work out for themselves where the ground cuts them off. */
+export function readsSceneDepth(object: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>): void {
+  object.layers.set(GLOW_LAYER);
+  Object.assign(object.material.uniforms, shared);
+  object.material.fragmentShader = SCENE + object.material.fragmentShader;
+}
+
 export interface CloudBuffers {
   colour: THREE.Texture | null;
   distance: THREE.Texture | null;

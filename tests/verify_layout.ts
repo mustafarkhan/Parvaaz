@@ -61,14 +61,14 @@ for (const id of ['alpine', 'canyon', 'pacific'] as const) {
   check(nearest > 30000, 'No enemy jet starts near home in any mission', `${(nearest / 1000).toFixed(1)} km, ${who}`);
   check(wrong.length === 0, 'Ships are in the water and vehicles on land', wrong.slice(0, 4).join('; ') || 'all');
 
-  // How long until the first fight, waiting over home.
+  // How long until they are within fighting distance, waiting over home. Any closer, the base's own batteries may stop them.
   const { d, p } = make('red_flag_gauntlet');
   const firstSeen = d.threat;
   let met = 0;
   for (let t = 0; t < 420 && !met; t += DT) {
     d.step(DT, p, false, false, false, false, () => {}, ground, water);
     p.hp = p.maxHp;
-    if (d.vectors.some((v: VectorEntity) => v.alive && v.faction === 'hostile' && v.kind === 'fighter' && v.position.distanceTo(p.position) < 12000)) met = t;
+    if (d.vectors.some((v: VectorEntity) => v.alive && v.faction === 'hostile' && v.kind === 'fighter' && v.position.distanceTo(p.position) < 20000)) met = t;
   }
   check(met > 60 && met < 400, 'Enemy fighters come, and take minutes to arrive', `${met.toFixed(0)} s`);
   check(firstSeen !== undefined && (d.threat?.distM ?? 0) > 0, 'Early warning gives the distance to the nearest of them', `${((d.threat?.distM ?? 0) / 1000).toFixed(1)} km`);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { drawAfterSky } from '../shaders/GlowPass';
-import { daylight } from '../world/Conditions';
+import { daylight, sunward } from '../world/Conditions';
 
 const MAX_PARTICLES = 3600;
 
@@ -20,6 +20,8 @@ interface Particle {
   drag: number;
   rise: number;
   spin: number;
+  /** Share of its life after which burning gas has turned to soot. Left out, it keeps its colour. */
+  soot?: number;
 }
 
 const VERT = /* glsl */ `
@@ -53,6 +55,7 @@ const FRAG = /* glsl */ `
   varying float vSmoke;
   varying float vSeed;
   uniform vec3 uDaylight;
+  uniform vec3 uSunView;
   float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
   float n(vec2 p) {
     vec2 i = floor(p);
@@ -67,7 +70,15 @@ const FRAG = /* glsl */ `
     float body = smoothstep(1.0, 0.15, d + (puff - 0.5) * mix(0.75, 1.9, step(0.01, vSmoke) * step(vSmoke, 0.3)) * step(0.01, vSmoke)) * smoothstep(1.0, 0.72, d);
     // Pure light has a bright centre and no edge.
     if (vSmoke < 0.01) body = pow(max(0.0, 1.0 - d), 1.8) * 1.6;
-    float lit = mix(1.0, 0.62 + 0.55 * puff + 0.22 * vUv2.y, vSmoke);
+    // Every puff is shaded as a lumpy ball, with the sun on one side and its own shadow on the other.
+    float c = cos(vSeed), s = sin(vSeed);
+    float e = 0.09;
+    vec2 bump = vec2(n((vUv2 + vec2(e, 0.0)) * 2.6 + vSeed * 7.0), n((vUv2 + vec2(0.0, e)) * 2.6 + vSeed * 7.0)) - n(vUv2 * 2.6 + vSeed * 7.0);
+    vec2 side = vUv2 * 0.85 - bump * 3.4;
+    side = mat2(c, s, -s, c) * side;
+    vec3 face = normalize(vec3(side, sqrt(max(0.05, 1.0 - d * d))));
+    float sunlit = clamp(dot(face, uSunView) * 0.62 + 0.38, 0.0, 1.0);
+    float lit = mix(1.0, (0.42 + 1.05 * sunlit) * (0.72 + 0.5 * puff), smoothstep(0.3, 0.9, vSmoke));
     float a = body * vColor.a;
     gl_FragColor = vec4(vColor.rgb * mix(vec3(1.0), uDaylight, step(0.5, vSmoke)) * lit * a, a * vSmoke);
   }
@@ -97,7 +108,7 @@ export class EffectsSystem {
     this.geo.setAttribute('aSmokeRot', dyn(this.smokeRot, 2));
     this.geo.instanceCount = 0;
     const mat = new THREE.ShaderMaterial({
-      uniforms: { uDaylight: daylight },
+      uniforms: { uDaylight: daylight, uSunView: { value: new THREE.Vector3(0, 1, 0) } },
       vertexShader: VERT,
       fragmentShader: FRAG,
       transparent: true,
@@ -111,6 +122,9 @@ export class EffectsSystem {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
     drawAfterSky(this.mesh, 3);
+    this.mesh.onBeforeRender = (_r, _s, camera) => {
+      mat.uniforms.uSunView.value.copy(sunward.value).transformDirection(camera.matrixWorldInverse);
+    };
   }
 
   public get count(): number {
@@ -191,9 +205,9 @@ export class EffectsSystem {
         life: 0.18 + Math.random() * 0.28,
         size0: scale * (0.9 + heat),
         size1: scale * 2.3,
-        r: 0.34 + 0.4 * heat,
-        g: 0.09 + 0.2 * heat * heat,
-        b: 0.012 + 0.04 * heat,
+        r: 0.2 + 0.26 * heat,
+        g: 0.038 + 0.12 * heat * heat,
+        b: 0.003 + 0.014 * heat,
         alpha: 0.6,
         smoke: 0.2,
         drag: 0.6,
@@ -213,6 +227,24 @@ export class EffectsSystem {
       b: 0.013,
       alpha: 0.5,
       rise: 5,
+    });
+  }
+
+  /** One puff of the thick black column over burning fuel. It climbs for hundreds of metres and leans with the wind. */
+  public smokeColumn(pos: THREE.Vector3, scale: number): void {
+    const tone = 0.009 + Math.random() * 0.012;
+    this.add({
+      pos: pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3 * scale, 0, (Math.random() - 0.5) * 3 * scale)),
+      vel: new THREE.Vector3(3 + Math.random() * 2, 11 + Math.random() * 5, 1.5 + Math.random() * 2),
+      life: 17 + Math.random() * 6,
+      size0: 5 * scale,
+      size1: (22 + Math.random() * 12) * scale,
+      r: tone,
+      g: tone,
+      b: tone * 1.05,
+      alpha: 0.82,
+      drag: 0.02,
+      rise: 0.35,
     });
   }
 
@@ -255,84 +287,95 @@ export class EffectsSystem {
     }
   }
 
-  /** The one huge weapon: a flash, a fireball that climbs, a ring of dust along the ground and a mushroom cloud that stays. */
-  public mushroomCloud(pos: THREE.Vector3): void {
-    const at = (x: number, y: number, z: number) => pos.clone().add(new THREE.Vector3(x, y, z));
-    this.add({ pos: at(0, 200, 0), life: 0.9, size0: 4200, size1: 2600, r: 1.8, g: 1.6, b: 1.3, alpha: 1, smoke: 0 });
-    const ring = (count: number, each: (a: number, u: number) => void) => {
-      for (let i = 0; i < count; i++) each(((i + Math.random()) / count) * Math.PI * 2, Math.random());
-    };
-    // Dust driven outwards along the ground.
-    ring(34, (a, u) => {
-      const t = 0.1 + u * 0.05;
-      this.add({ pos: at(Math.cos(a) * 160, 40, Math.sin(a) * 160), vel: new THREE.Vector3(Math.cos(a), 0.03, Math.sin(a)).multiplyScalar(520 + u * 160), life: 11 + u * 6, size0: 170, size1: 560, r: t, g: t * 0.86, b: t * 0.7, alpha: 0.6, drag: 0.55, rise: 4 });
-    });
-    // Stem, slower towards the bottom.
-    for (let i = 0; i < 30; i++) {
-      const h = i / 30;
-      const t = 0.07 + Math.random() * 0.04;
-      this.add({ pos: at((Math.random() - 0.5) * 130, h * 160, (Math.random() - 0.5) * 130), vel: new THREE.Vector3(0, 40 + h * 300, 0), life: 21 + Math.random() * 7, size0: 190, size1: 400, r: t * 1.1, g: t * 0.9, b: t * 0.76, alpha: 0.8, drag: 0.25, rise: 3 });
+  /** A warhead coming back from space, wrapped in glowing air. */
+  public reentry(from: THREE.Vector3, to: THREE.Vector3): void {
+    for (let i = 0; i < 4; i++) {
+      const pos = from.clone().lerp(to, (i + Math.random()) / 4);
+      this.add({ pos, life: 1.6, size0: 120, size1: 34, r: 2.2, g: 1.1, b: 0.42, alpha: 0.9, smoke: 0 });
+      this.add({ pos: pos.clone(), life: 7, size0: 60, size1: 190, r: 0.12, g: 0.115, b: 0.11, alpha: 0.4 });
     }
-    // Cap: a cloud that rolls outwards as it climbs, with the fire inside it.
-    ring(40, (a, u) => {
-      const t = 0.1 + u * 0.07;
-      const out = 0.35 + u * 0.65;
-      this.add({ pos: at(Math.cos(a) * 120, 260 + u * 120, Math.sin(a) * 120), vel: new THREE.Vector3(Math.cos(a) * 130 * out, 330 + (1 - out) * 90, Math.sin(a) * 130 * out), life: 23 + u * 7, size0: 300, size1: 820, r: t, g: t * 0.86, b: t * 0.76, alpha: 0.85, drag: 0.25, rise: 4 });
-    });
-    ring(30, (a, u) => {
-      this.add({ pos: at(Math.cos(a) * 150 * u, 230 + u * 100, Math.sin(a) * 150 * u), vel: new THREE.Vector3(Math.cos(a) * 95 * u, 345, Math.sin(a) * 95 * u), life: 3.5 + u * 4, size0: 380, size1: 620, r: 1.7, g: 0.55 + u * 0.3, b: 0.14, alpha: 0.9, smoke: 0.2, drag: 0.25 });
-    });
+    this.add({ pos: to.clone(), life: 0.1, size0: 420, r: 3, g: 2.4, b: 1.7, alpha: 1, smoke: 0 });
   }
 
+  /** A hit in orbit, seen from the ground as a new star that fades. */
+  public skyFlash(pos: THREE.Vector3): void {
+    const at = pos.clone().setY(Math.min(pos.y, 30000));
+    this.add({ pos: at, life: 5, size0: 2600, size1: 300, r: 6, g: 5.4, b: 4.6, alpha: 1, smoke: 0 });
+    this.add({ pos: at.clone(), life: 9, size0: 500, size1: 9000, r: 0.5, g: 0.55, b: 0.8, alpha: 0.5, smoke: 0 });
+  }
+
+  /** Fireball light and the dust driven outwards along the ground, scaled to the weapon. */
+  public groundZero(pos: THREE.Vector3, reach: number): void {
+    const s = reach / 1800;
+    const up = pos.clone().add(new THREE.Vector3(0, reach * 0.12, 0));
+    this.add({ pos: up, life: 1.5, size0: reach * 3.4, size1: reach * 1.8, r: 5, g: 4.4, b: 3.6, alpha: 1, smoke: 0 });
+    this.add({ pos: up.clone(), life: 7, size0: reach * 1.5, size1: reach * 0.8, r: 1.6, g: 0.7, b: 0.24, alpha: 0.8, smoke: 0 });
+    for (let i = 0; i < 56; i++) {
+      const a = (i + Math.random()) * 0.1122;
+      const u = Math.random();
+      const t = 0.09 + u * 0.05;
+      this.add({ pos: pos.clone().add(new THREE.Vector3(Math.cos(a) * reach * 0.1, 30 * s, Math.sin(a) * reach * 0.1)), vel: new THREE.Vector3(Math.cos(a), 0.02, Math.sin(a)).multiplyScalar((470 + u * 210) * Math.sqrt(s)), life: 14 + u * 9, size0: 170 * s, size1: 620 * s, r: t, g: t * 0.86, b: t * 0.7, alpha: 0.5, drag: 0.4 / Math.sqrt(s), rise: 5 });
+    }
+  }
+
+  /** A ball of burning gas that rolls upwards, turns to soot from the outside in, and throws glowing pieces. */
   public explosion(pos: THREE.Vector3, radius: number): void {
-    this.add({ pos: pos.clone(), life: 0.13, size0: radius * 2.1, r: 1.5, g: 1.0, b: 0.5, alpha: 0.9, smoke: 0 });
     const rnd = () => new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.35, Math.random() - 0.5);
-    for (let i = 0; i < 12; i++) {
+    this.add({ pos: pos.clone(), life: 0.14, size0: radius * 1.7, size1: radius * 2.4, r: 1.6, g: 1.2, b: 0.75, alpha: 0.9, smoke: 0 });
+    this.add({ pos: pos.clone(), life: 0.6, size0: radius * 4.4, size1: radius * 2.6, r: 0.16, g: 0.06, b: 0.015, alpha: 0.7, smoke: 0 });
+    for (let i = 0; i < 20; i++) {
+      const heat = Math.random();
       this.add({
-        pos: pos.clone().addScaledVector(rnd(), radius * 0.4),
-        vel: rnd().multiplyScalar(radius * 2.4),
-        life: 0.45 + Math.random() * 0.4,
-        size0: radius * 0.6,
-        size1: radius * 1.35,
-        r: 1.5,
-        g: 0.5,
-        b: 0.1,
-        alpha: 0.85,
-        smoke: 0.15,
-        drag: 3,
+        pos: pos.clone().addScaledVector(rnd(), radius * 0.45),
+        vel: rnd().multiplyScalar(radius * 2.6),
+        life: 1.5 + Math.random() * 1.7,
+        size0: radius * (0.35 + heat * 0.25),
+        size1: radius * (1.25 + heat * 0.6),
+        r: 0.34 + heat * 0.46,
+        g: 0.075 + heat * 0.2,
+        b: 0.006 + heat * 0.035,
+        alpha: 0.95,
+        smoke: 0.12,
+        soot: 0.2 + heat * 0.22,
+        drag: 2.6,
+        rise: radius * 0.2,
       });
     }
     for (let i = 0; i < 12; i++) {
-      const tone = 0.014 + Math.random() * 0.02;
+      const tone = 0.016 + Math.random() * 0.026;
       this.add({
         pos: pos.clone().addScaledVector(rnd(), radius * 0.5),
         vel: rnd().multiplyScalar(radius * 1.5),
-        life: 2.6 + Math.random() * 2.4,
+        life: 3.4 + Math.random() * 3.6,
         size0: radius * 0.5,
-        size1: radius * 2.3,
+        size1: radius * 2.5,
         r: tone,
-        g: tone,
-        b: tone * 1.05,
-        alpha: 0.72,
+        g: tone * 0.97,
+        b: tone * 0.94,
+        alpha: 0.62,
         drag: 2,
-        rise: radius * 0.16,
+        rise: radius * 0.15,
       });
     }
-    for (let i = 0; i < 10; i++) {
-      this.add({
-        pos: pos.clone(),
-        vel: rnd().multiplyScalar(radius * 7),
-        life: 0.5 + Math.random() * 0.6,
-        size0: Math.max(0.8, radius * 0.07),
-        size1: 0.3,
-        r: 1.8,
-        g: 0.9,
-        b: 0.3,
-        alpha: 1,
-        smoke: 0,
-        drag: 0.9,
-        rise: -20,
-      });
+    for (let i = 0; i < 16; i++) {
+      this.add({ pos: pos.clone(), vel: rnd().multiplyScalar(radius * (5 + Math.random() * 5)), life: 0.5 + Math.random() * 1.1, size0: Math.max(0.7, radius * 0.06), size1: 0.3, r: 2.2, g: 1.0, b: 0.3, alpha: 1, smoke: 0, drag: 0.7, rise: -22 });
+    }
+  }
+
+  /** Earth thrown up in spikes and a ring of dust running out along the ground. Goes with an explosion on land. */
+  public groundBurst(pos: THREE.Vector3, radius: number): void {
+    for (let i = 0; i < 22; i++) {
+      const a = Math.random() * 6.283;
+      const lean = 0.12 + Math.random() * 0.42;
+      const v = radius * (1.6 + Math.random() * 1.9);
+      const tone = 0.032 + Math.random() * 0.03;
+      this.add({ pos: pos.clone().add(new THREE.Vector3(Math.cos(a) * radius * 0.2, 0, Math.sin(a) * radius * 0.2)), vel: new THREE.Vector3(Math.cos(a) * lean * v, v, Math.sin(a) * lean * v), life: 1.8 + Math.random() * 1.6, size0: radius * 0.16, size1: radius * 0.85, r: tone, g: tone * 0.83, b: tone * 0.64, alpha: 0.85, drag: 0.75, rise: -radius * 0.55 });
+    }
+    for (let i = 0; i < 26; i++) {
+      const a = (i + Math.random()) * 0.2417;
+      const v = radius * (2.6 + Math.random() * 0.9);
+      const tone = 0.075 + Math.random() * 0.035;
+      this.add({ pos: pos.clone().add(new THREE.Vector3(Math.cos(a) * radius * 0.3, radius * 0.08, Math.sin(a) * radius * 0.3)), vel: new THREE.Vector3(Math.cos(a) * v, radius * 0.05, Math.sin(a) * v), life: 3.6 + Math.random() * 3.4, size0: radius * 0.3, size1: radius * 1.5, r: tone, g: tone * 0.88, b: tone * 0.72, alpha: 0.42, drag: 1.5, rise: radius * 0.012 });
     }
   }
 
@@ -356,11 +399,14 @@ export class EffectsSystem {
       this.posSize[i * 4 + 1] = p.pos.y;
       this.posSize[i * 4 + 2] = p.pos.z;
       this.posSize[i * 4 + 3] = p.size0 + (p.size1 - p.size0) * ease;
-      this.color[i * 4] = p.r;
-      this.color[i * 4 + 1] = p.g;
-      this.color[i * 4 + 2] = p.b;
-      this.color[i * 4 + 3] = p.alpha * (1 - t) * (p.life > 1 ? Math.min(1, p.age * 12) : 1);
-      this.smokeRot[i * 2] = p.smoke;
+      const cold = p.soot === undefined ? 0 : THREE.MathUtils.smoothstep(t, 0, p.soot);
+      // Fades from orange to a deep red and then to black, never through pink.
+      const heat = (1 - cold) * (1 - cold);
+      this.color[i * 4] = p.r * heat + 0.02 * cold;
+      this.color[i * 4 + 1] = p.g * heat * (1 - 0.45 * cold) + 0.018 * cold;
+      this.color[i * 4 + 2] = p.b * heat * (1 - 0.7 * cold) + 0.017 * cold;
+      this.color[i * 4 + 3] = p.alpha * (p.soot === undefined && p.life < 8 ? 1 - t : 1 - t * t * t) * (p.life > 1 ? Math.min(1, p.age * 12) : 1);
+      this.smokeRot[i * 2] = p.smoke + (1 - p.smoke) * cold;
       this.smokeRot[i * 2 + 1] = p.spin;
     }
     this.geo.instanceCount = w;

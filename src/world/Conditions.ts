@@ -66,6 +66,8 @@ const MOONLIGHT = new THREE.Color(0.034, 0.043, 0.062);
 
 /** Light level right now, shared by the sky and by everything that is painted without lights, such as smoke. */
 export const daylight = { value: new THREE.Color(1, 1, 1) };
+/** Direction to the sun or the moon, for smoke and clouds that light themselves. */
+export const sunward = { value: new THREE.Vector3(0.4, 0.7, 0.3) };
 
 /** Clear green-tinted display glass. It only passes on the light around it, so it dims at night. */
 export function makeHudGlass(): THREE.MeshBasicMaterial {

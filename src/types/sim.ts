@@ -53,7 +53,10 @@ export type BlocId = 'china_pak' | 'nato' | 'russia' | 'world';
 export type StartId = 'air' | 'base';
 export type TimeId = 'dawn' | 'day' | 'golden' | 'dusk' | 'night';
 export type WeatherId = 'clear' | 'fair' | 'overcast' | 'storm' | 'fog';
-export type GoalTarget = VectorKind | StructureType | 'raider' | 'submarine' | 'missile_boat' | 'sea_drone' | 'uuv' | 'recon';
+/** Strikes called in from the rest of the forces. */
+export type StrikeId = 'cruise' | 'ballistic' | 'buster' | 'antiship' | 'longsam' | 'asat' | 'tactical' | 'strategic';
+
+export type GoalTarget = VectorKind | StructureType | 'satellite' | 'raider' | 'submarine' | 'missile_boat' | 'sea_drone' | 'uuv' | 'recon';
 export type CockpitStyle = 'panoramic_5gen' | 'canard_3mfd' | 'russian_3mfd' | 'us_4gen_3mfd';
 
 export type QualityTier = 'fast' | 'balanced' | 'ultra';
@@ -404,6 +407,15 @@ export interface MissionStage extends ForcePlan {
   targets: GoalTarget[];
 }
 
+export interface MissionBriefing {
+  situation: string;
+  /** What to do, in order. */
+  steps: string[];
+  threats: string;
+  /** What helps, and which strikes go with it. */
+  support: string;
+}
+
 export interface MissionScenario {
   id: string;
   title: string;
@@ -443,6 +455,12 @@ export interface MissionScenario {
   frontKm?: number;
   /** Begin parked on the runway or the catapult instead of in the air. */
   start?: StartId;
+  /** Strikes the player may call in. Kinds left out keep their usual number; nuclear ones are only given here. */
+  strikes?: Partial<Record<StrikeId, number>>;
+  /** The enemy fires this many seconds in, unless the building named here has fallen. That loses the mission. */
+  countdown?: { sec: number; stop: StructureType; text: string };
+  /** The written briefing in the hangar. */
+  briefing?: MissionBriefing;
 }
 
 export interface RadioCommsMessage {

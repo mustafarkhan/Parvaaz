@@ -74,7 +74,8 @@ export class SpaceLayer {
   public triggerCounterspace(): 'ok' | 'cooldown' {
     if (this.counterspaceCooldown > 0) return 'cooldown';
     for (const s of this.satellites) {
-      if (s.side === 'hostile') s.deniedSec = DENIAL_SEC;
+      // One that was destroyed stays destroyed.
+      if (s.side === 'hostile') s.deniedSec = Math.max(s.deniedSec, DENIAL_SEC);
     }
     this.counterspaceCooldown = COUNTERSPACE_COOLDOWN_SEC;
     return 'ok';

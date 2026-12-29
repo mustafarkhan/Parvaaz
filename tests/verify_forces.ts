@@ -334,7 +334,8 @@ const flat = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z -
   // Every mission, every pair of sides, on its real landscape
   const bad: string[] = [];
   let units = 0;
-  for (const s of MISSION_SCENARIOS) {
+  // Missions against the enemy's own base need the real layout; verify_strikes flies those.
+  for (const s of MISSION_SCENARIOS.filter((m) => !m.briefing)) {
     const id = s.theater ?? 'alpine';
     const t = THEATERS[id];
     const ground: Ground = (x, z) => sampleHeights(REAL[id], x, z);

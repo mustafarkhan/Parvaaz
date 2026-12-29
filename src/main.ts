@@ -27,7 +27,8 @@ import { DistantDetail } from './world/DistantDetail';
 import { AircraftId, BlocId, CameraMode, MouseControlMode, QualityTier, TheaterId, TimeId, WeatherId, StartId } from './types/sim';
 import { BaseOps } from './combat/BaseOps';
 import { BLOCS, rivalOf } from './combat/Blocs';
-import { daylight } from './world/Conditions';
+import { daylight, sunward } from './world/Conditions';
+import { TheatreMap } from './ui/TheatreMap';
 import { HudRenderer } from './ui/HudRenderer';
 import { TacticalMapModal } from './ui/TacticalMapModal';
 import { TheaterWorld } from './world/TheaterWorld';
@@ -38,6 +39,7 @@ class CanopyPostEffect extends Effect {
       uniforms: new Map<string, THREE.Uniform<number | THREE.Vector2>>([
         ['uRain', new THREE.Uniform(0)],
         ['uDay', new THREE.Uniform(1)],
+        ['uGlare', new THREE.Uniform(0)],
         ['uNightVision', new THREE.Uniform(0)],
         ['uHeading', new THREE.Uniform(new THREE.Vector2(0.5, 0.5))],
         ['uAspect', new THREE.Uniform(1.6)],
@@ -97,6 +99,8 @@ class AlpineRaptorEngine {
   private lastFrameMs = performance.now();
   private elapsedSec = 0;
   /** Invalidates a pending respawn when a new sortie starts first. */
+  /** Fast-forward: how many steps of the world each frame takes. */
+  private warp = 1;
   private sortieSeq = 0;
 
   private readonly baseOps: BaseOps;
@@ -134,8 +138,9 @@ class AlpineRaptorEngine {
     this.combat = new TacticalDirector(this.scene);
     this.combat.terrain = this.world.terrainUniforms;
     this.baseOps = new BaseOps(this.flight, this.combat);
-    this.hud = new HudRenderer(hudCanvas);
-    this.tacticalModal = new TacticalMapModal();
+    const map = new TheatreMap();
+    this.hud = new HudRenderer(hudCanvas, map);
+    this.tacticalModal = new TacticalMapModal(map);
 
     // Merged 3-Pass High-FPS HDR Pipeline
     this.composer = new EffectComposer(this.renderer, {
@@ -259,6 +264,7 @@ class AlpineRaptorEngine {
     this.world.side = side;
     this.world.enemy = this.combat.enemy;
     this.tacticalModal.showSides(side, this.combat.enemy);
+    this.warp = 1;
     const { roster } = BLOCS[side];
     this.selectPlayableAircraft(roster.includes(this.activeAircraftId) ? this.activeAircraftId : roster[0]);
     try {
@@ -344,7 +350,6 @@ class AlpineRaptorEngine {
       if (seq !== this.sortieSeq) return;
       if (launch) launch.disabled = false;
       if (!arrived) return;
-      this.tacticalModal.refreshTopo();
       this.loadTheaterAndSortie(theaterId, scenarioId);
     });
     const { pos: spawnPos, headingDeg } = this.airStart();
@@ -363,6 +368,9 @@ class AlpineRaptorEngine {
       this.world.layout
     );
     this.parkIfWanted();
+    this.warp = 1;
+    this.hud.theatre = { id: theaterId, layout: this.world.layout };
+    this.tacticalModal.brief(this.combat, this.world.layout);
 
     this.tacticalModal.buildHangarUi(
       this.activeAircraftId,
@@ -430,6 +438,14 @@ class AlpineRaptorEngine {
 
     this.inputs.onToggleBattlespaceMap = () => {
       const open = this.combat.toggleFullBattlespaceMap();
+      this.inputs.isMapOpen = open;
+      if (open) {
+        this.inputs.releaseFlightLock();
+        document.getElementById('flight-hint')?.classList.add('hidden');
+      } else {
+        this.inputs.syncAimToHeading(this.flight.state.headingDeg, this.flight.state.pitchDeg);
+        if (this.inputs.mouseMode !== 'off') this.inputs.requestFlightLock();
+      }
       this.sound.playAvionicsBeep(open ? 780 : 540, 0.06, 0.035);
     };
 
@@ -467,6 +483,40 @@ class AlpineRaptorEngine {
       const ok = this.combat.triggerCounterspace();
       this.sound.playAvionicsBeep(ok ? 900 : 300, 0.1, 0.04);
     };
+    this.inputs.onCycleStrike = () => {
+      this.combat.strikes.cycleWeapon();
+      this.sound.playAvionicsBeep(700, 0.05, 0.035);
+    };
+    this.inputs.onCycleStrikeTarget = () => {
+      const t = this.combat.strikes.cycleTarget();
+      this.sound.playAvionicsBeep(t ? 620 : 300, 0.05, 0.035);
+    };
+    this.inputs.onLaunchStrike = () => {
+      const r = this.combat.strikes.launch();
+      this.sound.playAvionicsBeep(r === 'launched' ? 920 : r === 'confirm' ? 760 : 300, r === 'confirm' ? 0.35 : 0.12, 0.05);
+    };
+    this.inputs.onMapWheel = (steps) => this.hud.zoomMap(steps);
+    this.inputs.onMapClick = (x, y) => {
+      const hit = this.hud.mapClick(x, y);
+      if (!hit) return;
+      if ('button' in hit) {
+        if (hit.button === 'launch') this.inputs.onLaunchStrike?.();
+        else {
+          this.combat.strikes.selected = hit.button;
+          this.combat.strikes.confirmSec = 0;
+          this.sound.playAvionicsBeep(700, 0.05, 0.035);
+        }
+      } else {
+        const t = this.combat.strikes.pickNear(hit.x, hit.z, hit.withinM);
+        this.sound.playAvionicsBeep(t ? 620 : 300, 0.05, 0.035);
+      }
+    };
+    this.inputs.onFastForward = () => {
+      const why = this.warp > 1 ? null : this.noFastForward();
+      this.warp = this.warp > 1 || why ? 1 : 4;
+      if (why) this.combat.pushRadio('FLIGHT', `<< No fast-forward now: ${why}. >>`, 'warn');
+      this.sound.playAvionicsBeep(this.warp > 1 ? 840 : 420, 0.08, 0.04);
+    };
     this.inputs.onCycleMfd = (tile) => {
       this.aircraftMesh.cockpitRig.cyclePage(tile);
       this.sound.playAvionicsBeep(660, 0.04, 0.03);
@@ -484,16 +534,6 @@ class AlpineRaptorEngine {
     this.inputs.onAwacsCommand = (cmd) => {
       this.combat.triggerAwacsRadioCommand(this.flight.state, cmd);
       this.sound.playAvionicsBeep(790, 0.07, 0.04);
-    };
-
-    this.inputs.onToggleNcwLinks = () => {
-      const on = this.combat.toggle3dNcwLinks();
-      this.sound.playAvionicsBeep(on ? 760 : 520, 0.06, 0.035);
-      this.combat.pushRadio(
-        'LINK-16',
-        on ? '<< 3D C4ISR & EW tactical beams enabled. >>' : '<< 3D datalink lines hidden. >>',
-        'info'
-      );
     };
 
     this.inputs.onToggleFcc = () => {
@@ -617,15 +657,6 @@ class AlpineRaptorEngine {
       this.applyGraphicsQuality(tier);
     };
 
-    this.tacticalModal.onTeleportToWorldXZ = (wx, wz) => {
-      const cfg = this.world.currentTheater;
-      const gy = Math.max(cfg.waterLevelM, this.world.sampleHeight(wx, wz));
-      const newPos = new THREE.Vector3(wx, Math.max(this.flight.state.position.y, gy + 750), wz);
-      this.flight.state.position.copy(newPos);
-      this.aircraftMesh.clearTrails();
-      this.world.updateTerrainFollow(newPos);
-    };
-
     this.tacticalModal.onResumeSortie = () => {
       this.tacticalModal.setOpen(false);
       this.inputs.isModalOpen = false;
@@ -644,6 +675,17 @@ class AlpineRaptorEngine {
     document.getElementById('select-camera-mode')?.addEventListener('change', (e) => {
       this.cameraRig.setMode((e.target as HTMLSelectElement).value as CameraMode);
     });
+  }
+
+  /** Why time may not run faster right now, or null if it may. */
+  private noFastForward(): string | null {
+    const s = this.flight.state;
+    if (s.onGround || this.combat.playerDown) return 'take off first';
+    if (this.combat.getIncomingMissilesOnPlayer().length) return 'a missile is coming at you';
+    if ((this.combat.threat?.distM ?? Infinity) < 25000) return 'the enemy is within 25 km';
+    if (s.altitudeAglM < 350) return 'you are too low';
+    if (s.gearDown) return 'your landing gear is down';
+    return null;
   }
 
   private onResize(): void {
@@ -685,43 +727,58 @@ class AlpineRaptorEngine {
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.flight.state.quaternion);
     const ctrl = this.inputs.poll(dt, fwd);
 
-    const activeCtrl = inHangar
-      ? {
-          ...ctrl,
-          pitch: THREE.MathUtils.clamp(-this.flight.state.pitchDeg * 0.03, -0.25, 0.25),
-          roll: THREE.MathUtils.clamp((12 - this.flight.state.rollDeg) * 0.015, -0.25, 0.25),
-          yaw: 0,
-          throttleDirect: 0.86,
-          fireGun: false,
-          launchMissilePressed: false,
-          deployCountermeasurePressed: false,
-          mouseActive: false,
-        }
-      : ctrl;
+    // The jet flies itself behind the briefing screen, and while the pilot reads the theatre map.
+    const s = this.flight.state;
+    const handsOff = !inHangar && this.combat.showFullBattlespaceMap && !s.onGround && !ctrl.pitch && !ctrl.roll;
+    const climb = s.altitudeAglM < 900 ? 9 : 0;
+    const activeCtrl =
+      inHangar || handsOff
+        ? {
+            ...ctrl,
+            pitch: THREE.MathUtils.clamp((climb - s.pitchDeg) * 0.03, -0.25, handsOff ? 0.5 : 0.25),
+            roll: THREE.MathUtils.clamp(((inHangar ? 12 : 0) - s.rollDeg) * 0.015, -0.25, 0.25),
+            yaw: 0,
+            throttleDirect: inHangar ? 0.86 : ctrl.throttleDirect,
+            fireGun: false,
+            launchMissilePressed: false,
+            deployCountermeasurePressed: inHangar ? false : ctrl.deployCountermeasurePressed,
+            mouseActive: false,
+          }
+        : ctrl;
+    if (this.warp > 1) {
+      const why = inHangar ? 'paused' : this.noFastForward();
+      if (why) {
+        this.warp = 1;
+        if (!inHangar) this.combat.pushRadio('FLIGHT', `<< Back to normal time: ${why}. >>`, 'warn');
+      }
+    }
+    this.hud.warp = this.warp;
 
     this.flight.groundRule = inHangar ? 'off' : 'solid';
     this.flight.ground.gearM = this.aircraftMesh.gearHeightM;
     this.flight.ground.settle(this.flight.state);
-    // Behind the briefing screen the jet flies itself, or waits where it stands.
-    if (!inHangar || !this.flight.state.onGround) {
-      this.flight.step(dt, activeCtrl, this.world.sampleHeight, this.world.currentTheater.waterLevelM);
-    }
-    if (!inHangar) this.baseOps.update(dt, this.world.runways);
-    this.aircraftMesh.setGear(this.flight.state.gearDown);
-
+    // Behind the briefing screen a parked jet waits where it stands.
+    if (!inHangar || !s.onGround) this.flight.step(dt, activeCtrl, this.world.sampleHeight, this.world.currentTheater.waterLevelM);
     if (!inHangar) {
-      this.combat.step(
-        dt,
-        this.flight.state,
-        activeCtrl.fireGun,
-        activeCtrl.launchMissilePressed,
-        activeCtrl.deployCountermeasurePressed,
-        activeCtrl.cycleTargetPressed,
-        () => this.flight.pulseWeaponBayDoors(),
-        this.world.sampleHeight,
-        this.world.currentTheater.waterLevelM
-      );
+      const { sampleHeight, currentTheater } = this.world;
+      this.baseOps.update(dt, this.world.runways);
+      for (let n = 0; n < this.warp; n++) {
+        const first = n === 0;
+        if (!first) this.flight.step(dt, activeCtrl, sampleHeight, currentTheater.waterLevelM);
+        this.combat.step(
+          dt,
+          s,
+          activeCtrl.fireGun,
+          first && activeCtrl.launchMissilePressed,
+          first && activeCtrl.deployCountermeasurePressed,
+          first && activeCtrl.cycleTargetPressed,
+          () => this.flight.pulseWeaponBayDoors(),
+          sampleHeight,
+          currentTheater.waterLevelM
+        );
+      }
     }
+    this.aircraftMesh.setGear(s.gearDown);
 
     const isCockpit = !inHangar && this.cameraRig.mode === 'cockpit';
     const isHood = !inHangar && this.cameraRig.mode === 'hood';
@@ -752,6 +809,16 @@ class AlpineRaptorEngine {
       inHangar
       );
     }
+    // The blast wave of a big explosion shakes the picture as it passes.
+    const jolt = this.combat.strikes.jolt;
+    if (jolt > 0 && !inHangar) {
+      const k = jolt * jolt * 0.05;
+      const cam = this.cameraRig.camera;
+      cam.rotateX(Math.sin(this.elapsedSec * 47) * k);
+      cam.rotateZ(Math.sin(this.elapsedSec * 39 + 1) * k * 1.4);
+      cam.updateMatrixWorld();
+    }
+    sunward.value.copy(this.world.sunDirection);
     // Only the cockpit has parts right in front of the eye. Elsewhere a farther near plane gives the depth
     // buffer enough precision that the sea and distant ridges stop flickering at the horizon.
     const near = this.cameraRig.mode === 'cockpit' ? 0.12 : 1.2;
@@ -798,6 +865,8 @@ class AlpineRaptorEngine {
     const raining = inHangar ? 0 : w.rain * (1 - THREE.MathUtils.smoothstep(this.flight.state.altitudeM, cloudAlt, cloudAlt + 700));
     u.get('uRain')!.value = raining;
     u.get('uDay')!.value = daylight.value.g;
+    u.get('uGlare')!.value = this.combat.strikes.flash;
+    this.world.glare = this.combat.strikes.flash;
     u.get('uNightVision')!.value = this.nightVision && !inHangar ? 1 : 0;
     u.get('uAspect')!.value = this.cameraRig.camera.aspect;
     if (raining > 0) {
@@ -836,7 +905,7 @@ class AlpineRaptorEngine {
       inHangar,
       this.baseOps
     );
-    this.tacticalModal.render(this.world.currentTheater.id, this.flight.state, this.combat);
+    this.tacticalModal.render(this.world.currentTheater.id, this.world.layout, this.flight.state, this.combat);
 
     requestAnimationFrame((t) => this.tick(t));
   }

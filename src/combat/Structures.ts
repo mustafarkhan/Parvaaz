@@ -100,7 +100,7 @@ export class Structures {
     const k = STRUCTURES[type];
     const building = v.mesh?.children[0];
     if (building) {
-      ruin(building, k.radiusM);
+      ruin(building, k.radiusM, v.position.y - k.midM, k.midM * 2);
       this.ruins.push(v.mesh!);
     }
     const base = v.position.clone().setY(v.position.y - k.midM);
@@ -110,6 +110,8 @@ export class Structures {
       const at = base.clone().add(new THREE.Vector3(Math.cos(a) * k.radiusM * 0.5, 2, Math.sin(a) * k.radiusM * 0.5));
       this.d.startFire(at, oil ? 5 : 3, 260);
     }
+    this.d.effects.explosion(base.clone().setY(base.y + k.midM), oil ? k.radiusM * 0.95 : k.radiusM * 0.6);
+    this.d.effects.groundBurst(base, k.radiusM * 0.7);
     const first = !this.lost.has(type);
     this.lost.add(type);
     if (type === 'ammo') {

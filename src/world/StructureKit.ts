@@ -717,11 +717,43 @@ export function createBaseGrounds(sun: Sun): THREE.Group {
   return k.build(sun);
 }
 
-const charred = new THREE.MeshStandardMaterial({ color: 0x14120f, roughness: 1 });
+const NOISE_GLSL = /* glsl */ `
+  float rh(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+  float rn(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(rh(i), rh(i + vec2(1, 0)), f.x), mix(rh(i + vec2(0, 1)), rh(i + vec2(1, 1)), f.x), f.y);
+  }
+`;
 
-/** What is left of a building after the strike: blackened walls pulled down to a stump, and rubble. */
-export function ruin(building: THREE.Object3D, radiusM: number): void {
-  const heap = new THREE.Group();
+/** Burnt concrete and steel, torn off along a ragged line above the ground. */
+function charredMaterial(groundM: number, heightM: number): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, side: THREE.DoubleSide });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uTorn = { value: new THREE.Vector2(groundM, heightM) };
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTorn;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 tornAt = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\ntornAt = instanceMatrix * tornAt;\n#endif\nvTorn = (modelMatrix * tornAt).xyz;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vTorn;\nuniform vec2 uTorn;\n${NOISE_GLSL}`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float up = vTorn.y - uTorn.x;
+        float big = rn(vTorn.xz * 0.055);
+        float teeth = rn(vTorn.xz * 0.8 + vTorn.y * 0.35) * 0.6 + rn(vTorn.xz * 2.7) * 0.4;
+        if (up > 0.8 + uTorn.y * (big * big * 1.05) + (teeth - 0.5) * 3.4) discard;
+        float soot = smoothstep(0.25, 0.75, rn(vTorn.xz * 0.11 + 7.0) * 0.6 + rn(vTorn.xz * 0.45 + vTorn.y * 0.3) * 0.4);
+        diffuseColor.rgb = mix(vec3(0.075, 0.067, 0.058), vec3(0.012, 0.011, 0.010), soot) * (0.7 + 0.6 * teeth);`
+      );
+  };
+  m.customProgramCacheKey = () => 'charred';
+  return m;
+}
+
+/** What is left of a building after the strike: walls broken off at different heights, all of it burnt, and rubble around them. */
+export function ruin(building: THREE.Object3D, radiusM: number, groundM: number, heightM: number): void {
+  const charred = charredMaterial(groundM, heightM);
   building.traverse((o) => {
     if (o.name === 'rotating_radar') o.visible = false;
     const m = o as THREE.Mesh;
@@ -731,19 +763,19 @@ export function ruin(building: THREE.Object3D, radiusM: number): void {
       m.userData = { gone: true };
     }
   });
-  building.scale.y = 0.24;
-  building.rotation.z = 0.02;
-  const block = new THREE.BoxGeometry(1, 1, 1);
-  const rocks = new THREE.InstancedMesh(block, charred, 90);
+  const count = Math.round(110 + radiusM * 3);
+  const rocks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 1 }), count);
   const at = new THREE.Matrix4();
-  for (let i = 0; i < 90; i++) {
+  const tone = new THREE.Color();
+  for (let i = 0; i < count; i++) {
     const a = rnd() * Math.PI * 2;
-    const r = Math.sqrt(rnd()) * radiusM * 1.1;
-    const s = 0.7 + rnd() * 3.4;
-    at.compose(new THREE.Vector3(Math.cos(a) * r, s * 0.7, Math.sin(a) * r), new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd() * 3, rnd() * 3, rnd() * 3)), new THREE.Vector3(s, s * 0.6, s * (0.6 + rnd())));
+    const r = Math.sqrt(rnd()) * radiusM * 1.05;
+    // A few slabs, many lumps.
+    const s = rnd() < 0.15 ? 4 + rnd() * 5 : 0.7 + rnd() * 2.6;
+    at.compose(new THREE.Vector3(Math.cos(a) * r, s * 0.16, Math.sin(a) * r), new THREE.Quaternion().setFromEuler(new THREE.Euler((rnd() - 0.5) * 1.1, rnd() * 6, (rnd() - 0.5) * 1.1)), new THREE.Vector3(s, s * 0.35, s * (0.5 + rnd() * 0.7)));
     rocks.setMatrixAt(i, at);
+    rocks.setColorAt(i, tone.setScalar(0.02 + rnd() * rnd() * 0.2));
   }
-  heap.add(rocks);
-  building.parent?.add(heap);
-  heap.position.copy(building.position);
+  rocks.position.copy(building.position);
+  building.parent?.add(rocks);
 }

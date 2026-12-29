@@ -1,10 +1,13 @@
 import { hiddenUnderwater } from '../combat/WarForces';
+import { STRIKE_IDS, STRIKES } from '../combat/StrikeCommand';
+import type { BattleLayout } from '../world/BattleLayout';
+import { MapView, TheatreMap } from './TheatreMap';
 import { BaseOps } from '../combat/BaseOps';
 import * as THREE from 'three';
 import { damageReport } from '../physics/AirframeDamage';
 import { PlayableAircraftSpec } from '../aircraft/AircraftRegistry';
 import { TacticalDirector } from '../combat/TacticalDirector';
-import { ControlInputs, FlightState, VectorEntity } from '../types/sim';
+import { ControlInputs, FlightState, StrikeId, TheaterId, VectorEntity } from '../types/sim';
 import { MUNITION_REGISTRY } from '../weapons/WeaponRegistry';
 
 const FONT = '"Saira Semi Condensed", "Inter", -apple-system, sans-serif';
@@ -24,10 +27,18 @@ export class HudRenderer {
   private radarRangesM = [16000, 32000, 56000, 84000];
   private radarZoomIdx = 1;
   private fpsSmoothed = 60;
+  /** Where the battle is, for the theatre map. Set by the game. */
+  public theatre: { id: TheaterId; layout: BattleLayout } | null = null;
+  /** How many times faster than life the game is running. */
+  public warp = 1;
+  private mapView: MapView | null = null;
+  private mapZoom = 1;
+  private mapButtons: Array<{ x: number; y: number; w: number; h: number; id: StrikeId | 'launch' }> = [];
 
   private readonly _proj = new THREE.Vector3();
+  private readonly eyeAt = new THREE.Vector3();
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, private readonly map: TheatreMap) {
     this.canvas = canvas;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('2D HUD canvas unsupported');
@@ -89,6 +100,7 @@ export class HudRenderer {
 
     const cx = this.width * 0.5;
     const cy = this.height * 0.5;
+    this.eyeAt.copy(state.position);
     const acGreen = '#b9ffd8';
     const acCyan = '#8fd8ff';
     const acAmber = '#ffc65c';
@@ -121,8 +133,18 @@ export class HudRenderer {
       return;
     }
 
+    if (combat.showFullBattlespaceMap) {
+      // The map is read on its own, with only the radio above it.
+      this.drawTheatreMap(ctx, state, combat, acGreen, acCyan, acAmber, acRed);
+      this.drawAceCombatRadioBanner(ctx, cx, combat, acCyan, acGreen, acAmber, acRed);
+      ctx.restore();
+      return;
+    }
+
     // 1. Top-Left NCW Link-16, IADS & EW Spectrum Telemetry
     this.drawTopLeftScoreTelemetry(ctx, combat, spec, acCyan, acAmber, acMagenta);
+
+    this.drawStrikes(ctx, combat, acCyan, acAmber, acRed);
 
     // 2. Top-Center Ace Combat 7 Radio Transmission Banner (AWACS BRAA Orders & Comms)
     this.drawAceCombatRadioBanner(ctx, cx, combat, acCyan, acGreen, acAmber, acRed);
@@ -208,11 +230,6 @@ export class HudRenderer {
       ctx.fillText(state.autoPullUp ? 'AUTO PULL-UP' : 'PULL UP', cx, cy + 120);
     }
 
-    // 9. [N] Full-Screen Translucent NATO Link-16 C2 Battlespace Tactical Display Overlay!
-    if (combat.showFullBattlespaceMap) {
-      this.drawFullBattlespaceC2Overlay(ctx, cx, cy, state, combat, spec, acGreen, acCyan, acAmber, acRed, acMagenta);
-    }
-
     ctx.restore();
   }
 
@@ -288,6 +305,14 @@ export class HudRenderer {
       const count = combat.objectiveTotal > 1 ? `   ${done} of ${combat.objectiveTotal}` : '';
       notes.push(combat.missionWon ? ['Mission complete', '#b9ffd8'] : [goal.land && combat.objectiveTotal > 0 && combat.objectivesLeft === 0 ? 'Targets down. Go home and land' : `${combat.goalText}${count}`, '#ffffff']);
     }
+    const count = combat.countdownSec;
+    if (count !== null && count > 0) notes.push([`Enemy missile launch in ${Math.floor(count / 60)}:${String(Math.floor(count % 60)).padStart(2, '0')}`, count < 60 ? '#ff5a63' : amber]);
+    const t = combat.threat;
+    if (t) {
+      const eta = t.etaSec === null || t.etaSec > 900 ? 'not closing' : t.etaSec > 90 ? `meets you in ${Math.floor(t.etaSec / 60)} min ${Math.round(t.etaSec % 60)} s` : `meets you in ${Math.round(t.etaSec)} s`;
+      notes.push([`Nearest enemy ${(t.distM / 1000).toFixed(t.distM < 10000 ? 1 : 0)} km, bearing ${String(Math.round(t.bearingDeg) % 360).padStart(3, '0')}, ${eta}`, t.distM < 15000 ? amber : '#d7e6ee']);
+    }
+    if (this.warp > 1) notes.push([`Time ×${this.warp}   [.] for normal`, '#ffd873']);
     if (combat.war.hunting) notes.push([`Sonobuoys ${combat.war.buoysLeft}  [6]     Torpedoes ${combat.war.torpedoesLeft}  [7]`, cyan]);
     if (combat.playerRadarJammedLevel > 0.28) notes.push([`Radar jammed ${Math.round(combat.playerRadarJammedLevel * 100)}%   J to burn through`, magenta]);
     if (combat.hostileIadsLinked) notes.push(['Enemy air defences linked', amber]);
@@ -1222,203 +1247,136 @@ export class HudRenderer {
     ctx.restore();
   }
 
-  /**
-   * [N] Full-Screen Translucent NATO Link-16 C2 Battlespace Tactical Situation Display (Complete Battlespace Picture!)
-   */
-  private drawFullBattlespaceC2Overlay(
-    ctx: CanvasRenderingContext2D,
-    cx: number,
-    cy: number,
-    state: FlightState,
-    combat: TacticalDirector,
-    spec: PlayableAircraftSpec,
-    green: string,
-    cyan: string,
-    amber: string,
-    red: string,
-    magenta: string
-  ): void {
-    const panelW = Math.min(760, this.width - 80);
-    const panelH = Math.min(540, this.height - 110);
-    const px0 = cx - panelW * 0.5;
-    const py0 = cy - panelH * 0.5;
-
+  /** The strike that is ready to call in, and those on their way. */
+  private drawStrikes(ctx: CanvasRenderingContext2D, combat: TacticalDirector, cyan: string, amber: string, red: string): void {
+    const s = combat.strikes;
+    const flying = s.rounds.filter((r) => !r.dead && !r.hostile);
+    if (combat.missionWon || (STRIKE_IDS.every((k) => s.stock[k] <= 0) && !flying.length)) return;
+    const x = this.width - 24;
+    let y = 58;
     ctx.save();
     ctx.shadowBlur = 0;
-    ctx.fillStyle = 'rgba(3, 10, 18, 0.88)';
-    ctx.strokeStyle = 'rgba(143, 216, 255, 0.55)';
-    ctx.lineWidth = 1.5;
-    ctx.fillRect(px0, py0, panelW, panelH);
-    ctx.strokeRect(px0, py0, panelW, panelH);
-
-    // Header Bar
-    ctx.fillStyle = 'rgba(143, 216, 255, 0.14)';
-    ctx.fillRect(px0, py0, panelW, 28);
-    ctx.fillStyle = cyan;
-    ctx.font = '600 12.5px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
-    ctx.fillText(
-      'BATTLESPACE PICTURE  /  DATA LINK  /  NORTH UP, 52 KM  /  PRESS [N] TO CLOSE',
-      px0 + 14,
-      py0 + 18
-    );
-
-    const mapR = Math.min(panelH * 0.41, 210);
-    const mcx = px0 + mapR + 36;
-    const mcy = py0 + 36 + (panelH - 44) * 0.5;
-    const maxSpanM = 26000; // 26 km radius = 52 km battlespace diameter
-
-    // Compass rings
-    ctx.strokeStyle = 'rgba(143, 216, 255, 0.22)';
-    ctx.lineWidth = 1;
-    for (const frac of [0.25, 0.5, 0.75, 1.0]) {
-      ctx.beginPath();
-      ctx.arc(mcx, mcy, mapR * frac, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.beginPath();
-    ctx.moveTo(mcx - mapR, mcy);
-    ctx.lineTo(mcx + mapR, mcy);
-    ctx.moveTo(mcx, mcy - mapR);
-    ctx.lineTo(mcx, mcy + mapR);
-    ctx.stroke();
-
-    ctx.fillStyle = cyan;
-    ctx.font = '600 9px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
-    ctx.fillText('N 000°', mcx - 16, mcy - mapR - 6);
-    ctx.fillText('E 090°', mcx + mapR + 5, mcy + 3);
-    ctx.fillText('S 180°', mcx - 16, mcy + mapR + 13);
-
-    const toNorthMap = (wx: number, wz: number) => ({
-      x: mcx + THREE.MathUtils.clamp((wx - state.position.x) / maxSpanM, -1.04, 1.04) * mapR,
-      y: mcy + THREE.MathUtils.clamp((wz - state.position.z) / maxSpanM, -1.04, 1.04) * mapR,
-    });
-
-    // Plot EW Jamming Cones & ADS Threat Envelopes
-    for (const v of combat.vectors) {
-      if (!v.alive || hiddenUnderwater(v)) continue;
-      const pt = toNorthMap(v.position.x + (v.submerged ? v.contactOffset?.x ?? 0 : 0), v.position.z + (v.submerged ? v.contactOffset?.z ?? 0 : 0));
-
-      if (v.ewJammingActive) {
-        const jr = ((v.ewJamRadiusM ?? 18000) / maxSpanM) * mapR;
-        ctx.fillStyle = 'rgba(228, 88, 255, 0.08)';
-        ctx.strokeStyle = 'rgba(228, 88, 255, 0.45)';
-        ctx.setLineDash([4, 3]);
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, Math.min(mapR, jr), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-
-      if (v.kind === 'sam' || v.kind === 'shorad') {
-        const sr = (combat.getEffectiveAdsRangeM(v) / maxSpanM) * mapR;
-        ctx.fillStyle =
-          v.faction === 'friendly' ? 'rgba(143, 216, 255, 0.06)' : 'rgba(255, 59, 82, 0.08)';
-        ctx.strokeStyle =
-          v.faction === 'friendly' ? 'rgba(143, 216, 255, 0.4)' : 'rgba(255, 59, 82, 0.45)';
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, Math.min(mapR, sr), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-    }
-
-    // Plot NTDS Symbols + Velocity Leaders + Callsign/Altitude Blocks
-    for (const v of combat.vectors) {
-      if (!v.alive || hiddenUnderwater(v)) continue;
-      const pt = toNorthMap(v.position.x + (v.submerged ? v.contactOffset?.x ?? 0 : 0), v.position.z + (v.submerged ? v.contactOffset?.z ?? 0 : 0));
-      const col =
-        v.faction === 'friendly' ? cyan : v.ewJammingActive ? magenta : v.isGround ? amber : red;
-
-      ctx.strokeStyle = col;
-      ctx.fillStyle = col;
-      ctx.lineWidth = 1.4;
-
-      if (v.faction === 'friendly') {
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2);
-        ctx.stroke();
-      } else if (v.isGround) {
-        ctx.strokeRect(pt.x - 5, pt.y - 5, 10, 10);
-      } else {
-        ctx.beginPath();
-        ctx.moveTo(pt.x, pt.y - 6);
-        ctx.lineTo(pt.x + 6, pt.y);
-        ctx.lineTo(pt.x, pt.y + 6);
-        ctx.lineTo(pt.x - 6, pt.y);
-        ctx.closePath();
-        ctx.stroke();
-      }
-
-      if (!v.isGround && v.speedMps > 5) {
-        ctx.beginPath();
-        ctx.moveTo(pt.x, pt.y);
-        ctx.lineTo(pt.x + (v.velocity.x / 250) * 14, pt.y + (v.velocity.z / 250) * 14);
-        ctx.stroke();
-      }
-
-      ctx.font = '600 8.5px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
-      const altTag = v.isGround ? 'SFC' : `FL${Math.round((v.position.y * 3.28) / 100).toString().padStart(3, '0')}`;
-      ctx.fillText(`${v.callsign} [${altTag}]`, pt.x + 8, pt.y - 2);
-      ctx.fillStyle = 'rgba(205, 230, 245, 0.72)';
-      ctx.fillText(v.typeLabel.slice(0, 18), pt.x + 8, pt.y + 8);
-    }
-
-    // Ownship Center Marker + Heading Ray
-    ctx.fillStyle = green;
-    ctx.strokeStyle = green;
-    ctx.beginPath();
-    ctx.arc(mcx, mcy, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-    const hRad = THREE.MathUtils.degToRad(state.headingDeg);
-    ctx.beginPath();
-    ctx.moveTo(mcx, mcy);
-    ctx.lineTo(mcx + Math.sin(hRad) * 24, mcy - Math.cos(hRad) * 24);
-    ctx.stroke();
-
-    // Right-Side Battlespace Force & Electronic Warfare Order of Battle Ledger
-    const lx = mcx + mapR + 32;
-    let ly = py0 + 50;
-    ctx.font = '600 12px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
-    ctx.fillStyle = cyan;
-    ctx.fillText('C4ISR & EW ORDER OF BATTLE', lx, ly);
-    ly += 20;
-
-    const lines: Array<[string, string]> = [
-      [`OWNSHIP: ${spec.name}`, green],
-      [`RADAR:   ${spec.radarName}`, cyan],
-      [`EW POD:  ${spec.ewSuiteName}`, cyan],
-      [`EW MODE: ${combat.ewMode} (${Math.round(combat.ewCapacitor)}%) [J]`, combat.ewMode === 'ECM_JAM' ? magenta : green],
-      [`BURN-THROUGH: ${(combat.burnThroughRangeM / 1000).toFixed(1)} KM`, green],
-      [`ENEMY DRFM JAM: ${Math.round(combat.playerRadarJammedLevel * 100)}%`, combat.playerRadarJammedLevel > 0.25 ? magenta : green],
-      [`ENEMY IADS C2: ${combat.hostileIadsLinked ? 'ONLINE (FULL ADS)' : 'SEVERED (-46% ADS)'}`, combat.hostileIadsLinked ? amber : green],
-    ];
-    ctx.font = '600 9.5px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
-    for (const [txt, c] of lines) {
-      ctx.fillStyle = c;
-      ctx.fillText(txt, lx, ly);
-      ly += 17;
-    }
-
-    ly += 10;
+    ctx.textAlign = 'right';
+    const spec = STRIKES[s.selected];
+    const left = s.stock[s.selected];
+    ctx.font = `600 17px ${FONT}`;
+    ctx.fillStyle = left <= 0 ? red : spec.nuclear ? '#ffb04a' : '#ffffff';
+    this.text(ctx, `${s.nameOf(s.selected)}   ${left}`, x, y);
+    ctx.font = `500 12px ${FONT}`;
+    ctx.fillStyle = '#eaf3f8';
+    const target = left > 0 ? s.target : null;
+    const km = target && spec.aim !== 'space' ? `   ${Math.round(target.position.distanceTo(this.eyeAt) / 1000)} km` : '';
+    this.text(ctx, target ? `${target.label}${km}` : left > 0 ? 'No target' : 'None left', x, (y += 17));
+    ctx.fillStyle = s.confirmSec > 0 ? red : cyan;
+    this.text(ctx, s.confirmSec > 0 ? `Press 0 again to confirm   ${Math.ceil(s.confirmSec)}` : '8 strike   9 target   0 order', x, (y += 16));
     ctx.fillStyle = amber;
-    ctx.font = '600 11px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
-    ctx.fillText('AWACS RADIO COMMANDS:', lx, ly);
-    ly += 17;
-    ctx.font = '600 9px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
-    ctx.fillStyle = '#cbe4f5';
-    for (const cmdLine of [
-      '[T] / [Alt+1] Priority BRAA Vector Order',
-      '[Alt+2]       Order Wingman Fox-3 Engage',
-      '[Alt+3]       ELINT Triangulate EW & SAMs',
-      '[Alt+4]       Theater Force SitRep',
-      '[J] or [Y]    Cycle STBY / ECM / ECCM HOJ',
-    ]) {
-      ctx.fillText(cmdLine, lx, ly);
-      ly += 15;
-    }
-
+    for (const r of flying.slice(0, 5)) this.text(ctx, `${r.name} on ${r.target.label.slice(0, 24)}   ${Math.ceil(s.etaOf(r))} s`, x, (y += 16));
     ctx.restore();
+  }
+
+  /** The theatre map. The jet holds its course while it is up, and the mouse picks targets. */
+  private drawTheatreMap(ctx: CanvasRenderingContext2D, state: FlightState, combat: TacticalDirector, green: string, cyan: string, amber: string, red: string): void {
+    if (!this.theatre) return;
+    const w = Math.min(1240, this.width - 48);
+    const h = this.height - 122;
+    const x = (this.width - w) / 2;
+    const y = 94;
+    const side = 262;
+    ctx.save();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(4, 11, 18, 0.94)';
+    ctx.fillRect(x, y, w, h);
+    const { id, layout } = this.theatre;
+    const v = this.map.fit(layout, x, y, w - side, h);
+    if (this.mapZoom > 1) {
+      v.spanM /= this.mapZoom;
+      v.cx = state.position.x;
+      v.cz = state.position.z;
+    }
+    this.mapView = v;
+    this.map.draw(ctx, v, id, layout, combat, state, { text: 11 });
+    ctx.strokeStyle = 'rgba(143, 216, 255, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, w, h);
+
+    const lx = x + w - side + 18;
+    const wide = side - 34;
+    let ly = y + 28;
+    const line = (text: string, col = '#dce9f0', px = 12, weight = 500, gap = px + 6): void => {
+      ctx.fillStyle = col;
+      ctx.font = `${weight} ${px}px ${FONT}`;
+      ctx.fillText(text, lx, ly, wide);
+      ly += gap;
+    };
+    ctx.textAlign = 'left';
+    line(`${layout.homeName} against ${layout.enemyName}`, '#ffffff', 14, 700);
+    if (combat.getIncomingMissilesOnPlayer().length) line('MISSILE COMING. Press [N] and fly!', red, 14, 700);
+    else line(`${Math.round(layout.distanceM / 1000)} km apart. Autopilot is flying.`);
+    const goal = combat.goalText;
+    if (goal) line(goal, '#ffd873', 12, 600);
+    const t = combat.threat;
+    if (t) line(`Nearest enemy ${Math.round(t.distM / 1000)} km, bearing ${String(Math.round(t.bearingDeg) % 360).padStart(3, '0')}`, t.distM < 20000 ? amber : '#dce9f0');
+    line(combat.hostileIadsLinked ? 'Enemy air defences share one picture' : 'Enemy batteries fight alone', combat.hostileIadsLinked ? amber : green);
+    const eye = combat.space.satellites.find((s) => s.side === 'hostile');
+    if (eye) line(Number.isFinite(eye.deniedSec) ? (combat.space.isOverhead(eye) ? `${eye.name} is watching you from orbit` : `${eye.name} is back in ${Math.round(combat.space.secondsToPass(eye))} s`) : 'Their spy satellite is destroyed', Number.isFinite(eye.deniedSec) && combat.space.isOverhead(eye) ? amber : green);
+
+    ly += 12;
+    line('STRIKES', cyan, 12, 700);
+    this.mapButtons = [];
+    const s = combat.strikes;
+    for (const k of STRIKE_IDS) {
+      const n = s.stock[k];
+      if (n <= 0 && k !== s.selected) continue;
+      const on = k === s.selected;
+      const spec = STRIKES[k];
+      ctx.fillStyle = on ? 'rgba(143, 216, 255, 0.2)' : 'rgba(255, 255, 255, 0.045)';
+      ctx.fillRect(lx - 6, ly - 13, wide + 12, 32);
+      if (on) {
+        ctx.fillStyle = spec.nuclear ? '#ffb04a' : cyan;
+        ctx.fillRect(lx - 6, ly - 13, 2.5, 32);
+      }
+      this.mapButtons.push({ x: lx - 6, y: ly - 13, w: wide + 12, h: 32, id: k });
+      ctx.fillStyle = n <= 0 ? red : spec.nuclear ? '#ffcf8f' : '#ffffff';
+      ctx.font = `600 13px ${FONT}`;
+      ctx.fillText(`${n}  ${s.nameOf(k)}`, lx + 2, ly, wide);
+      ctx.fillStyle = 'rgba(220, 233, 240, 0.78)';
+      ctx.font = `500 10.5px ${FONT}`;
+      ctx.fillText(spec.what, lx + 2, ly + 13, wide);
+      ly += 36;
+    }
+    const target = s.stock[s.selected] > 0 ? s.target : null;
+    ly += 6;
+    line(target ? target.label : 'No target for this strike', target ? '#fff2b0' : '#9fb0b8', 13, 600);
+    if (target) {
+      ctx.fillStyle = s.confirmSec > 0 ? '#b3262e' : STRIKES[s.selected].nuclear ? '#7a4a12' : '#1c5a78';
+      ctx.fillRect(lx - 6, ly - 8, wide + 12, 30);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `700 13px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(s.confirmSec > 0 ? `CONFIRM   ${Math.ceil(s.confirmSec)}` : 'ORDER THE STRIKE   [0]', lx + wide / 2, ly + 12);
+      ctx.textAlign = 'left';
+      this.mapButtons.push({ x: lx - 6, y: ly - 8, w: wide + 12, h: 30, id: 'launch' });
+    }
+    ly = y + h - 44;
+    line('Click a target. Wheel to zoom.', 'rgba(220, 233, 240, 0.78)', 11);
+    line('[N] back to flying   [.] faster', 'rgba(220, 233, 240, 0.78)', 11);
+    ctx.restore();
+  }
+
+  /** What a click on the theatre map means. */
+  public mapClick(clientX: number, clientY: number): { button: StrikeId | 'launch' } | { x: number; z: number; withinM: number } | null {
+    const x = clientX / this.ui;
+    const y = clientY / this.ui;
+    const b = this.mapButtons.find((q) => x > q.x && x < q.x + q.w && y > q.y && y < q.y + q.h);
+    if (b) return { button: b.id };
+    const v = this.mapView;
+    if (!v || x < v.x || x > v.x + v.w || y < v.y || y > v.y + v.h) return null;
+    return { ...this.map.toWorld(v, x, y), withinM: (v.spanM / v.w) * 26 };
+  }
+
+  public zoomMap(steps: number): void {
+    this.mapZoom = THREE.MathUtils.clamp(this.mapZoom * (steps < 0 ? 1.35 : 1 / 1.35), 1, 8);
+    if (this.mapZoom < 1.05) this.mapZoom = 1;
   }
 
   /**

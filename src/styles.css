@@ -582,11 +582,105 @@ kbd {
   background: #020810;
 }
 
+/* Mission briefing between the two side panels, under the jet. */
+.briefing-board {
+  pointer-events: auto;
+  position: absolute;
+  left: 392px;
+  right: 404px;
+  bottom: 16px;
+  height: clamp(270px, 47vh, 520px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  background: var(--blade-bg);
+  border: 1px solid var(--blade-border);
+  backdrop-filter: blur(14px);
+}
+.brief-map {
+  position: relative;
+  min-height: 0;
+  border-right: 1px solid var(--blade-border);
+}
 #tactical-map-canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  height: auto;
+  height: 100%;
   display: block;
   cursor: crosshair;
+}
+#map-coords {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text-bright);
+  text-shadow: 0 0 4px #000, 0 0 4px #000;
+  pointer-events: none;
+}
+.brief-text {
+  padding: 12px 14px;
+  overflow-y: auto;
+  font-size: 11px;
+  line-height: 1.36;
+  color: #c9d6df;
+}
+.brief-title {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--text-bright);
+}
+.brief-tag {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: var(--ac-green);
+  margin-bottom: 7px;
+}
+.brief-text p {
+  margin: 0 0 7px;
+}
+.brief-text ol {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  color: var(--text-bright);
+}
+.brief-text li {
+  margin-bottom: 2px;
+}
+.brief-text h4 {
+  margin: 8px 0 3px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--ac-cyan);
+}
+.brief-route {
+  color: #ffd873;
+}
+.brief-strikes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 7px;
+}
+.strike-chip {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  padding: 2px 6px;
+  border: 1px solid rgba(143, 216, 255, 0.4);
+  color: var(--text-bright);
+}
+.strike-chip.nuclear {
+  border-color: #ffb04a;
+  color: #ffcf8f;
+}
+@media (max-width: 1180px) {
+  .briefing-board {
+    display: none;
+  }
 }
 
 .hangar-settings-row {

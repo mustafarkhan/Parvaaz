@@ -1,0 +1,85 @@
+import { STRIKE_IDS, STRIKES } from '../combat/StrikeCommand';
+import type { TacticalDirector } from '../combat/TacticalDirector';
+import { MissionBriefing, MissionScenario, WarForceCounts } from '../types/sim';
+import type { BattleLayout } from '../world/BattleLayout';
+
+const FORCE_NAMES: Array<[keyof WarForceCounts, string, string]> = [
+  ['flakGuns', 'flak gun', 'flak guns'],
+  ['manpadTeams', 'shoulder missile team', 'shoulder missile teams'],
+  ['rocketLaunchers', 'rocket launcher', 'rocket launchers'],
+  ['ballisticLaunchers', 'ballistic missile launcher', 'ballistic missile launchers'],
+  ['ifvs', 'fighting vehicle', 'fighting vehicles'],
+  ['reconDrones', 'spotter drone', 'spotter drones'],
+  ['attackHelos', 'attack helicopter', 'attack helicopters'],
+  ['transportHelos', 'transport helicopter', 'transport helicopters'],
+  ['missileBoats', 'missile boat', 'missile boats'],
+  ['seaDrones', 'sea drone', 'sea drones'],
+  ['attackSubs', 'attack submarine', 'attack submarines'],
+  ['underwaterDrones', 'underwater drone', 'underwater drones'],
+];
+
+/** Counts the enemy as the mission will place it, over all its phases. */
+function threatsOf(m: MissionScenario): string {
+  const parts: string[] = [];
+  const say = (n: number | undefined, one: string, many: string): void => {
+    if (n) parts.push(`${n} ${n === 1 ? one : many}`);
+  };
+  const all = [m, ...(m.goal?.stages ?? [])];
+  const sum = (get: (s: (typeof all)[number]) => number | undefined): number => all.reduce((a, s) => a + (get(s) ?? 0), 0);
+  say(sum((s) => s.initialHostileFighters), 'fighter', 'fighters');
+  say(sum((s) => s.initialDrones), 'armed drone', 'armed drones');
+  say(sum((s) => s.raiderDrones), 'attack drone', 'attack drones');
+  say(sum((s) => s.initialSamSites), 'missile battery', 'missile batteries');
+  say(sum((s) => s.initialGroundArmor), 'armoured vehicle', 'armoured vehicles');
+  say(sum((s) => s.initialShips), 'warship', 'warships');
+  for (const [key, one, many] of FORCE_NAMES) say(sum((s) => s.forces?.[key]), one, many);
+  if (all.some((s) => s.hasEwJammer)) parts.push('a radar jammer');
+  if (m.hostileAwacs) parts.push('a radar plane');
+  return parts.length ? `${parts.join(', ')}.` : 'None expected.';
+}
+
+export function briefingOf(m: MissionScenario): MissionBriefing & { forces: string } {
+  const forces = threatsOf(m);
+  if (m.briefing) return { ...m.briefing, forces };
+  const goal = m.goal;
+  const steps = goal ? [goal.text, ...(goal.stages ?? []).map((s) => s.text)] : m.id === 'free_mach_run' ? ['Fly anywhere, and try every weapon and strike on the enemy base'] : ['Hold the sector, wave after wave', 'Rearm with [R] when you are clear'];
+  return {
+    situation: m.description,
+    steps,
+    threats: goal?.protect ? `If the ${goal.protect === 'friendly_ship' ? 'ship' : 'battery'} you protect is lost, the mission is lost.` : m.hasIadsC2 ? 'Their batteries share one radar picture. Destroy the command radar and each is on its own.' : '',
+    support: '',
+    forces,
+  };
+}
+
+const el = (id: string): HTMLElement => document.getElementById(id)!;
+
+/** Fills the briefing board: situation, tasks in order, enemy, distance, time and strikes. */
+export function showBriefing(m: MissionScenario, layout: BattleLayout, combat: TacticalDirector): void {
+  const b = briefingOf(m);
+  el('brief-title').textContent = m.title.split(' // ')[0];
+  el('brief-tag').textContent = m.title.split(' // ')[1] ?? m.tag;
+  el('brief-situation').textContent = b.situation;
+  el('brief-steps').replaceChildren(
+    ...b.steps.map((s) => {
+      const li = document.createElement('li');
+      li.textContent = s;
+      return li;
+    })
+  );
+  el('brief-forces').textContent = b.forces;
+  el('brief-threats').textContent = b.threats;
+  const km = Math.round(layout.distanceM / 1000);
+  // Both sides fly at each other at about 250 m/s.
+  const min = Math.round((layout.distanceM / 500 / 60) * 2) / 2;
+  el('brief-route').textContent = `${layout.carrier ? 'Carrier' : layout.homeName} to ${layout.enemyName}: ${km} km. First contact in about ${min} minutes.`;
+  const strikes = STRIKE_IDS.filter((k) => combat.strikes.stock[k] > 0).map((k) => {
+    const row = document.createElement('span');
+    row.className = STRIKES[k].nuclear ? 'strike-chip nuclear' : 'strike-chip';
+    row.textContent = `${combat.strikes.stock[k]} × ${combat.strikes.nameOf(k)}`;
+    row.title = `${STRIKES[k].what}, ${STRIKES[k].route.toLowerCase()}`;
+    return row;
+  });
+  el('brief-strikes').replaceChildren(...strikes);
+  el('brief-support').textContent = b.support;
+}

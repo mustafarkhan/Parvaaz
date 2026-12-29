@@ -811,11 +811,14 @@ export class TheaterWorld {
     this.onLightning?.(dist);
   }
 
+  /** Light of a nuclear fireball on the land, 0 to 1. */
+  public glare = 0;
+
   private updateLightning(dt: number, around: THREE.Vector3): void {
     const flash = this.sky.uFlash;
     flash.value = flash.value < 0.02 ? 0 : flash.value * Math.exp(-dt * 7) * (Math.random() < 0.25 ? 0.7 : 1);
     this.bolt.visible = flash.value > (this.isNight ? 1.2 : 0.25);
-    this.skyLight.intensity = this.skyShare * (1 + 0.5 * flash.value);
+    this.skyLight.intensity = this.skyShare * (1 + 0.5 * flash.value + (this.isNight ? 60 : 5) * this.glare);
     if (!this.weatherProfile.lightning) return;
     this.nextStrikeSec -= dt;
     if (this.nextStrikeSec > 0) return;

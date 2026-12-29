@@ -16,7 +16,7 @@
       <div id="flight-corner-bar" class="flight-corner-bar hidden">
         <button id="btn-open-hangar" class="ghost-trigger">[M] HANGAR &amp; ARMORY</button>
         <span class="sep">/</span>
-        <button id="btn-open-c2" class="ghost-trigger">[N] C2 BATTLESPACE</button>
+        <button id="btn-open-c2" class="ghost-trigger">[N] THEATRE MAP</button>
         <span class="sep">/</span>
         <button id="btn-awacs-order" class="ghost-trigger">[T] AWACS ORDER</button>
         <span class="sep">/</span>
@@ -42,12 +42,13 @@
           <div><kbd>F</kbd>/<kbd>RMB</kbd> Launch Missile • <kbd>Space</kbd>/<kbd>LMB</kbd> Cannon</div>
           <div><kbd>J</kbd> Cycle EW Suite (<code>STBY</code> / <code>ECM JAM</code> / <code>ECCM HOJ</code>)</div>
           <div><kbd>T</kbd> AWACS Priority BRAA Order • <kbd>Alt+1..4</kbd> Wingman/ELINT</div>
-          <div><kbd>N</kbd> Full NATO Link-16 C2 Battlespace Radar • <kbd>Z</kbd> Scope Zoom</div>
+          <div><kbd>N</kbd> Theatre Map (the jet flies itself, the mouse picks targets) • <kbd>Z</kbd> Scope Zoom • <kbd>.</kbd> Fast-Forward ×4</div>
+          <div><kbd>8</kbd> Choose Strike • <kbd>9</kbd> Next Strike Target • <kbd>0</kbd> Order the Strike</div>
           <div><kbd>C</kbd> 3D Cockpit MFDs / Chase • <kbd>K</kbd> Seeker Cam • <kbd>V</kbd> PSM • <kbd>G</kbd> Landing Gear (needed to land)</div>
           <div><kbd>I</kbd> Radar Mode • <kbd>O</kbd> Launch Decoy • <kbd>P</kbd> Dazzle Spy Satellite</div>
           <div><kbd>6</kbd> Drop Sonobuoy • <kbd>7</kbd> Drop Torpedo (over the sea)</div>
           <div><kbd>[</kbd><kbd>]</kbd><kbd>\</kbd> Change Left / Centre / Right Cockpit Display</div>
-          <div><kbd>Tab</kbd> Next Target • <kbd>X</kbd> Chaff/Flares • <kbd>L</kbd> 3D Links • <kbd>R</kbd> Rearm</div>
+          <div><kbd>Tab</kbd> Next Target • <kbd>X</kbd> Chaff/Flares • <kbd>R</kbd> Rearm</div>
         </div>
       </div>
 
@@ -110,6 +111,26 @@
           </div>
         </aside>
 
+        <!-- Mission briefing: map, situation, tasks, enemy and strikes -->
+        <section class="briefing-board">
+          <div class="brief-map">
+            <canvas id="tactical-map-canvas"></canvas>
+            <span id="map-coords"></span>
+          </div>
+          <div class="brief-text">
+            <div id="brief-title" class="brief-title"></div>
+            <div id="brief-tag" class="brief-tag"></div>
+            <p id="brief-situation"></p>
+            <ol id="brief-steps"></ol>
+            <p id="brief-route" class="brief-route"></p>
+            <h4>ENEMY</h4>
+            <p><span id="brief-forces"></span> <span id="brief-threats"></span></p>
+            <h4>STRIKES YOU CAN CALL IN</h4>
+            <div id="brief-strikes" class="brief-strikes"></div>
+            <p id="brief-support"></p>
+          </div>
+        </section>
+
         <!-- Right Blade: Theater, OpFor Coalition/ADS, NCW Operation & Battlespace Map -->
         <aside class="hangar-right-blade">
           <div class="blade-header">02 // WHERE, AGAINST WHOM &amp; WHICH MISSION</div>
@@ -122,14 +143,6 @@
           </div>
 
           <div id="mission-list" class="mission-roster"></div>
-
-          <div class="mini-map-header">
-            <span>LINK-16 BATTLESPACE &amp; EW COVERAGE (CLICK TO DEPLOY)</span>
-            <span id="map-coords">00.0N 00.0E</span>
-          </div>
-          <div class="map-frame">
-            <canvas id="tactical-map-canvas" width="340" height="175"></canvas>
-          </div>
 
           <div class="hangar-settings-row">
             <select id="select-mouse-mode" title="Flight Control Input">

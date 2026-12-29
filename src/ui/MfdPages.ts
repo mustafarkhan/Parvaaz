@@ -322,7 +322,7 @@ function drawSpace(ctx: Ctx, c: MfdContext): void {
     text(ctx, s.name, 24, y, hostile ? RED : CYAN, 22);
     text(ctx, s.role, 270, y, WHITE, 20);
     const status = denied
-      ? `DENIED ${Math.ceil(s.deniedSec)}S`
+      ? Number.isFinite(s.deniedSec) ? `DENIED ${Math.ceil(s.deniedSec)}S` : 'DESTROYED'
       : space.isOverhead(s)
         ? 'ACTIVE'
         : `PASS ${Math.ceil(space.secondsToPass(s))}S`;

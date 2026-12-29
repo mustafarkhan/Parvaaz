@@ -28,13 +28,20 @@ export class InputController {
   public onToggleRadarZoom?: () => void;
   public onToggleBattlespaceMap?: () => void;
   public onToggleNightVision?: () => void;
-  public onToggleNcwLinks?: () => void;
   public onCycleEwMode?: () => void;
   public onCycleRadarMode?: () => void;
   public onLaunchDecoy?: () => void;
   public onDropSonobuoy?: () => void;
   public onDropTorpedo?: () => void;
   public onCounterspace?: () => void;
+  public onCycleStrike?: () => void;
+  public onCycleStrikeTarget?: () => void;
+  public onLaunchStrike?: () => void;
+  public onFastForward?: () => void;
+  /** While the theatre map is up the mouse belongs to it. */
+  public isMapOpen = false;
+  public onMapClick?: (x: number, y: number) => void;
+  public onMapWheel?: (steps: number) => void;
   public onCycleMfd?: (tile: 0 | 1 | 2) => void;
   public onAwacsCommand?: (cmd?: 'bogey_dope' | 'wingman_engage' | 'ew_sead_fix' | 'sitrep') => void;
   public onToggleFcc?: () => void;
@@ -81,7 +88,6 @@ export class InputController {
           'KeyC',
           'KeyK',
           'KeyZ',
-          'KeyL',
           'KeyV',
           'KeyM',
           'KeyN',
@@ -98,6 +104,10 @@ export class InputController {
           'BracketLeft',
           'BracketRight',
           'Backslash',
+          'Digit8',
+          'Digit9',
+          'Digit0',
+          'Period',
         ].includes(e.code)
       ) {
         return;
@@ -144,9 +154,6 @@ export class InputController {
           break;
         case 'KeyN':
           this.onToggleBattlespaceMap?.();
-          break;
-        case 'KeyL':
-          this.onToggleNcwLinks?.();
           break;
         case 'KeyY':
           // [Y] (or [J]) cycles Electronic Warfare Suite (since Q/E are rudder yaw!)
@@ -206,6 +213,18 @@ export class InputController {
         case 'Digit7':
           this.onDropTorpedo?.();
           break;
+        case 'Digit8':
+          this.onCycleStrike?.();
+          break;
+        case 'Digit9':
+          this.onCycleStrikeTarget?.();
+          break;
+        case 'Digit0':
+          this.onLaunchStrike?.();
+          break;
+        case 'Period':
+          this.onFastForward?.();
+          break;
         case 'Tab':
           e.preventDefault();
           this.cycleTargetQueued = true;
@@ -236,13 +255,17 @@ export class InputController {
       this.isPointerLocked = document.pointerLockElement === this.canvas;
       const hint = document.getElementById('flight-hint');
       if (hint) {
-        hint.classList.toggle('hidden', this.isPointerLocked || this.isModalOpen);
+        hint.classList.toggle('hidden', this.isPointerLocked || this.isModalOpen || this.isMapOpen);
       }
     });
 
     this.canvas.addEventListener('mousedown', (e) => {
       this.onUserGestureAudio?.();
       if (this.isModalOpen) return;
+      if (this.isMapOpen) {
+        if (e.button === 0) this.onMapClick?.(e.clientX, e.clientY);
+        return;
+      }
 
       if (!this.isPointerLocked && this.mouseMode !== 'off') {
         this.canvas.requestPointerLock?.();
@@ -259,6 +282,16 @@ export class InputController {
     window.addEventListener('mouseup', (e) => {
       if (e.button === 0) this.lmbDown = false;
     });
+
+    this.canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (!this.isMapOpen) return;
+        e.preventDefault();
+        this.onMapWheel?.(Math.sign(e.deltaY));
+      },
+      { passive: false }
+    );
 
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 

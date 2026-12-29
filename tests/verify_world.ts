@@ -53,7 +53,8 @@ check(missing.length === 0, 'Every aircraft can be flown by some side', missing.
 check(/India/.test(BLOCS.russia.members) && /Iran/.test(BLOCS.russia.members) && /North Korea/.test(BLOCS.russia.members), 'Russia fights beside India, Iran and North Korea', BLOCS.russia.members);
 
 console.log('\n--- MISSIONS ---');
-for (const m of MISSION_SCENARIOS) {
+// Missions against the enemy's own base need the real layout; verify_strikes flies those for every side and place.
+for (const m of MISSION_SCENARIOS.filter((s) => !s.briefing)) {
   const bad: string[] = [];
   let count = 0;
   for (const side of BLOC_IDS) for (const enemy of BLOC_IDS) {

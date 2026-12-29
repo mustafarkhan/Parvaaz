@@ -79,6 +79,8 @@ function findSites(height: Height, waterLevelM: number, base: BaseSite): TargetS
       const away = Math.hypot(x - base.x, z - base.z);
       const aside = Math.abs((x - base.x) * Math.cos(h) + (z - base.z) * Math.sin(h));
       if (away < 2600 || away > 12000 || aside < 1000) continue;
+      // Only the measured ground can be levelled, and only it is on the map.
+      if (Math.max(Math.abs(x), Math.abs(z)) > REAL_TERRAIN_SIZE_M / 2 - 1500) continue;
       let lo = Infinity;
       let hi = -Infinity;
       let sum = 0;

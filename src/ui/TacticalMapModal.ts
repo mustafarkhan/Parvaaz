@@ -1,5 +1,3 @@
-import { hiddenUnderwater } from '../combat/WarForces';
-import * as THREE from 'three';
 import { PLAYABLE_AIRCRAFT } from '../aircraft/AircraftRegistry';
 import { DIFFICULTIES, DifficultyId } from '../combat/Difficulty';
 import { MISSION_SCENARIOS, TacticalDirector } from '../combat/TacticalDirector';
@@ -16,7 +14,10 @@ import {
 import { BLOC_IDS, BLOCS } from '../combat/Blocs';
 import { TIMES, WEATHER } from '../world/Conditions';
 import { MUNITION_REGISTRY } from '../weapons/WeaponRegistry';
-import { sampleTheaterTerrainHeight, THEATERS } from '../world/TheaterWorld';
+import type { BattleLayout } from '../world/BattleLayout';
+import { THEATERS } from '../world/TheaterWorld';
+import { showBriefing } from './Briefing';
+import { MapView, TheatreMap } from './TheatreMap';
 
 export class TacticalMapModal {
   private readonly modalEl: HTMLElement;
@@ -24,11 +25,8 @@ export class TacticalMapModal {
   private readonly mapCtx: CanvasRenderingContext2D;
   private readonly coordsEl: HTMLElement;
 
-  private topoOffscreen: HTMLCanvasElement;
-  private cachedTheater: TheaterId | null = null;
-  private cachedCenterX = Infinity;
-  private cachedCenterZ = Infinity;
-  private readonly mapSpanM = 40000;
+  private view: MapView | null = null;
+  private nextDrawMs = 0;
   private side: BlocId = 'nato';
   private enemy: BlocId = 'russia';
   private time: TimeId = 'day';
@@ -45,18 +43,13 @@ export class TacticalMapModal {
   public onSelectStart?: (start: StartId) => void;
   public onSelectDifficulty?: (id: DifficultyId) => void;
   public onSelectQuality?: (tier: QualityTier) => void;
-  public onTeleportToWorldXZ?: (wx: number, wz: number) => void;
   public onResumeSortie?: () => void;
 
-  constructor() {
+  constructor(private readonly map: TheatreMap) {
     this.modalEl = document.getElementById('tactical-modal')!;
     this.mapCanvas = document.getElementById('tactical-map-canvas') as HTMLCanvasElement;
     this.mapCtx = this.mapCanvas.getContext('2d')!;
     this.coordsEl = document.getElementById('map-coords')!;
-
-    this.topoOffscreen = document.createElement('canvas');
-    this.topoOffscreen.width = this.mapCanvas.width;
-    this.topoOffscreen.height = this.mapCanvas.height;
 
     this.bindMapAndPills();
     this.showSides(this.side, this.enemy);
@@ -267,25 +260,11 @@ export class TacticalMapModal {
   }
 
   private bindMapAndPills(): void {
-    const canvasToWorld = (e: MouseEvent): { wx: number; wz: number } => {
-      const rect = this.mapCanvas.getBoundingClientRect();
-      const nx = (e.clientX - rect.left) / rect.width - 0.5;
-      const nz = (e.clientY - rect.top) / rect.height - 0.5;
-      const aspect = this.mapCanvas.height / this.mapCanvas.width;
-      return {
-        wx: this.cachedCenterX + nx * this.mapSpanM,
-        wz: this.cachedCenterZ + nz * this.mapSpanM * aspect,
-      };
-    };
-
     this.mapCanvas.addEventListener('mousemove', (e) => {
-      const { wx, wz } = canvasToWorld(e);
-      this.coordsEl.textContent = `${(-wz / 1000).toFixed(1)}N ${(wx / 1000).toFixed(1)}E`;
-    });
-
-    this.mapCanvas.addEventListener('click', (e) => {
-      const { wx, wz } = canvasToWorld(e);
-      this.onTeleportToWorldXZ?.(wx, wz);
+      if (!this.view) return;
+      const rect = this.mapCanvas.getBoundingClientRect();
+      const at = this.map.toWorld(this.view, ((e.clientX - rect.left) / rect.width) * this.mapCanvas.width, ((e.clientY - rect.top) / rect.height) * this.mapCanvas.height);
+      this.coordsEl.textContent = `${(-at.z / 1000).toFixed(1)} N  ${(at.x / 1000).toFixed(1)} E`;
     });
 
     document.getElementById('btn-resume')?.addEventListener('click', () => {
@@ -315,137 +294,25 @@ export class TacticalMapModal {
     });
   }
 
-  /** Forces the terrain chart to redraw, for when better elevation data arrives. */
-  public refreshTopo(): void {
-    this.cachedCenterX = NaN;
+  /** Writes the briefing for the chosen mission. */
+  public brief(combat: TacticalDirector, layout: BattleLayout): void {
+    showBriefing(combat.activeScenario, layout, combat);
+    this.nextDrawMs = 0;
   }
 
-  private bakeTopoLayer(theaterId: TheaterId, centerX: number, centerZ: number): void {
-    const w = this.topoOffscreen.width;
-    const h = this.topoOffscreen.height;
-    const ctx = this.topoOffscreen.getContext('2d')!;
-    const img = ctx.createImageData(w, h);
-    const data = img.data;
-    const cfg = THEATERS[theaterId];
-    const spanZ = this.mapSpanM * (h / w);
-
-    for (let py = 0; py < h; py += 2) {
-      const wz = centerZ + (py / h - 0.5) * spanZ;
-      for (let px = 0; px < w; px += 2) {
-        const wx = centerX + (px / w - 0.5) * this.mapSpanM;
-        const elev = sampleTheaterTerrainHeight(theaterId, wx, wz);
-
-        let r: number, g: number, b: number;
-        if (elev <= cfg.waterLevelM + 2) {
-          r = 5;
-          g = 18;
-          b = 34;
-        } else {
-          const norm = THREE.MathUtils.clamp((elev - cfg.waterLevelM) / 2400, 0, 1);
-          const contour = Math.abs((elev % 260) - 130) < 14 ? 26 : 0;
-          r = Math.min(255, Math.round(10 + norm * 80 + contour * 0.4));
-          g = Math.min(255, Math.round(24 + norm * 110 + contour));
-          b = Math.min(255, Math.round(32 + norm * 125 + contour));
-        }
-
-        for (let dy = 0; dy < 2 && py + dy < h; dy++) {
-          for (let dx = 0; dx < 2 && px + dx < w; dx++) {
-            const idx = ((py + dy) * w + (px + dx)) * 4;
-            data[idx] = r;
-            data[idx + 1] = g;
-            data[idx + 2] = b;
-            data[idx + 3] = 255;
-          }
-        }
-      }
+  public render(theaterId: TheaterId, layout: BattleLayout, player: FlightState, combat: TacticalDirector): void {
+    const now = performance.now();
+    if (!this.isOpen() || now < this.nextDrawMs) return;
+    this.nextDrawMs = now + 200;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.round(this.mapCanvas.clientWidth * dpr);
+    const h = Math.round(this.mapCanvas.clientHeight * dpr);
+    if (!w || !h) return;
+    if (this.mapCanvas.width !== w || this.mapCanvas.height !== h) {
+      this.mapCanvas.width = w;
+      this.mapCanvas.height = h;
     }
-    ctx.putImageData(img, 0, 0);
-  }
-
-  public render(theaterId: TheaterId, player: FlightState, combat: TacticalDirector): void {
-    if (!this.isOpen()) return;
-
-    const snapX = Math.round(player.position.x / 4000) * 4000;
-    const snapZ = Math.round(player.position.z / 4000) * 4000;
-    if (
-      theaterId !== this.cachedTheater ||
-      snapX !== this.cachedCenterX ||
-      snapZ !== this.cachedCenterZ
-    ) {
-      this.cachedTheater = theaterId;
-      this.cachedCenterX = snapX;
-      this.cachedCenterZ = snapZ;
-      this.bakeTopoLayer(theaterId, snapX, snapZ);
-    }
-
-    const w = this.mapCanvas.width;
-    const h = this.mapCanvas.height;
-    const spanZ = this.mapSpanM * (h / w);
-    const ctx = this.mapCtx;
-
-    ctx.drawImage(this.topoOffscreen, 0, 0);
-
-    const worldToMap = (wx: number, wz: number) => ({
-      x: ((wx - this.cachedCenterX) / this.mapSpanM + 0.5) * w,
-      y: ((wz - this.cachedCenterZ) / spanZ + 0.5) * h,
-    });
-
-    const pPt = worldToMap(player.position.x, player.position.z);
-
-    const enemyC2 = combat.vectors.find((v) => v.alive && v.ncwNodeRole === 'iads_c2');
-    if (enemyC2) {
-      const c2p = worldToMap(enemyC2.position.x, enemyC2.position.z);
-      ctx.strokeStyle = 'rgba(255, 59, 82, 0.42)';
-      ctx.setLineDash([3, 3]);
-      for (const v of combat.vectors) {
-        if (v.alive && v.faction === 'hostile' && v.id !== enemyC2.id) {
-          const vp = worldToMap(v.position.x, v.position.z);
-          ctx.beginPath();
-          ctx.moveTo(c2p.x, c2p.y);
-          ctx.lineTo(vp.x, vp.y);
-          ctx.stroke();
-        }
-      }
-      ctx.setLineDash([]);
-    }
-
-    for (const v of combat.vectors) {
-      if (!v.alive || hiddenUnderwater(v)) continue;
-      const pt = worldToMap(v.position.x, v.position.z);
-
-      if (v.ewJammingActive) {
-        const jr = ((v.ewJamRadiusM ?? 19000) / this.mapSpanM) * w;
-        ctx.strokeStyle = 'rgba(228, 88, 255, 0.48)';
-        ctx.setLineDash([3, 2]);
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, jr, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-
-      if (v.kind === 'sam') {
-        const rPx = (combat.getEffectiveAdsRangeM(v) / this.mapSpanM) * w;
-        ctx.strokeStyle =
-          v.faction === 'friendly' ? 'rgba(88, 235, 255, 0.38)' : 'rgba(255, 110, 50, 0.52)';
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, rPx, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      ctx.fillStyle =
-        v.faction === 'friendly'
-          ? '#58ebff'
-          : v.ewJammingActive
-            ? '#e458ff'
-            : v.isGround
-              ? '#ffbe3d'
-              : '#ff3b52';
-      ctx.fillRect(pt.x - 3, pt.y - 3, 6, 6);
-    }
-
-    ctx.fillStyle = '#3dff9b';
-    ctx.beginPath();
-    ctx.arc(pPt.x, pPt.y, 4.5, 0, Math.PI * 2);
-    ctx.fill();
+    this.view = this.map.fit(layout, 0, 0, w, h);
+    this.map.draw(this.mapCtx, this.view, theaterId, layout, combat, player, { text: 10 * dpr });
   }
 }

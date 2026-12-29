@@ -967,6 +967,7 @@ export const CANOPY_POST_FRAGMENT_SHADER = /* glsl */ `
   uniform vec2 uHeading;
   uniform float uAspect;
   uniform float uDay;
+  uniform float uGlare;
 
   float canopyHash(vec2 p) {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -1023,6 +1024,9 @@ export const CANOPY_POST_FRAGMENT_SHADER = /* glsl */ `
       light *= 0.9 + 0.2 * canopyHash(floor(uv * vec2(900.0 * uAspect, 900.0)) + floor(uTime * 24.0));
       col = vec3(0.32, 1.0, 0.42) * light * (1.0 - smoothstep(0.46, 0.62, length(centered * vec2(uAspect * 0.62, 1.0))));
     }
+
+    // A nuclear flash drowns everything, then lets the picture come back.
+    col = mix(col, vec3(0.62, 0.56, 0.47), clamp(uGlare * uGlare * 1.15, 0.0, 1.0)) + vec3(0.09, 0.07, 0.045) * uGlare;
 
     float overG = clamp((uGLoad - 7.0) / 3.2, 0.0, 0.78);
     float vignette = smoothstep(0.26, 0.85, r2 * (1.0 + overG * 2.2));
