@@ -23,28 +23,47 @@ const SEEN = /* glsl */ `
   float glowDistance(float d) {
     return uGlowNearFar.x * uGlowNearFar.y / (uGlowNearFar.y - d * (uGlowNearFar.y - uGlowNearFar.x));
   }
+  /** Loss to clouds in front and to the air on the way. */
+  float glowAir(float mine) {
+    if (mine <= 90.0) return 1.0;
+    vec2 at = gl_FragCoord.xy / uGlowSize;
+    float cloud = texture2D(uGlowClouds, at).a;
+    float front = texture2D(uGlowCloudDistance, at).r;
+    return (1.0 - cloud * smoothstep(0.85, 1.15, mine / max(front, 1.0))) * exp(-mine / 45000.0);
+  }
+  /**
+   * For puffs of any size. A large one is a ball and not a sheet of paper, so the ground cuts into it gradually.
+   * Pure light also shines over the ground around it, so only what stands up in front of it can hide it.
+   * mid is its middle and here this pixel of it, both as the camera sees them.
+   */
+  float glowSeenBall(float size, float light, vec3 mid, vec3 here) {
+    if (uGlowOn < 0.5) return 1.0;
+    float mine = -mid.z;
+    float d = texture2D(uGlowDepth, gl_FragCoord.xy / uGlowSize).r;
+    float scene = d >= 1.0 ? 1e7 : glowDistance(d);
+    float large = smoothstep(15.0, 60.0, size);
+    float seen = smoothstep(-mix(0.06, 0.35 * size, large), mix(3.0, 0.15 * size, large), scene - mine + mine * 0.0004);
+    vec3 up = viewMatrix[1].xyz;
+    float above = dot(here * (scene / mine) - mid, up);
+    float open = light * smoothstep(40.0, 90.0, size) * (1.0 - smoothstep(0.03 * size, 0.2 * size, above)) * smoothstep(-2.5 * size, -1.2 * size, above);
+    return max(seen, open) * glowAir(mine);
+  }
   float glowSeen(float soft) {
     if (uGlowOn < 0.5) return 1.0;
     vec2 at = gl_FragCoord.xy / uGlowSize;
     float mine = glowDistance(gl_FragCoord.z);
     float d = texture2D(uGlowDepth, at).r;
     float seen = d >= 1.0 ? 1.0 : smoothstep(-0.02 * soft, soft, glowDistance(d) - mine + mine * 0.0004);
-    if (mine > 90.0) {
-      float cloud = texture2D(uGlowClouds, at).a;
-      float front = texture2D(uGlowCloudDistance, at).r;
-      seen *= 1.0 - cloud * smoothstep(0.85, 1.15, mine / max(front, 1.0));
-      seen *= exp(-mine / 45000.0);
-    }
-    return seen;
+    return seen * glowAir(mine);
   }
 `;
 
 /**
  * The sky and clouds are painted over every pixel that has no depth, which erased smoke, flames and trails seen
  * against them. This moves an object to a pass that runs afterwards and hides it behind solid things by hand.
- * `soft` is the distance in metres over which it fades where it meets a surface.
+ * `soft` is the distance in metres over which it fades where it meets a surface, or shader code that says how much of it shows.
  */
-export function drawAfterSky(object: THREE.Object3D, soft: number): void {
+export function drawAfterSky(object: THREE.Object3D, soft: number | string): void {
   object.layers.set(GLOW_LAYER);
   const mat = (object as THREE.Mesh).material as THREE.Material;
   if (mat.userData.afterSky) return;
@@ -55,7 +74,7 @@ export function drawAfterSky(object: THREE.Object3D, soft: number): void {
     const f = sh.fragmentShader;
     const start = f.indexOf('void main()');
     const end = f.lastIndexOf('}');
-    const fade = `gl_FragColor${premultiplied ? '' : '.a'} *= glowSeen(${soft.toFixed(3)});\n`;
+    const fade = `gl_FragColor${premultiplied ? '' : '.a'} *= ${typeof soft === 'number' ? `glowSeen(${soft.toFixed(3)})` : soft};\n`;
     sh.fragmentShader = f.slice(0, start) + SEEN + f.slice(start, end) + fade + f.slice(end);
   };
   mat.customProgramCacheKey = () => `after-sky-${soft}-${premultiplied}`;

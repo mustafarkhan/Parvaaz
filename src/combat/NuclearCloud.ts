@@ -179,7 +179,7 @@ export class NuclearCloud {
     noiseTexture();
   }
 
-  constructor(at: THREE.Vector3, private readonly reachM: number) {
+  constructor(public readonly at: THREE.Vector3, private readonly reachM: number) {
     const size = reachM * 0.95;
     this.lifeSec = 110 + reachM / 60;
     const blend = { transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation } as const;

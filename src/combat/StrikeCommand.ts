@@ -128,6 +128,10 @@ export interface Round {
   /** The way it has come, for the flight profile. */
   track: THREE.Vector3[];
   speed: number;
+  /** The last seconds of its way, ten positions a second, to show the impact again. */
+  recent?: THREE.Vector3[];
+  /** An impact shown a second time. It harms nobody. */
+  replay?: boolean;
 }
 
 /** An enemy missile on its way up to a round. Whether it hits is decided at launch. */
@@ -156,6 +160,9 @@ const CRUISE_MPS = 420;
 const TORPEDO_MPS = 105;
 /** How deep a submarine fires from. */
 const DIVE_M = 14;
+/** How much of the way is shown before a replayed impact. */
+const REPLAY_SEC = 7;
+const RECENT_HZ = 10;
 /** Chance that one of our batteries stops an enemy missile that comes within its reach. */
 const SHIELD: Partial<Record<StrikeId, number>> = { cruise: 0.42, subcruise: 0.42, antiship: 0.4, ballistic: 0.42, tactical: 0.38, strategic: 0.14, sealaunch: 0.14 };
 const padKey = (kind: StrikeId, hostile: boolean): string => (hostile ? `foe-${kind}` : kind);
@@ -200,6 +207,8 @@ export class StrikeCommand {
   private pads = new Map<string, THREE.Object3D>();
   /** Where the strike camera is, while the pilot looks through it. Flashes and noise belong there. */
   public eye: THREE.Vector3 | null = null;
+  /** The impact that is being shown again, and its own cloud if it was a nuclear one. */
+  private again: { round: Round; path: THREE.Vector3[]; cloud: NuclearCloud | null } | null = null;
 
   constructor(private readonly d: TacticalDirector) {
     this.enemy = new EnemyStrikes(d, this);
@@ -207,6 +216,7 @@ export class StrikeCommand {
 
   public reset(): void {
     this.enemy.reset();
+    this.stopReplay();
     for (const r of this.rounds) {
       this.drop(r);
       if (r.carrier) this.d.group.remove(r.carrier.mesh);
@@ -505,7 +515,7 @@ export class StrikeCommand {
     return spot.setY(this.water - DIVE_M);
   }
 
-  /** The boat itself, at periscope depth: only its sail shows above the sea. */
+  /** The boat itself, awash: the deck and the sail show above the sea. */
   private placeBoat(key: string, at: THREE.Vector3, to: THREE.Vector3, hostile: boolean): void {
     let boat = this.pads.get(key);
     if (!boat) {
@@ -514,8 +524,8 @@ export class StrikeCommand {
       this.pads.set(key, boat);
       this.d.group.add(boat);
     }
-    // The missile leaves the water just ahead of the sail.
-    boat.position.set(at.x, this.water - 5, at.z);
+    // The missile leaves through the deck behind the sail.
+    boat.position.set(at.x, this.water - 0.6, at.z);
     boat.rotation.set(0, Math.atan2(at.x - to.x, at.z - to.z), 0);
   }
 
@@ -599,10 +609,7 @@ export class StrikeCommand {
       r.totalSec = Math.hypot(to.x - start.x, to.z - start.z) / BOMBER_MPS;
     }
     if (!r.carrier) {
-      r.mesh = kind === 'torpedo' ? createTorpedoModel() : fliesLow(kind) ? createMissileModel(FLYER[hostile ? this.d.enemy : this.d.side][kind] ?? 'cruise') : kind === 'longsam' ? createMissileModel('long') : createBallisticModel(throughSpace(kind) || kind === 'satlaunch' ? 'R-36M' : BODY[hostile ? this.d.enemy : this.d.side]);
-      if (kind === 'torpedo') r.mesh.getObjectByName('chute')?.removeFromParent();
-      if (fliesLow(kind)) r.mesh.scale.multiplyScalar(1.6);
-      if (kind === 'sealaunch') r.mesh.scale.multiplyScalar(0.55);
+      r.mesh = this.modelFor(kind, hostile);
       r.mesh.visible = false;
       r.mesh.position.copy(from);
       // Stands on its tail until it moves.
@@ -630,6 +637,7 @@ export class StrikeCommand {
     this.rounds = this.rounds.filter((r) => !r.dead || r.carrier);
     this.defend(dt);
     this.spreadShocks(dt, player);
+    this.stepReplay(dt);
     for (const c of this.clouds) c.update(dt);
     const old = this.clouds.findIndex((c) => c.over);
     if (old >= 0) this.d.group.remove(this.clouds.splice(old, 1)[0].group);
@@ -693,8 +701,7 @@ export class StrikeCommand {
       if (!r.carrier!.released) {
         r.carrier!.released = true;
         r.from.copy(r.carrier!.pos).add(new THREE.Vector3(0, -4, 0));
-        r.mesh = createMissileModel(this.d.side === 'nato' ? 'mop' : this.d.side === 'russia' ? 'fab3000' : 'jdam');
-        r.mesh.scale.multiplyScalar(1.3);
+        r.mesh = this.modelFor('buster', r.hostile);
         this.d.group.add(r.mesh);
         this.d.pushRadio('BOMBER FORCE', '<< Bomb away. >>', 'warn', 'STRIKE');
       }
@@ -712,12 +719,93 @@ export class StrikeCommand {
       // The empty stage tumbles away slowly.
       const back = r.pos.clone().sub(r.prev).normalize();
       const since = r.age - BURN_SEC[r.kind as 'asat'];
-      r.stage.position.copy(r.pos).addScaledVector(back, -6 - since * 9 - since * since * 0.8);
+      r.stage.position.copy(r.pos).addScaledVector(back, (r.kind === 'satlaunch' ? -26 : -6) - since * 9 - since * since * 0.8);
       r.stage.rotateX(dt * 0.11);
       r.stage.visible = since < 14;
     }
     if (r.track.length < 400 && (r.track.length === 0 || r.age > r.track.length * (r.totalSec / 200))) r.track.push(r.pos.clone());
+    const due = Math.floor(r.age * RECENT_HZ);
+    if (due !== Math.floor((r.age - dt) * RECENT_HZ)) {
+      r.recent ??= [];
+      r.recent.push(r.pos.clone());
+      if (r.recent.length > REPLAY_SEC * RECENT_HZ + 1) r.recent.shift();
+    }
     if (u >= 1) this.arrive(r);
+  }
+
+  /** Shows the end of a strike again for the camera. Nothing is hit a second time. */
+  public replay(r: Round): Round {
+    this.stopReplay();
+    const path = [...(r.recent ?? []), r.pos.clone()];
+    const sec = (path.length - 1) / RECENT_HZ;
+    const mesh = r.kind === 'asat' ? createKillVehicle() : r.kind === 'satlaunch' ? createSatellite() : throughSpace(r.kind) ? createWarheadBus() : this.modelFor(r.kind, r.hostile);
+    const round: Round = { ...r, id: `${r.id}_again`, replay: true, dead: false, outcome: undefined, age: r.totalSec - sec, pos: path[0].clone(), prev: path[0].clone(), mesh, plume: null, stage: null, carrier: undefined, endsAt: undefined };
+    this.d.group.add(mesh);
+    this.again = { round, path, cloud: null };
+    this.place(round, path, 0);
+    return round;
+  }
+
+  public stopReplay(): void {
+    if (!this.again) return;
+    const { round, cloud } = this.again;
+    this.drop(round);
+    round.dead = true;
+    if (cloud) this.d.group.remove(cloud.group);
+    for (const c of this.clouds) c.group.visible = true;
+    this.again = null;
+  }
+
+  private stepReplay(dt: number): void {
+    if (!this.again) return;
+    const { round: r, path, cloud } = this.again;
+    cloud?.update(dt);
+    if (r.dead) return;
+    r.age += dt;
+    const spec = STRIKES[r.kind];
+    // The cloud that already stands there has not happened yet.
+    if (spec.nuclear) for (const c of this.clouds) c.group.visible = c.at.distanceTo(path[path.length - 1]) > spec.blastM;
+    this.place(r, path, dt);
+    if (throughSpace(r.kind)) this.d.effects.reentry(r.prev, r.pos, this.eye && this.eye.distanceTo(r.pos) < 4000 ? 0.035 : 1);
+    else if (r.kind === 'torpedo') {
+      if (r.age % 0.1 < dt) this.d.effects.bubbles(new THREE.Vector3(r.pos.x, this.water + 0.4, r.pos.z));
+    } else if (!toOrbit(r.kind) && r.kind !== 'buster') this.d.effects.missileTrail(r.prev, r.pos, fliesLow(r.kind) ? 0.8 : 1.6, !this.watched(r));
+    if (r.age < r.totalSec) return;
+    r.outcome = 'hit';
+    this.end(r, false);
+    if (toOrbit(r.kind)) return;
+    if (spec.nuclear) {
+      this.again.cloud = new NuclearCloud(r.pos.clone(), spec.blastM);
+      this.d.group.add(this.again.cloud.group);
+      this.light(r.pos, spec.blastM);
+    } else this.burst(r);
+  }
+
+  /** Puts a replayed round where it was at this moment. */
+  private place(r: Round, path: THREE.Vector3[], dt: number): void {
+    r.prev.copy(r.pos);
+    const at = THREE.MathUtils.clamp(path.length - 1 - (r.totalSec - r.age) * RECENT_HZ, 0, path.length - 1);
+    const i = Math.min(path.length - 2, Math.floor(at));
+    if (i >= 0) r.pos.lerpVectors(path[i], path[i + 1], at - i);
+    if (dt > 0) r.speed = r.pos.distanceTo(r.prev) / dt;
+    if (!r.mesh || i < 0) return;
+    r.mesh.position.copy(r.pos);
+    const way = path[i + 1].clone().sub(path[i]);
+    if (way.lengthSq() > 1e-4) r.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), way.normalize());
+  }
+
+  private modelFor(kind: StrikeId, hostile: boolean): THREE.Object3D {
+    const side = hostile ? this.d.enemy : this.d.side;
+    if (kind === 'buster') {
+      const bomb = createMissileModel(this.d.side === 'nato' ? 'mop' : this.d.side === 'russia' ? 'fab3000' : 'jdam');
+      bomb.scale.multiplyScalar(1.3);
+      return bomb;
+    }
+    const mesh = kind === 'torpedo' ? createTorpedoModel() : fliesLow(kind) ? createMissileModel(FLYER[side][kind] ?? 'cruise') : kind === 'longsam' ? createMissileModel('long') : createBallisticModel(throughSpace(kind) || kind === 'satlaunch' ? 'R-36M' : BODY[side]);
+    if (kind === 'torpedo') mesh.getObjectByName('chute')?.removeFromParent();
+    if (fliesLow(kind)) mesh.scale.multiplyScalar(1.6);
+    if (kind === 'sealaunch') mesh.scale.multiplyScalar(0.55);
+    return mesh;
   }
 
   /** Burn-out: the rocket falls away and only the warheads, or the kill vehicle, fly on. */
@@ -823,20 +911,12 @@ export class StrikeCommand {
       return;
     }
     if (r.kind === 'torpedo') {
-      // It goes off under the keel and lifts the ship on a column of water.
-      const at = new THREE.Vector3(r.pos.x, this.water, r.pos.z);
-      this.d.effects.waterSplash(at, 62);
-      this.d.effects.waterSplash(at, 34);
-      this.d.spawnExplosion(at.setY(this.water + 4), 30, this.eye ?? this.playerPos);
+      this.burst(r);
       if (unit?.alive) this.d.damageVector(unit, spec.damage, this.playerPos, r.name, !r.hostile);
       return;
     }
-    this.d.spawnExplosion(r.pos, r.kind === 'buster' ? 90 : r.kind === 'ballistic' ? 70 : 42, this.eye ?? this.playerPos);
-    if (r.pos.y <= this.water + 3) this.d.effects.waterSplash(r.pos, 24);
-    else {
-      this.d.effects.groundBurst(r.pos, r.kind === 'buster' ? 75 : r.kind === 'ballistic' ? 56 : 34);
-      this.d.startFire(r.pos, fliesLow(r.kind) ? 1.6 : 2.4);
-    }
+    this.burst(r);
+    if (r.pos.y > this.water + 3) this.d.startFire(r.pos, fliesLow(r.kind) ? 1.6 : 2.4);
     for (const v of [...this.d.vectors]) {
       if (!v.alive || v.submerged || v.kind === 'decoy' || !(v.isGround || v.isNaval) || (r.hostile && v.faction === 'hostile')) continue;
       const m = v === unit ? 0 : Math.max(0, v.position.distanceTo(r.pos) - (v.hitRadiusM ?? 0));
@@ -851,6 +931,31 @@ export class StrikeCommand {
     if (unit?.alive) this.d.pushRadio('STRIKE COMMAND', `<< ${r.name} hit ${unit.typeLabel}. It is still standing, ${Math.max(1, Math.round((unit.hp / unit.maxHp) * 100))} percent. >>`, 'info', 'STRIKE');
   }
 
+  /** What an ordinary warhead looks like when it goes off. */
+  private burst(r: Round): void {
+    const fx = this.d.effects;
+    const ear = this.eye ?? this.playerPos;
+    if (r.kind === 'torpedo') {
+      // It goes off under the keel and lifts the ship on a column of water.
+      const at = new THREE.Vector3(r.pos.x, this.water, r.pos.z);
+      fx.waterSplash(at, 62);
+      fx.waterSplash(at, 34);
+      this.d.spawnExplosion(at.setY(this.water + 4), 30, ear);
+      return;
+    }
+    this.d.spawnExplosion(r.pos, r.kind === 'buster' ? 90 : r.kind === 'ballistic' ? 70 : 42, ear);
+    if (r.pos.y <= this.water + 3) fx.waterSplash(r.pos, 24);
+    else fx.groundBurst(r.pos, r.kind === 'buster' ? 75 : r.kind === 'ballistic' ? 56 : 34);
+  }
+
+  /** The flash and the noise of a nuclear explosion. */
+  private light(pos: THREE.Vector3, reach: number): void {
+    const m = pos.distanceTo(this.eye ?? this.playerPos);
+    this.flash = Math.max(this.flash, THREE.MathUtils.clamp((reach * 14) / Math.max(m, reach), 0.35, 1));
+    this.d.effects.groundZero(pos, reach);
+    this.d.onExplosion?.(m * 0.12);
+  }
+
   /** Light first, then the blast wave at its own pace, and a cloud that stands over the land for minutes. */
   public detonate(at: THREE.Vector3, reach: number, damage: number, label: string, hostile: boolean): void {
     const pos = at.clone();
@@ -858,11 +963,8 @@ export class StrikeCommand {
     this.clouds.push(cloud);
     this.d.group.add(cloud.group);
     this.shocks.push({ pos, radius: 0, reach, damage, label, hostile, met: new Set(), metPlayer: false });
-    const m = pos.distanceTo(this.eye ?? this.playerPos);
-    this.flash = Math.max(this.flash, THREE.MathUtils.clamp((reach * 14) / Math.max(m, reach), 0.35, 1));
-    this.d.effects.groundZero(pos, reach);
+    this.light(pos, reach);
     this.onNuclear?.(pos, reach);
-    this.d.onExplosion?.(m * 0.12);
     this.d.pushRadio('NATIONAL COMMAND', hostile ? '<< Nuclear detonation on our side. The blast wave is still moving. Keep away from it. >>' : `<< Detonation confirmed. ${reach > 3000 ? 'Thermonuclear' : 'Nuclear'} strike on target. The blast wave is still moving. >>`, 'alert', 'NUCLEAR');
   }
 

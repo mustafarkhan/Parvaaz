@@ -138,6 +138,8 @@ export const FOREST_MASK_GLSL = /* glsl */ `
 
 export interface TerrainUniforms {
   uCenterXZ: { value: THREE.Vector2 };
+  /** Half the side of the drawn land, and the radius that cuts its corners off, in metres. */
+  uReach: { value: THREE.Vector2 };
   uBiome: { value: number };
   /** What open ground is made of: 0 as the biome has it, 1 drifting sand, 2 tidal mud and salt. */
   uGround: { value: number };
@@ -276,6 +278,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uCenterXZ = uniforms.uCenterXZ;
+    shader.uniforms.uReach = uniforms.uReach;
     shader.uniforms.uBiome = uniforms.uBiome;
     shader.uniforms.uGround = uniforms.uGround;
     shader.uniforms.uWaterLevel = uniforms.uWaterLevel;
@@ -302,6 +305,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
         /* glsl */ `
         #include <common>
         uniform vec2 uCenterXZ;
+        uniform vec2 uReach;
         uniform int uBiome;
         uniform int uGround;
         uniform float uWaterLevel;
@@ -314,7 +318,8 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
         '#include <begin_vertex>',
         /* glsl */ `
         vec2 uvNorm = position.xz;
-        vec2 warped = sign(uvNorm) * pow(abs(uvNorm), vec2(2.12)) * 54000.0;
+        vec2 warped = sign(uvNorm) * pow(abs(uvNorm), vec2(2.12)) * uReach.x;
+        warped *= min(1.0, uReach.y / max(length(warped), 1.0));
         vec2 worldXZ = uCenterXZ + warped;
 
         // Compute 6-octave macro height & crisp analytic normal in vertex shader

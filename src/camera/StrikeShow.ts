@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { fromBelow, throughSpace } from '../combat/FlightProfile';
-import type { Round } from '../combat/StrikeCommand';
+import { STRIKES, type Round } from '../combat/StrikeCommand';
 import type { MunitionEntity, StrikeId, VectorEntity } from '../types/sim';
 
 export type ShowMode = 'all' | 'mine' | 'off';
@@ -15,14 +15,28 @@ export const LAUNCH_VIEW_SEC = 11;
 export const IMPACT_VIEW_SEC = 7;
 /** Pause between two views of the smaller missiles that units on the field fire by themselves. */
 const REST_SEC = 45;
+/** A missed impact is old news after this long, a nuclear one somewhat later. */
+const STALE_SEC = 90;
+const STALE_NUCLEAR_SEC = 240;
+/** The dust and fire of the real explosion must have settled before it is shown again. */
+const SETTLE_SEC = 8;
+const SETTLE_NUCLEAR_SEC = 24;
 const G = 9.81;
 
 interface Shown {
   launch: boolean;
   impact: boolean;
+  /** The camera was there when it hit. */
+  seen: boolean;
 }
 
-export type Cue = { watch: Round } | 'leave' | null;
+/** A strike that hit while the pilot was too busy to look. */
+interface Missed {
+  round: Round;
+  ageSec: number;
+}
+
+export type Cue = { watch: Round } | { again: Round } | 'leave' | null;
 
 /** Decides which strike the camera shows. It wants the launch and the impact of each, and skips the long way between. */
 export class StrikeShow {
@@ -30,6 +44,8 @@ export class StrikeShow {
   /** Ballistic missiles, sea skimmers and torpedoes that units fired, in the form the camera follows. */
   public readonly shadows: Round[] = [];
   private readonly shown = new Map<string, Shown>();
+  private readonly flying = new Map<string, Round>();
+  private readonly missed: Missed[] = [];
   private restSec = 0;
   /** The pilot took back the controls and wants to be left alone for a moment. */
   private handsOnSec = 0;
@@ -37,8 +53,16 @@ export class StrikeShow {
   public reset(): void {
     this.shadows.length = 0;
     this.shown.clear();
+    this.flying.clear();
+    this.missed.length = 0;
     this.restSec = 0;
     this.handsOnSec = 0;
+  }
+
+  /** The pilot left this view on purpose. If the impact was near, it is not brought back. */
+  public declined(r: Round): void {
+    if (!r.replay && (r.dead || Math.min(r.totalSec, r.endsAt ?? Infinity) - r.age < IMPACT_VIEW_SEC)) this.note(r).seen = true;
+    if (r.replay) this.forget(r);
   }
 
   /** The pilot moved the stick. */
@@ -95,7 +119,9 @@ export class StrikeShow {
   }
 
   /** What the camera should do now. `safe` says whether the jet can be left alone. */
-  public cue(rounds: Round[], now: Round | null, safe: boolean): Cue {
+  public cue(rounds: Round[], now: Round | null, safe: boolean, dt = 0): Cue {
+    this.remember(rounds, now, dt);
+    if (now?.replay) return null;
     const left = (r: Round): number => Math.min(r.totalSec, r.endsAt ?? Infinity) - r.age;
     // What the camera sees has been shown, however it got there.
     if (now) {
@@ -115,14 +141,41 @@ export class StrikeShow {
     if (now && now.age < LAUNCH_VIEW_SEC) return null;
     const rising = all.filter((r) => r.age >= 0 && r.age < 6 && !this.note(r).launch && (!this.isShadow(r) || this.restSec <= 0)).sort((a, b) => weight(b) - weight(a))[0];
     if (rising) return { watch: rising };
+    const again = this.missed.find((m) => m.ageSec > (STRIKES[m.round.kind].nuclear ? SETTLE_NUCLEAR_SEC : SETTLE_SEC));
+    if (!now && again && !all.some((r) => left(r) < IMPACT_VIEW_SEC * 2)) return { again: again.round };
     // Their missiles are followed off the pad. Then the pilot has the jet back until the impact.
     if (now?.hostile && left(now) > IMPACT_VIEW_SEC + 5) return 'leave';
     return null;
   }
 
+  /** Keeps the strikes whose impact nobody saw: our own, and every nuclear one. */
+  private remember(rounds: Round[], now: Round | null, dt: number): void {
+    if (now?.dead) {
+      if (now.replay) this.forget(now);
+      else this.note(now).seen = true;
+    }
+    for (const r of rounds) if (!r.dead && !r.wing && !this.flying.has(r.id)) this.flying.set(r.id, r);
+    for (const [id, r] of this.flying) {
+      if (!r.dead) continue;
+      this.flying.delete(id);
+      const nuclear = STRIKES[r.kind].nuclear;
+      const wanted = this.mode === 'all' ? !r.hostile || nuclear : this.mode === 'mine' && !r.hostile;
+      if (wanted && r.outcome === 'hit' && r.kind !== 'longsam' && !this.note(r).seen) this.missed.push({ round: r, ageSec: 0 });
+    }
+    for (const m of this.missed) m.ageSec += dt;
+    const fresh = this.missed.filter((m) => m.ageSec < (STRIKES[m.round.kind].nuclear ? STALE_NUCLEAR_SEC : STALE_SEC) && this.mode !== 'off');
+    fresh.sort((a, b) => weight(b.round) - weight(a.round));
+    this.missed.splice(0, Infinity, ...fresh.slice(0, 3));
+  }
+
+  private forget(again: Round): void {
+    const i = this.missed.findIndex((m) => again.id.startsWith(`${m.round.id}_`));
+    if (i >= 0) this.missed.splice(i, 1);
+  }
+
   private note(r: Round): Shown {
     let s = this.shown.get(r.id);
-    if (!s) this.shown.set(r.id, (s = { launch: false, impact: false }));
+    if (!s) this.shown.set(r.id, (s = { launch: false, impact: false, seen: false }));
     return s;
   }
 

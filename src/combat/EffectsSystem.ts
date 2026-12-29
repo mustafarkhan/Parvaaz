@@ -32,6 +32,8 @@ const VERT = /* glsl */ `
   varying vec4 vColor;
   varying float vSmoke;
   varying float vSeed;
+  varying vec4 vMid;
+  varying vec3 vHere;
   void main() {
     vUv2 = position.xy * 2.0;
     vColor = aColor;
@@ -41,7 +43,9 @@ const VERT = /* glsl */ `
     float s = sin(aSmokeRot.y);
     vec2 q = mat2(c, s, -s, c) * position.xy * aPosSize.w;
     vec4 mv = viewMatrix * vec4(aPosSize.xyz, 1.0);
+    vMid = vec4(mv.xyz, aPosSize.w);
     mv.xy += q;
+    vHere = mv.xyz;
     // A puff right in front of the lens would fill the screen, so it thins out instead.
     vColor.a *= smoothstep(0.5, 1.8, length(mv.xyz) / max(aPosSize.w, 0.01));
     gl_Position = projectionMatrix * mv;
@@ -54,6 +58,8 @@ const FRAG = /* glsl */ `
   varying vec4 vColor;
   varying float vSmoke;
   varying float vSeed;
+  varying vec4 vMid;
+  varying vec3 vHere;
   uniform vec3 uDaylight;
   uniform vec3 uSunView;
   float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
@@ -80,7 +86,10 @@ const FRAG = /* glsl */ `
     float sunlit = clamp(dot(face, uSunView) * 0.62 + 0.38, 0.0, 1.0);
     float lit = mix(1.0, (0.42 + 1.05 * sunlit) * (0.72 + 0.5 * puff), smoothstep(0.3, 0.9, vSmoke));
     float a = body * vColor.a;
-    gl_FragColor = vec4(vColor.rgb * mix(vec3(1.0), uDaylight, step(0.5, vSmoke)) * lit * a, a * vSmoke);
+    // A great fire outshines what is behind it. Merely added, it would vanish against a bright sky and stop dead at the horizon.
+    float light = 1.0 - step(0.01, vSmoke);
+    float solid = max(vSmoke, light * 0.8 * smoothstep(60.0, 200.0, vMid.w));
+    gl_FragColor = vec4(vColor.rgb * mix(vec3(1.0), uDaylight, step(0.5, vSmoke)) * lit * a, min(1.0, a) * solid);
   }
 `;
 
@@ -124,7 +133,7 @@ export class EffectsSystem {
     this.mesh = new THREE.Mesh(this.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
-    drawAfterSky(this.mesh, 3);
+    drawAfterSky(this.mesh, 'glowSeenBall(vMid.w, 1.0 - step(0.01, vSmoke), vMid.xyz, vHere)');
     this.mesh.onBeforeRender = (_r, _s, camera) => {
       mat.uniforms.uSunView.value.copy(sunward.value).transformDirection(camera.matrixWorldInverse);
     };

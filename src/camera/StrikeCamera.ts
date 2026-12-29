@@ -9,6 +9,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 const v1 = new THREE.Vector3();
 const v2 = new THREE.Vector3();
 const v3 = new THREE.Vector3();
+const v4 = new THREE.Matrix4();
 
 /** Which picture tells the story best at this moment of the flight. */
 function shotFor(r: Round): Shot {
@@ -24,7 +25,8 @@ function shotFor(r: Round): Shot {
     case 'asat':
       return t < 6.5 ? 'pad' : t < 15 ? 'boost' : left > 7 ? 'apart' : 'meet';
     case 'satlaunch':
-      return t < 6.5 ? 'pad' : t < 15 ? 'boost' : left > 4 ? 'apart' : 'meet';
+      // The satellite is followed all the way. The view of it in orbit starts when it is there.
+      return t < 6.5 ? 'pad' : t < 15 ? 'boost' : 'apart';
     case 'torpedo':
       return t < 5 ? 'pad' : left > 5 ? 'wake' : 'impact';
     case 'buster':
@@ -51,6 +53,8 @@ export class StrikeCamera {
   private readonly look = new THREE.Vector3();
   private readonly last = new THREE.Vector3();
   private readonly way = new THREE.Vector3(0, 1, 0);
+  /** Length and half width of what flies, and how far its middle lies ahead of its position. */
+  private readonly size = { long: 8, wide: 2, ahead: 0 };
 
   constructor(private readonly ground: (x: number, z: number) => number) {}
 
@@ -76,7 +80,27 @@ export class StrikeCamera {
       else this.standOff(r.to, r.kind === 'ballistic' || r.kind === 'buster' ? 420 : 300, 70, r.from);
       this.look.copy(r.to);
     }
-    if (shot === 'meet') this.spot.copy(r.to).add(v1.set(17, 7, 23));
+    if (shot === 'meet') this.spot.copy(r.to).add(r.kind === 'satlaunch' ? v1.set(26, 11, 35) : v1.set(17, 7, 23));
+  }
+
+  /** Models differ from three metres to thirty, and all of it should be in the picture. */
+  private measure(mesh: THREE.Object3D | null): void {
+    if (!mesh) return;
+    mesh.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(mesh.matrixWorld).invert();
+    const box = new THREE.Box3();
+    const one = new THREE.Box3();
+    mesh.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.geometry.boundingBox ?? m.geometry.computeBoundingBox();
+      box.union(one.copy(m.geometry.boundingBox!).applyMatrix4(v4.multiplyMatrices(inv, m.matrixWorld)));
+    });
+    if (box.isEmpty()) return;
+    // The nose points along -z.
+    this.size.long = (box.max.z - box.min.z) * mesh.scale.z;
+    this.size.wide = Math.max(box.max.x, -box.min.x, box.max.y, -box.min.y) * mesh.scale.x;
+    this.size.ahead = -((box.max.z + box.min.z) / 2) * mesh.scale.z;
   }
 
   /** A place to stand at some distance with a free view, on the side the round does not come from if possible. */
@@ -108,6 +132,7 @@ export class StrikeCamera {
     if (!r) return false;
     this.shotSec += dt;
     if (r.dead) {
+      if (this.afterSec === 0 && r.kind === 'satlaunch' && r.outcome === 'hit') this.cut('meet');
       this.afterSec += dt;
       const nuclear = STRIKES[r.kind].nuclear && r.outcome === 'hit';
       if (this.afterSec > (r.outcome === 'lost' ? 3 : nuclear ? 16 : toOrbit(r.kind) ? 7 : 6)) return false;
@@ -130,6 +155,7 @@ export class StrikeCamera {
     let fov = 46;
     const big = r.kind === 'strategic' ? 2.3 : r.kind === 'sealaunch' ? 1.4 : fliesLow(r.kind) || r.kind === 'longsam' ? 0.75 : 1;
     const drift = this.shotSec;
+    if (this.shot === 'boost' || this.shot === 'apart') this.measure(r.mesh);
 
     if (r.dead && r.outcome === 'lost') {
       // Shot down: the camera falls back and watches the pieces.
@@ -149,12 +175,15 @@ export class StrikeCamera {
       cam.y += Math.sin(timeSec * 53) * shake * 0.4;
     } else if (this.shot === 'boost') {
       // From just ahead of the nose, looking back down the flame to the shrinking ground.
-      cam.copy(at).addScaledVector(this.way, 15 * big).addScaledVector(side, (11 + drift * 0.5) * big).addScaledVector(over, 7 * big);
-      this.look.copy(at).addScaledVector(this.way, -9 * big);
-      fov = 52;
+      const s = Math.max(6, this.size.long);
+      const mid = at.addScaledVector(this.way, this.size.ahead);
+      cam.copy(mid).addScaledVector(this.way, s * 0.95).addScaledVector(side, s * (0.8 + drift * 0.04)).addScaledVector(over, s * 0.45);
+      this.look.copy(mid).addScaledVector(this.way, s * 0.12);
+      fov = 55;
     } else if (this.shot === 'apart') {
       const a = 0.5 + drift * 0.07;
-      cam.copy(at).addScaledVector(this.way, 9 * Math.cos(a)).addScaledVector(side, 13 * Math.sin(a)).addScaledVector(over, 4.5);
+      const s = Math.max(1, Math.max(this.size.wide, this.size.long / 2) / 4.2);
+      cam.copy(at).addScaledVector(this.way, 9 * s * Math.cos(a)).addScaledVector(side, 13 * s * Math.sin(a)).addScaledVector(over, 4.5 * s);
       this.look.copy(at).addScaledVector(this.way, -3.5);
       fov = 50;
     } else if (this.shot === 'coast') {

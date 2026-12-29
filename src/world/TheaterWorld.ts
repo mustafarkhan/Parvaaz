@@ -48,6 +48,27 @@ import {
   TerrainUniforms,
 } from '../shaders/SimShaders';
 
+/** How far the land is drawn to each side while the camera is low. */
+export const LAND_REACH_M = 54000;
+
+/** Where flat ground seen from this height lines up with the horizon of the round Earth. */
+export function horizonReachM(heightM: number): number {
+  return Math.sqrt(Math.max(0, heightM) * 6371000 * 0.5) * 1.03;
+}
+
+/** A round sheet of water one metre in radius, with more corners near the middle. */
+function seaDisc(): THREE.BufferGeometry {
+  const g = new THREE.PlaneGeometry(2, 2, 40, 40);
+  g.rotateX(-Math.PI / 2);
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const [x, z] = [p.getX(i), p.getZ(i)].map((v) => Math.sign(v) * Math.abs(v) ** 2);
+    const k = 1 / Math.max(1, Math.hypot(x, z));
+    p.setXYZ(i, x * k, 0, z * k);
+  }
+  return g;
+}
+
 export const THEATERS: Record<TheaterId, TheaterConfig> = {
   alpine: {
     id: 'alpine',
@@ -551,6 +572,7 @@ export class TheaterWorld {
     // 4. Seamless Radial-Warped Hardware-Texture-Mapped PBR GPU Terrain (220x220 = 96,800 tris, 60-120 FPS!)
     this.terrainUniforms = {
       uCenterXZ: { value: new THREE.Vector2(0, 0) },
+      uReach: { value: new THREE.Vector2(LAND_REACH_M, LAND_REACH_M * Math.SQRT2) },
       uBiome: { value: 0 },
       uGround: { value: 0 },
       uWaterLevel: { value: this.currentTheater.waterLevelM },
@@ -603,8 +625,7 @@ export class TheaterWorld {
 
     // 5. PBR Gerstner Ocean / Glacial Lake Surface
     const waterMat = createPbrWaterMaterial(this.uWaterTime, this.terrainUniforms);
-    const waterGeo = new THREE.PlaneGeometry(88000, 88000, 40, 40);
-    waterGeo.rotateX(-Math.PI / 2);
+    const waterGeo = seaDisc();
     this.waterMesh = new THREE.Mesh(waterGeo, waterMat);
     this.waterMesh.frustumCulled = false;
     this.group.add(this.waterMesh);
@@ -966,6 +987,9 @@ export class TheaterWorld {
     water.polygonOffsetFactor = 0;
     water.polygonOffsetUnits = 4;
     const real = getRealTerrain(id);
+    // Where all land lies above the water level there is no water to draw. From high up it would only show through the ground.
+    this.waterMesh.visible = !real || real.heights.some((h) => h < cfg.waterLevelM + 2);
+    this.seeFar(false, 0);
     this.terrainUniforms.uReal.value = Boolean(real);
     this.terrainUniforms.tHeight.value = real?.heightTexture ?? null;
     this.terrainUniforms.tLand.value = real?.landTexture ?? null;
@@ -1141,6 +1165,17 @@ export class TheaterWorld {
   /** The surfaced boats of the home fleet stay in port when the mission is to find an enemy one. */
   public showHomeSubmarines(show: boolean): void {
     for (const o of this.landmarksGroup.children) if (o.name === 'home_submarine') o.visible = show;
+  }
+
+  /**
+   * The land is flat but the sky belongs to a round planet, whose horizon sinks as the camera climbs. For the strike
+   * camera, which goes far higher than a jet, the land reaches out until its edge meets that horizon.
+   */
+  public seeFar(on: boolean, eyeY: number): void {
+    const far = on ? horizonReachM(eyeY - this.currentTheater.waterLevelM) : 0;
+    const side = Math.max(LAND_REACH_M, far);
+    this.terrainUniforms.uReach.value.set(side, Math.max(LAND_REACH_M * Math.SQRT2, far));
+    this.waterMesh.scale.setScalar(Math.max(LAND_REACH_M * Math.SQRT2, far));
   }
 
   public updateTerrainFollow(focusPos: THREE.Vector3): void {

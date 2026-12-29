@@ -1358,7 +1358,7 @@ export class HudRenderer {
     ctx.textAlign = 'right';
     ctx.fillText('L  back to your jet, which flies itself      .  faster', w - 28, 27);
     ctx.textAlign = 'left';
-    ctx.fillText('STRIKE CAMERA', 28, 27);
+    ctx.fillText(r.replay ? 'STRIKE CAMERA  ·  REPLAY OF THE IMPACT' : 'STRIKE CAMERA', 28, 27);
     ctx.restore();
   }
 

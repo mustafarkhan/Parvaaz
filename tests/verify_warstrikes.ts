@@ -181,7 +181,7 @@ console.log('What the camera shows');
     d.strikes.showing = cam.round !== null;
     const cue = show.cue(d.strikes.rounds, cam.round, true);
     if (cue === 'leave') cam.stop();
-    else if (cue) cam.watch(cue.watch);
+    else if (cue && 'watch' in cue) cam.watch(cue.watch);
     if (cam.round) {
       const r = cam.round;
       if (r.age < 7) launch.add(r.id);
@@ -212,7 +212,7 @@ for (const kind of ['cruise', 'ballistic', 'tactical', 'strategic', 'asat', 'sub
   run(260, () => {
     t += DT;
     const cue = show.cue(d.strikes.rounds.filter((r) => !r.hostile), cam.round, true);
-    if (cue && cue !== 'leave') cam.watch(cue.watch);
+    if (cue && cue !== 'leave' && 'watch' in cue) cam.watch(cue.watch);
     if (cam.round) {
       shots.add(cam.shot);
       if (!cam.update(DT, lens, t)) cam.stop();
@@ -220,6 +220,110 @@ for (const kind of ['cruise', 'ballistic', 'tactical', 'strategic', 'asat', 'sub
     return Boolean(mine?.dead) && !cam.round;
   });
   check(said === 'launched' && (shots.has('pad') || shots.has('bomber')) && (shots.has('impact') || shots.has('meet') || mine.outcome === 'lost'), `${kind}: followed from launch to impact`, [...shots].join(', '));
+}
+/** Where a point is in the picture. The bars of the strike view cover the top 5 and the bottom 20 percent. */
+const inView = (lens: THREE.PerspectiveCamera, p: THREE.Vector3): boolean => {
+  lens.updateMatrixWorld();
+  const q = p.clone().project(lens);
+  return q.z < 1 && Math.abs(q.x) < 0.95 && q.y < 0.88 && q.y > -0.6;
+};
+/** Share of an object's corners that are in the picture. */
+const shareSeen = (lens: THREE.PerspectiveCamera, o: THREE.Object3D): number => {
+  o.updateMatrixWorld(true);
+  let all = 0;
+  let seen = 0;
+  o.traverse((m) => {
+    const p = (m as THREE.Mesh).geometry?.getAttribute('position');
+    for (let i = 0; p && i < p.count; i++, all++) if (inView(lens, new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld))) seen++;
+  });
+  return seen / Math.max(1, all);
+};
+for (const kind of ['ballistic', 'tactical', 'strategic', 'sealaunch', 'satlaunch', 'asat'] as StrikeId[]) {
+  const { d, run } = make('ip_deep', 'india');
+  d.strikes.nuclear = 'massive';
+  d.startScenario('ip_deep', new THREE.Vector3(0, 9000, 0), kept.get('sircreek india')!.layout.axisDeg, kept.get('sircreek india')!.ground, kept.get('sircreek india')!.water, kept.get('sircreek india')!.layout);
+  if (kind === 'satlaunch') d.space.satellites.find((s) => s.side === 'friendly')!.deniedSec = Infinity;
+  d.strikes.stock[kind] = 1;
+  order(d, kind);
+  const r = d.strikes.rounds.at(-1)!;
+  const cam = new StrikeCamera(d.strikes.heightAt);
+  const lens = new THREE.PerspectiveCamera(50, 1.78, 1, 1e6);
+  cam.watch(r);
+  // The models are files that only a browser loads, so a body as long as the real one stands in.
+  const long = { ballistic: 11, tactical: 11, strategic: 29, sealaunch: 16, satlaunch: 29, asat: 11 }[kind as 'ballistic'];
+  const body = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(long / 9, long / 9, long)));
+  let cut = 0;
+  let frames = 0;
+  let empty = 0;
+  let last = 0;
+  run(80, () => {
+    if (r.age > 0 && r.age < 12 && r.mesh !== body) {
+      d.group.remove(r.mesh!);
+      body.quaternion.copy(r.mesh!.quaternion);
+      d.group.add((r.mesh = body));
+    }
+    cam.update(DT, lens, r.age);
+    if (cam.shot === 'boost' && r.mesh === body) {
+      frames++;
+      if (shareSeen(lens, body) < 1) cut++;
+    }
+    if (kind === 'satlaunch' && r.age > 15.2 && !r.dead) {
+      last = r.age;
+      if (!r.mesh || shareSeen(lens, r.mesh) < 0.98) empty++;
+    }
+    return r.dead;
+  });
+  check(frames > 100 && cut === 0, `${kind}: all of the missile is in the picture on its way up`, `${cut} of ${frames} frames cut it off`);
+  if (kind === 'satlaunch') check(last > 33 && empty === 0, 'The new satellite is in the picture until it is in orbit', `${empty} frames without it`);
+}
+{
+  // Too busy to look: the impact is shown again once the jet is safe, and hits nothing a second time.
+  for (const kind of ['tactical', 'cruise'] as StrikeId[]) {
+    const { d, run } = make('ip_redline', 'india');
+    d.strikes.nuclear = 'massive';
+    d.strikes.stock[kind] = 1;
+    d.strikes.enemy.step = () => {};
+    order(d, kind);
+    const r = d.strikes.rounds[0];
+    r.tried = new Set(d.vectors.map((v) => v.id));
+    const show = new StrikeShow();
+    const cam = new StrikeCamera(d.strikes.heightAt);
+    const lens = new THREE.PerspectiveCamera();
+    run(200, () => {
+      show.cue(d.strikes.rounds, null, false, DT);
+      return r.dead;
+    });
+    run(26, () => (show.cue(d.strikes.rounds, null, false, DT), false));
+    const cue = show.cue(d.strikes.rounds, null, true, DT);
+    const again = cue && cue !== 'leave' && 'again' in cue ? cue.again : null;
+    check(again === r, `${kind}: an impact nobody saw is kept for later`, again?.name ?? 'none');
+    if (!again) continue;
+    // The battle goes on meanwhile, so only damage in the name of this strike counts.
+    let harm = 0;
+    const real = d.damageVector.bind(d);
+    d.damageVector = (...a: Parameters<typeof real>) => {
+      if (String(a[3]).startsWith(r.name)) harm++;
+      return real(...a);
+    };
+    const clouds = d.strikes.clouds.length;
+    const second = d.strikes.replay(again);
+    cam.watch(second);
+    const near = second.pos.distanceTo(r.to);
+    let shot = '';
+    let after = 0;
+    let twice = 0;
+    run(40, () => {
+      const c = show.cue(d.strikes.rounds, cam.round, true, DT);
+      if (c) twice++;
+      if (cam.round && !cam.update(DT, lens, 0)) (cam.stop(), d.strikes.stopReplay());
+      if (cam.round) shot = cam.shot;
+      if (second.dead) after += DT;
+      return !cam.round;
+    });
+    check(near > 300 && shot === 'impact' && after > 5, `${kind}: the replay shows it come down and go off`, `from ${Math.round(near)} m, ${after.toFixed(0)} s after`);
+    check(harm === 0 && d.strikes.clouds.length === clouds && d.strikes.clouds.every((c) => c.group.visible) && !d.strikes.rounds.includes(second), `${kind}: it does no harm and leaves nothing behind`, `${harm} hits`);
+    check(twice === 0 && show.cue(d.strikes.rounds, null, true, DT) === null, `${kind}: it is shown once`, twice);
+  }
 }
 {
   // Missiles that units fire by themselves.
@@ -231,7 +335,7 @@ for (const kind of ['cruise', 'ballistic', 'tactical', 'strategic', 'asat', 'sub
   run(200, () => {
     show.track(d.munitions, d.vectors, d.strikes.heightAt, DT);
     const cue = show.cue([], null, true);
-    if (cue && cue !== 'leave') {
+    if (cue && cue !== 'leave' && 'watch' in cue) {
       seen++;
       hit = `${cue.watch.name}, ${Math.round(cue.watch.totalSec - cue.watch.age)} s to go`;
     }

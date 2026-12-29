@@ -852,7 +852,9 @@ class AlpineRaptorEngine {
   }
 
   private leaveStrike(byPilot = false): void {
+    const was = this.strikeCam.round;
     if (byPilot) {
+      if (was) this.show.declined(was);
       this.show.touch();
       this.skipEnding = true;
     }
@@ -863,6 +865,7 @@ class AlpineRaptorEngine {
     this.spaceView.group.visible = false;
     this.world.starsInSpace = 0;
     this.combat.strikes.eye = null;
+    this.combat.strikes.stopReplay();
     this.cameraRig.resumeView();
     this.inputs.syncAimToHeading(this.flight.state.headingDeg, this.flight.state.pitchDeg);
     if (this.inputs.mouseMode !== 'off' && !this.tacticalModal.isOpen()) this.inputs.requestFlightLock();
@@ -986,9 +989,12 @@ class AlpineRaptorEngine {
       this.combat.strikes.showing = this.strikeCam.round !== null;
       this.show.track(this.combat.munitions, this.combat.vectors, this.combat.strikes.heightAt, dt * this.warp);
       const over = this.combat.missionLost && !this.combat.playerDown && !this.skipEnding && this.ending() !== undefined;
-      const cue = this.show.cue(this.combat.strikes.rounds, this.strikeCam.round, over || (!this.combat.showFullBattlespaceMap && this.safeToWatch()));
+      const cue = this.show.cue(this.combat.strikes.rounds, this.strikeCam.round, over || (!this.combat.showFullBattlespaceMap && this.safeToWatch()), dt * this.warp);
       if (cue === 'leave' && !over) this.leaveStrike();
-      else if (cue && cue !== 'leave') this.watchRound(cue.watch);
+      else if (cue && cue !== 'leave' && 'again' in cue) {
+        this.combat.pushRadio('STRIKE COMMAND', `<< You were busy when ${cue.again.name} hit. Here it is again. >>`, 'info', 'STRIKE');
+        this.watchRound(this.combat.strikes.replay(cue.again));
+      } else if (cue && cue !== 'leave') this.watchRound(cue.watch);
       else if (over && !this.strikeCam.round) this.watchRound(this.ending()!);
     }
     this.cyberPanel.update(this.cyber, s, !inHangar && !this.inputs.isMapOpen && !this.strikeCam.round);
@@ -1049,9 +1055,15 @@ class AlpineRaptorEngine {
     sunward.value.copy(this.world.sunDirection);
     // Only the cockpit has parts right in front of the eye. Elsewhere a farther near plane gives the depth
     // buffer enough precision that the sea and distant ridges stop flickering at the horizon.
-    const near = this.cameraRig.mode === 'cockpit' ? 0.12 : 1.2;
-    if (this.cameraRig.camera.near !== near) {
+    const eye = this.cameraRig.camera.position;
+    const watching = this.strikeCam.round !== null && !inHangar;
+    this.world.seeFar(watching, eye.y);
+    // High above the ground a strike is never closer than a few metres, and the land runs on to a far horizon.
+    const near = this.cameraRig.mode === 'cockpit' ? 0.12 : watching && eye.y > 4000 ? 5 : 1.2;
+    const far = watching && eye.y > 3500 ? 480000 : 120000;
+    if (this.cameraRig.camera.near !== near || this.cameraRig.camera.far !== far) {
       this.cameraRig.camera.near = near;
+      this.cameraRig.camera.far = far;
       this.cameraRig.camera.updateProjectionMatrix();
       this.composer.setMainCamera(this.cameraRig.camera);
     }
