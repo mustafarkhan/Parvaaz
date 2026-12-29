@@ -5,7 +5,8 @@ import { drawAfterSky } from '../shaders/GlowPass';
 import { addAirframeDetail } from './AirframeDetail';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { TacticalDirector } from '../combat/TacticalDirector';
-import { createAfterburnerMaterial, createVaporMaterial } from '../shaders/SimShaders';
+import { createCanopyGlass, createPlume, createPlumeMaterial, WingTrail } from './JetEffects';
+import { createVaporMaterial } from '../shaders/SimShaders';
 import { AircraftId, ControlInputs, FlightState } from '../types/sim';
 import { PLAYABLE_AIRCRAFT, PlayableAircraftSpec } from './AircraftRegistry';
 import { CockpitRig3D } from './CockpitRig3D';
@@ -16,6 +17,8 @@ interface LoadedJetEntry {
   landingOn: THREE.Object3D[];
   landingOff: THREE.Object3D[];
   canopyMeshes: THREE.Mesh[];
+  /** Outermost point of the right wing, for its light and its vapour. */
+  tip: THREE.Vector3;
   /** Height of the jet's middle when it stands on its wheels. */
   gearHeightM: number;
 }
@@ -78,16 +81,11 @@ export class F22Model {
   private greenNavMesh!: THREE.Mesh;
 
   public readonly vortexSceneGroup = new THREE.Group();
-  private leftTrailPoints: THREE.Vector3[] = [];
-  private rightTrailPoints: THREE.Vector3[] = [];
-  private leftTrailLine: THREE.Line;
-  private rightTrailLine: THREE.Line;
-  private readonly maxTrailPts = 56;
-  private readonly leftTrailBuf = new Float32Array(56 * 3);
-  private readonly rightTrailBuf = new Float32Array(56 * 3);
+  private readonly trails = [new WingTrail(110), new WingTrail(110)];
+  private readonly tip = new THREE.Vector3(6.9, -0.05, 3);
 
   constructor() {
-    this.abMaterial = createAfterburnerMaterial();
+    this.abMaterial = createPlumeMaterial();
     this.machConeMaterial = createVaporMaterial();
     this.wingVaporMaterial = createVaporMaterial();
     this.engineCoreMat = new THREE.MeshBasicMaterial({ color: 0x000000, map: turbineTexture() });
@@ -100,25 +98,7 @@ export class F22Model {
     this.root.add(this.airframeHolder, this.nozzlesHolder, this.cockpitRig.group);
     this.buildSharedVaporAndLights();
 
-    const trailMat = new THREE.LineBasicMaterial({
-      color: 0xeef6ff,
-      transparent: true,
-      opacity: 0.44,
-    });
-    const lGeo = new THREE.BufferGeometry();
-    lGeo.setAttribute('position', new THREE.BufferAttribute(this.leftTrailBuf, 3));
-    lGeo.setDrawRange(0, 0);
-    const rGeo = new THREE.BufferGeometry();
-    rGeo.setAttribute('position', new THREE.BufferAttribute(this.rightTrailBuf, 3));
-    rGeo.setDrawRange(0, 0);
-
-    this.leftTrailLine = new THREE.Line(lGeo, trailMat);
-    this.rightTrailLine = new THREE.Line(rGeo, trailMat);
-    this.leftTrailLine.frustumCulled = false;
-    this.rightTrailLine.frustumCulled = false;
-    this.vortexSceneGroup.add(this.leftTrailLine, this.rightTrailLine);
-    drawAfterSky(this.leftTrailLine, 0.5);
-    drawAfterSky(this.rightTrailLine, 0.5);
+    this.vortexSceneGroup.add(...this.trails.map((t) => t.mesh));
 
     this.setAircraft('f22');
   }
@@ -130,8 +110,7 @@ export class F22Model {
     this.clearTrails();
     this.rebuildNozzlePlumes(spec);
 
-    this.redNavMesh.position.set(-spec.wingspanHalfM, -0.05, 2.4);
-    this.greenNavMesh.position.set(spec.wingspanHalfM, -0.05, 2.4);
+    this.placeWingTips(new THREE.Vector3(spec.wingspanHalfM, -0.05, 2.4));
 
     if (this.jetCache.has(id)) {
       this.mountEntry(this.jetCache.get(id)!);
@@ -151,7 +130,7 @@ export class F22Model {
         model.position.set(0, spec.yOffset, spec.zOffset);
         wrapper.add(model);
 
-        addAirframeDetail(model);
+        addAirframeDetail(model, spec.paint);
         const landingOn: THREE.Object3D[] = [];
         const landingOff: THREE.Object3D[] = [];
         const canopyMeshes: THREE.Mesh[] = [];
@@ -184,18 +163,13 @@ export class F22Model {
                 // Only match actual cockpit canopy nodes (never instrGlass wingtip/sensor lenses!)
                 const isGoldCanopy =
                   id === 'f22' || id === 'f35' || id === 'j35' || id === 'rafale' || id === 'f16';
-                mesh.material = new THREE.MeshPhysicalMaterial({
-                  color: new THREE.Color(isGoldCanopy ? 0xd4a048 : 0x9ec5e8),
-                  metalness: 0.22,
-                  roughness: 0.05,
-                  transparent: true,
-                  opacity: 0.32,
-                  envMapIntensity: 2.6,
-                  clearcoat: 1.0,
-                  clearcoatRoughness: 0.04,
-                  side: THREE.DoubleSide,
-                  depthWrite: false,
-                });
+                mesh.material = createCanopyGlass(new THREE.Color(isGoldCanopy ? 0xb08a50 : 0x5c6c78));
+                drawAfterSky(mesh, 0.03);
+                mesh.castShadow = false;
+                canopyMeshes.push(mesh);
+              } else if (/^glass_/.test(m.name || '') && !Array.isArray(mesh.material)) {
+                mesh.material = createCanopyGlass(new THREE.Color(0x66747c));
+                drawAfterSky(mesh, 0.03);
                 mesh.castShadow = false;
                 canopyMeshes.push(mesh);
               } else if (/^(skin|glass)_/.test(m.name || '')) {
@@ -229,13 +203,17 @@ export class F22Model {
                   // Prevent airframe self-shadowing from blacking out 1st-person UV-textured cockpit details!
                   mesh.castShadow = false;
                   std.envMapIntensity = 2.6;
-                  std.roughness = Math.min(std.roughness ?? 0.52, 0.58);
+                  // Matt, or the sun and the lamp burn white spots into the screens.
+                  std.roughnessMap = null;
+                  std.metalnessMap = null;
+                  std.metalness = 0;
+                  std.roughness = 0.82;
                   std.side = THREE.DoubleSide;
                 } else {
                   // Paint, not bare metal: a broad soft highlight.
                   std.envMapIntensity = 1.5;
                   std.metalness = Math.min(std.metalness ?? 0.3, 0.35);
-                  std.roughness = Math.max(std.roughness ?? 0.6, 0.9);
+                  std.roughness = Math.max(std.roughness ?? 0.6, 0.62);
                   std.side = THREE.FrontSide;
                 }
                 std.needsUpdate = true;
@@ -257,7 +235,15 @@ export class F22Model {
           gearHeightM = built.heightM;
         }
 
+        const tip = new THREE.Vector3();
+        const corner = new THREE.Vector3();
+        model.traverse((o) => {
+          const at = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).geometry.getAttribute('position') : null;
+          for (let i = 0; at && i < at.count; i++) if (corner.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).x > tip.x) tip.copy(corner);
+        });
+
         const entry: LoadedJetEntry = {
+          tip,
           gearHeightM,
           group: wrapper,
           landingOn,
@@ -276,7 +262,14 @@ export class F22Model {
     return spec;
   }
 
+  private placeWingTips(tip: THREE.Vector3): void {
+    this.tip.copy(tip);
+    this.greenNavMesh.position.copy(tip);
+    this.redNavMesh.position.set(-tip.x, tip.y, tip.z);
+  }
+
   private mountEntry(entry: LoadedJetEntry): void {
+    this.placeWingTips(entry.tip);
     this.airframeHolder.clear();
     this.airframeHolder.add(entry.group);
     this.activeEntry = entry;
@@ -286,38 +279,21 @@ export class F22Model {
   private rebuildNozzlePlumes(spec: PlayableAircraftSpec): void {
     this.nozzlesHolder.clear();
     this.nozzlePivots = [];
+    const last = spec.nozzles[0];
+    if (last) this.abPointLight.position.set(0, last.y, last.z + 0.9);
 
     for (const nz of spec.nozzles) {
       const pivot = new THREE.Group();
       pivot.position.set(nz.x, nz.y, nz.z);
-      const r = nz.radiusScale;
+      const r = 0.34 * nz.radiusScale;
+      if (nz.squash) pivot.scale.set(nz.squash[0], nz.squash[1], 1);
 
-      const coreDisc = new THREE.Mesh(new THREE.CircleGeometry(0.34 * r, 20), this.engineCoreMat);
-      coreDisc.position.z = 0.04;
+      // The turbine face sits as deep in the pipe as the model leaves room for.
+      const coreDisc = new THREE.Mesh(new THREE.CircleGeometry(r * 0.98, 28), this.engineCoreMat);
+      coreDisc.position.z = 0.03 - Math.min(nz.depthM ?? 0, 1.1);
       pivot.add(coreDisc);
+      if (spec.afterburnerEnabled) pivot.add(createPlume(this.abMaterial, r));
 
-      if (spec.afterburnerEnabled) {
-        const coneOuter = new THREE.CylinderGeometry(0.40 * r, 0.13 * r, 7.5 * r, 22, 14, true);
-        coneOuter.translate(0, 3.75 * r, 0);
-        coneOuter.rotateX(Math.PI / 2);
-        pivot.add(new THREE.Mesh(coneOuter, this.abMaterial));
-
-        const coneInner = new THREE.CylinderGeometry(0.24 * r, 0.05 * r, 5.2 * r, 18, 10, true);
-        coneInner.translate(0, 2.6 * r, 0);
-        coneInner.rotateX(Math.PI / 2);
-        pivot.add(new THREE.Mesh(coneInner, this.abMaterial));
-
-        for (const angle of [0, Math.PI / 3, (2 * Math.PI) / 3]) {
-          const ribGeo = new THREE.PlaneGeometry(0.82 * r, 7.2 * r, 1, 16);
-          ribGeo.translate(0, 3.6 * r, 0);
-          ribGeo.rotateX(Math.PI / 2);
-          const rib = new THREE.Mesh(ribGeo, this.abMaterial);
-          rib.rotation.z = angle;
-          pivot.add(rib);
-        }
-      }
-
-      for (const o of pivot.children) if ((o as THREE.Mesh).material === this.abMaterial) drawAfterSky(o, 0.08);
       this.nozzlesHolder.add(pivot);
       this.nozzlePivots.push(pivot);
     }
@@ -388,14 +364,7 @@ export class F22Model {
     this.nozzlesHolder.visible = !cockpitView && !hoodView;
 
     if (this.activeEntry) {
-      // At night the instrument lamp would light the glass brighter than the world behind it.
-      const targetCanopyOpacity = cockpitView ? 0.085 * daylight.value.g : 0.33;
-      for (const cm of this.activeEntry.canopyMeshes) {
-        const cMat = cm.material as THREE.MeshPhysicalMaterial;
-        if (cMat && cMat.opacity !== targetCanopyOpacity) {
-          cMat.opacity = targetCanopyOpacity;
-        }
-      }
+      for (const cm of this.activeEntry.canopyMeshes) (cm.material as THREE.ShaderMaterial).uniforms.uInside.value = cockpitView ? 1 : 0;
     }
 
     if (inputs && combat) {
@@ -423,7 +392,8 @@ export class F22Model {
     );
     // The scene is exposed for daylight, where raw 0..1 colour burns out to a flat white disc.
     this.engineCoreMat.color.multiplyScalar(0.03 + abLevel * 0.12);
-    this.abPointLight.intensity = abLevel * 2.2;
+    // From the seat, the burner's light would shine through the jet onto the screens.
+    this.abPointLight.intensity = cockpitView ? 0 : abLevel * 0.7;
 
     const strobeOn = (timeSec % 1.2) < 0.06;
     this.strobeMat.visible = strobeOn;
@@ -445,43 +415,13 @@ export class F22Model {
     this.wingVaporMaterial.uniforms.uTime.value = timeSec;
 
     const showVortex = vapeIntensity > 0.12 && !cockpitView && !hoodView;
-    const tipX = this.currentSpec.wingspanHalfM;
-    if (showVortex) {
-      const leftTip = new THREE.Vector3(-tipX, -0.05, 3.0).applyMatrix4(this.root.matrixWorld);
-      const rightTip = new THREE.Vector3(tipX, -0.05, 3.0).applyMatrix4(this.root.matrixWorld);
-      this.leftTrailPoints.push(leftTip);
-      this.rightTrailPoints.push(rightTip);
-      if (this.leftTrailPoints.length > this.maxTrailPts) this.leftTrailPoints.shift();
-      if (this.rightTrailPoints.length > this.maxTrailPts) this.rightTrailPoints.shift();
-    } else if (this.leftTrailPoints.length > 0) {
-      this.leftTrailPoints.shift();
-      this.rightTrailPoints.shift();
-    }
-
-    const nPts = this.leftTrailPoints.length;
-    this.leftTrailLine.visible = nPts > 2;
-    this.rightTrailLine.visible = nPts > 2;
-    if (nPts > 2) {
-      for (let i = 0; i < nPts; i++) {
-        const lp = this.leftTrailPoints[i];
-        const rp = this.rightTrailPoints[i];
-        const o = i * 3;
-        this.leftTrailBuf[o] = lp.x;
-        this.leftTrailBuf[o + 1] = lp.y;
-        this.leftTrailBuf[o + 2] = lp.z;
-        this.rightTrailBuf[o] = rp.x;
-        this.rightTrailBuf[o + 1] = rp.y;
-        this.rightTrailBuf[o + 2] = rp.z;
-      }
-      this.leftTrailLine.geometry.setDrawRange(0, nPts);
-      this.rightTrailLine.geometry.setDrawRange(0, nPts);
-      (this.leftTrailLine.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-      (this.rightTrailLine.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-    }
+    this.trails.forEach((trail, i) => {
+      const at = showVortex ? new THREE.Vector3(i ? this.tip.x : -this.tip.x, this.tip.y, this.tip.z) : null;
+      trail.update(at && at.applyMatrix4(this.root.matrixWorld));
+    });
   }
 
   public clearTrails(): void {
-    this.leftTrailPoints = [];
-    this.rightTrailPoints = [];
+    for (const t of this.trails) t.clear();
   }
 }

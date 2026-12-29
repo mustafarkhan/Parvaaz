@@ -48,7 +48,13 @@ const DETAIL_GLSL = /* glsl */ `
   }
 `;
 
-export function addAirframeDetail(root: THREE.Object3D): void {
+export interface PaintTone {
+  /** 1 keeps the colours of the source file, 0 makes them grey. */
+  colour: number;
+  tint: [number, number, number];
+}
+
+export function addAirframeDetail(root: THREE.Object3D, tone: PaintTone = { colour: 1, tint: [1, 1, 1] }): void {
   findMarkings(root);
   const skins = new Set<THREE.MeshStandardMaterial>();
   let hasOwnDetail = false;
@@ -66,11 +72,12 @@ export function addAirframeDetail(root: THREE.Object3D): void {
   for (const mat of skins) {
     mat.customProgramCacheKey = () => 'airframe-detail';
     mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTone = { value: new THREE.Vector4(...tone.tint, tone.colour) };
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vAirPos;\nvarying vec3 vAirNormal;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAirPos = position;\nvAirNormal = normal;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform mat3 normalMatrix;\n${DETAIL_GLSL}`)
+        .replace('#include <common>', `#include <common>\nuniform mat3 normalMatrix;\nuniform vec4 uTone;\n${DETAIL_GLSL}`)
         .replace(
           '#include <color_fragment>',
           /* glsl */ `
@@ -88,10 +95,11 @@ export function addAirframeDetail(root: THREE.Object3D): void {
           // Dirt drags back along the airflow; paint fades in soft patches.
           float airStreak = airNoise(vec2(airUv.x * 0.7, airUv.y * 9.0)) * 0.6 + airNoise(vec2(airUv.x * 2.3, airUv.y * 31.0)) * 0.4;
           float airPatch = airNoise(airUv * 0.9) * 0.6 + airNoise(airUv * 3.7) * 0.4;
+          diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, uTone.w) * uTone.rgb;
           // Even light grey paint reflects under half the light; brighter source colours burn out in the sun.
           diffuseColor.rgb /= 1.0 + 1.3 * dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-          diffuseColor.rgb *= 1.0 + airFade * ((airPanel.w - 0.5) * 0.18 + (airStreak - 0.5) * 0.34 + (airPatch - 0.5) * 0.28);
-          diffuseColor.rgb *= 1.0 - airPanel.z * 0.55 - airRivet * 0.3;
+          diffuseColor.rgb *= 1.0 + airFade * ((airPanel.w - 0.5) * 0.1 + (airStreak - 0.5) * 0.2 + (airPatch - 0.5) * 0.24);
+          diffuseColor.rgb *= 1.0 - airPanel.z * 0.34 - airRivet * 0.22;
           `
         )
         .replace(
@@ -105,7 +113,7 @@ export function addAirframeDetail(root: THREE.Object3D): void {
           '#include <normal_fragment_maps>',
           /* glsl */ `
           #include <normal_fragment_maps>
-          vec2 airTilt = airPanel.xy * 0.45;
+          vec2 airTilt = airPanel.xy * 0.3;
           vec3 airBend = airTop ? vec3(airTilt.x, 0.0, airTilt.y) : airSide ? vec3(airTilt, 0.0) : vec3(0.0, airTilt.y, airTilt.x);
           normal = normalize(normal + normalMatrix * airBend);
           `

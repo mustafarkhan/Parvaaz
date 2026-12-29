@@ -267,13 +267,13 @@ export class HudRenderer {
     const grad = ctx.createRadialGradient(
       cx,
       cy,
-      Math.min(this.width, this.height) * 0.36,
+      Math.min(this.width, this.height) * 0.62,
       cx,
       cy,
       Math.max(this.width, this.height) * 0.72
     );
     grad.addColorStop(0, 'rgba(255, 30, 50, 0)');
-    grad.addColorStop(1, `rgba(255, 25, 48, ${pulse * 0.42})`);
+    grad.addColorStop(1, `rgba(255, 25, 48, ${pulse * 0.2})`);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, this.width, this.height);
 
@@ -896,11 +896,27 @@ export class HudRenderer {
       if (v.faction !== 'hostile' || combat.getTrackFor(v)) return true;
       return !v.terrainMaskedFromPlayer && v.position.distanceTo(state.position) <= 3000;
     });
+    // Far targets of one sort that fall on the same spot share a symbol with a count, instead of a pile of symbols.
+    const groups = new Map<string, number>();
+    const hidden = new Set<string>();
+    const shown: Array<{ id: string; sort: string; x: number; y: number }> = [];
     for (const v of visible) {
       const q = this.projectWorld((v.faction === 'hostile' && combat.getTrackFor(v)?.position) || v.position, camera);
-      if (q.inFront) taken.push([q.x - 11, q.y - 11, q.x + 11, q.y + 11]);
+      if (!q.inFront) continue;
+      const alone = v.id === locked?.id || v.awacsPriorityTarget || v.position.distanceTo(state.position) < 4000;
+      const sort = `${v.faction} ${v.ewJammingActive ? 'jam' : v.isNaval ? 'sea' : v.isGround ? 'land' : 'air'}`;
+      const lead = alone ? null : shown.find((s) => s.sort === sort && Math.hypot(s.x - q.x, s.y - q.y) < 26);
+      if (lead) {
+        groups.set(lead.id, (groups.get(lead.id) ?? 1) + 1);
+        hidden.add(v.id);
+        continue;
+      }
+      if (!alone) shown.push({ id: v.id, sort, x: q.x, y: q.y });
+      taken.push([q.x - 11, q.y - 11, q.x + 11, q.y + 11]);
     }
     for (const v of visible) {
+      if (hidden.has(v.id)) continue;
+      const count = groups.has(v.id) ? ` ×${groups.get(v.id)}` : '';
       const track = v.faction === 'hostile' ? combat.getTrackFor(v) : null;
       const p = this.projectWorld(track ? track.position : v.position, camera);
       const distM = v.position.distanceTo(state.position);
@@ -939,7 +955,7 @@ export class HudRenderer {
         ctx.stroke();
         ctx.fillStyle = cyan;
         ctx.font = '600 12.5px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
-        if (distM < 12000) label(p.x, p.y, 15, [v.callsign]);
+        if (distM < 12000) label(p.x, p.y, 15, [`${v.callsign}${count}`]);
       } else {
         const solidLock = isLocked && combat.radarLockProgress >= 0.65;
         const baseCol = solidLock ? red : v.ewJammingActive ? magenta : v.isGround ? amber : green;
@@ -1023,7 +1039,7 @@ export class HudRenderer {
                     : v.isGround
                     ? 'GND'
                     : v.rwrCode;
-          label(p.x, p.y, 16, [track?.bearingOnly ? shortTag : `${shortTag} ${distLabel}`]);
+          label(p.x, p.y, 16, [track?.bearingOnly ? `${shortTag}${count}` : `${shortTag}${count} ${distLabel}`]);
         }
       }
       ctx.restore();

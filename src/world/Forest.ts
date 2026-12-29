@@ -163,7 +163,7 @@ export class Forest {
       return out;
     };
     this.shapes = {
-      conifer: [instanced(crown([[0.24, 0.06], [0.1, 0.5], [0.17, 0.4], [0.06, 0.76], [0.11, 0.68], [0, 1]], 6)), instanced(spruce(), NEAR_CELLS)],
+      conifer: [instanced(crown([[0.21, 0.06], [0.09, 0.44], [0.16, 0.36], [0.055, 0.74], [0.1, 0.66], [0, 1]], 6)), instanced(spruce(), NEAR_CELLS)],
       broadleaf: [instanced(crown([[0.12, 0.15], [0.42, 0.45], [0.3, 0.85], [0, 1]], 6)), instanced(leafy(), NEAR_CELLS)],
     };
     this.far = new THREE.Mesh(this.shapes.conifer[0], this.material(terrain, false));
@@ -236,7 +236,7 @@ export class Forest {
           if (length(look) > 0.75 && dot(toTree, look) < 0.5 * length(toTree) * length(look) - 60.0) grow = 0.0;
           vec3 transformed = vec3(0.0, -9000.0, 0.0);
           if (grow > 0.02) {
-            float tall = mix(uBiome == 0 ? 13.0 : 8.0, uBiome == 0 ? 25.0 : 15.0, r2) * grow;
+            float tall = mix(uBiome == 0 ? 9.0 : 6.0, uBiome == 0 ? 27.0 : 16.0, sqrt(fract(r2 * 7.3 + r1))) * grow;
             float ca = cos(r3 * 40.0), sa = sin(r3 * 40.0);
             vec3 p = position * tall;
             ${near ? 'p.xz *= mix(0.8, 1.3, fract(r1 * 7.0)); vFrond = aFrond + vec3(r1 * 20.0, 0.0, 0.0); vAt = position * 14.0 + r2 * 40.0;' : ''}
@@ -245,15 +245,21 @@ export class Forest {
             // Nothing grows in the lakes.
             if (foot > uWaterLevel + 0.8) transformed = p + vec3(at.x, foot - 1.5, at.y);
           }
-          vLeaf = seasonLeaf(mix(land * 1.2, uBiome == 0 ? vec3(0.034, 0.058, 0.022) : vec3(0.044, 0.074, 0.020), 0.65), r2, uBiome == 0 ? 0.5 : 0.0)
+          vLeaf = seasonLeaf(mix(land * 1.1, uBiome == 0 ? vec3(0.026, 0.046, 0.02) : vec3(0.04, 0.066, 0.02), uBiome == 0 ? 0.88 : 0.7), r2, uBiome == 0 ? 0.05 : 0.0)
             * mix(0.7, 1.35, r1) * mix(${near ? '0.72, 1.25' : '0.5, 1.2'}, position.y);
           // Snow lies on the upper side of the branches.
           if (uSnowCover > 0.0 && grow > 0.02) vLeaf = mix(vLeaf, vec3(0.42, 0.45, 0.49), freshSnow(transformed.y, r3 - 0.5) * mix(0.12, 0.62, position.y) * mix(0.6, 1.0, r1));
           vSun = ln.a;
+          // A crown is lit as one soft, round thing. The true slope of each cardboard-thin branch made hard light and dark facets.
+          vec3 round = normalize(vec3(position.x, 0.0, position.z) * 3.2 + vec3(0.0, 0.25 + position.y * 0.55, 0.0));
+          vec3 soft = normalize(mix(normal, round, 0.75));
+          soft.xz = mat2(cos(r3 * 40.0), sin(r3 * 40.0), -sin(r3 * 40.0), cos(r3 * 40.0)) * soft.xz;
+          vNormal = normalize(normalMatrix * soft);
           `
         );
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>\nvarying vec3 vLeaf;\nvarying float vSun;\n${SHADE_FILL_GLSL}`)
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
         .replace('#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\n${near ? BRANCHES_GLSL : ''}`)
         .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb = vLeaf;\n${near ? 'diffuseColor.rgb *= branches(diffuseColor.rgb);' : ''}`)
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vSun;\nreflectedLight.indirectDiffuse *= shadeFill(vSun);');

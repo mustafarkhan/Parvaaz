@@ -75,7 +75,7 @@ export class CockpitRig3D {
     this.group.visible = false;
 
     // Dedicated interior avionics fill light so the .glb's UV-textured 3D cockpit tub is always richly lit!
-    this.cockpitFillLight = new THREE.PointLight(0xd4f0ff, 1.45, 2.8, 1.2);
+    this.cockpitFillLight = new THREE.PointLight(0xd4f0ff, 0.4, 2.8, 1.2);
     this.cockpitFillLight.position.set(0, 0.08, -0.22);
     this.group.add(this.cockpitFillLight);
 
@@ -124,7 +124,7 @@ export class CockpitRig3D {
     this.group.position.set(spec.cockpitEye[0], spec.cockpitEye[1], spec.cockpitEye[2]);
     this.tubGroup.visible = Boolean(spec.builtCockpit);
     // Daylight already fills the built cockpit; the lamp is only a hint of instrument glow there.
-    this.cockpitFillLight.intensity = spec.builtCockpit ? 0.02 : 0.5;
+    this.cockpitFillLight.intensity = spec.builtCockpit ? 0.02 : 0.06;
     if (this.currentStyle === spec.cockpitStyle) return;
     this.currentStyle = spec.cockpitStyle;
     this.rebuildCockpitGeometry(spec.cockpitStyle);

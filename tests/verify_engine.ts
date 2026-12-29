@@ -2,6 +2,7 @@ import { DistantDetail, simplifyOnGrid } from '../src/world/DistantDetail';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
+import { PLUME_FRAG } from '../src/aircraft/JetEffects';
 import { sampleAtmosphere, tasToIasKnots } from '../src/physics/Atmosphere';
 import { PLAYABLE_AIRCRAFT } from '../src/aircraft/AircraftRegistry';
 import { F22Model } from '../src/aircraft/F22Model';
@@ -10,7 +11,6 @@ import { TacticalDirector } from '../src/combat/TacticalDirector';
 import { MUNITION_REGISTRY } from '../src/weapons/WeaponRegistry';
 import { sampleTheaterTerrainHeight, THEATERS } from '../src/world/TheaterWorld';
 import {
-  AFTERBURNER_FRAGMENT_SHADER,
   CANOPY_POST_FRAGMENT_SHADER,
   createPbrTerrainMaterial,
   createPbrWaterMaterial,
@@ -340,7 +340,7 @@ assert(
   SKY_FRAGMENT_SHADER.includes('uSunDir') &&
     TERRAIN_FRAGMENT_SHADER.includes('uBiome') &&
     WATER_FRAGMENT_SHADER.includes('fresnel') &&
-    AFTERBURNER_FRAGMENT_SHADER.includes('shockDiamond') &&
+    PLUME_FRAG.includes('Shock diamonds') &&
     CANOPY_POST_FRAGMENT_SHADER.includes('uCockpitMode') &&
     !CANOPY_POST_FRAGMENT_SHADER.includes('mainUv'),
   'Custom GLSL shaders verified and CanopyPostEffect omits mainUv for 3-pass HDR merge'

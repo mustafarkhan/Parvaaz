@@ -1,3 +1,4 @@
+import type { PaintTone } from './AirframeDetail';
 import {
   AircraftId,
   CoalitionId,
@@ -10,7 +11,12 @@ export interface NozzleOffset {
   x: number;
   y: number;
   z: number;
+  /** Opening of the nozzle; 1 is 0.34 m in radius. */
   radiusScale: number;
+  /** How far the turbine face lies inside the pipe. */
+  depthM?: number;
+  /** Width and height of an opening that is not round. */
+  squash?: [number, number];
 }
 
 export interface LoadoutPreset {
@@ -40,6 +46,8 @@ export interface PlayableAircraftSpec {
   cockpitEye: [number, number, number];
   /** The airframe model's own cockpit is unusable from the pilot's seat, so the built one is shown alone. */
   builtCockpit?: boolean;
+  /** Corrects the colours of a source file that are wrong for the type. */
+  paint?: PaintTone;
   chaseDistanceM: number;
   nozzles: NozzleOffset[];
   /** Hub positions; each gets a pair of blurred discs. */
@@ -103,8 +111,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 0.91, -5.62],
     chaseDistanceM: 14.2,
     nozzles: [
-      { x: -0.71, y: 0.12, z: 7.92, radiusScale: 1.0 },
-      { x: 0.71, y: 0.12, z: 7.92, radiusScale: 1.0 },
+      { x: -0.67, y: -0.25, z: 7.06, radiusScale: 1.0, depthM: 0.9, squash: [1.35, 0.49] },
+      { x: 0.67, y: -0.25, z: 7.06, radiusScale: 1.0, depthM: 0.9, squash: [1.35, 0.49] },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: true,
@@ -162,8 +170,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 1.04, -6.4],
     chaseDistanceM: 15.0,
     nozzles: [
-      { x: -0.73, y: -0.02, z: 8.8, radiusScale: 0.95 },
-      { x: 0.73, y: -0.02, z: 8.8, radiusScale: 0.95 },
+      { x: -0.65, y: 0.02, z: 9.03, radiusScale: 0.79, depthM: 0.95 },
+      { x: 0.65, y: 0.02, z: 9.03, radiusScale: 0.79, depthM: 0.95 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: true,
@@ -221,8 +229,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 0.95, -4.9],
     chaseDistanceM: 13.6,
     nozzles: [
-      { x: -0.75, y: -0.43, z: 7, radiusScale: 1.1 },
-      { x: 0.75, y: -0.43, z: 7, radiusScale: 1.1 },
+      { x: -0.69, y: -0.34, z: 7.2, radiusScale: 1.04, depthM: 1.1 },
+      { x: 0.69, y: -0.34, z: 7.2, radiusScale: 1.04, depthM: 1.1 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -279,7 +287,7 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 0.85, -3.35],
     chaseDistanceM: 13.0,
     nozzles: [
-      { x: 0, y: -0.3, z: 7.5, radiusScale: 1.25 },
+      { x: 0.0, y: -0.24, z: 7.89, radiusScale: 1.1, depthM: 0.81 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -336,7 +344,7 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 0.86, -4.15],
     chaseDistanceM: 12.5,
     nozzles: [
-      { x: 0, y: -0.34, z: 7.05, radiusScale: 1.15 },
+      { x: 0.0, y: -0.2, z: 7.37, radiusScale: 1.04, depthM: 1.1 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -392,8 +400,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 0.82, -3.85],
     chaseDistanceM: 13.0,
     nozzles: [
-      { x: -0.42, y: -0.06, z: 7.82, radiusScale: 0.90 },
-      { x: 0.42, y: -0.06, z: 7.82, radiusScale: 0.90 },
+      { x: -0.52, y: -0.03, z: 6.57, radiusScale: 0.82, depthM: 1.1 },
+      { x: 0.52, y: -0.03, z: 6.57, radiusScale: 0.82, depthM: 1.1 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -450,8 +458,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 0.15, -4.4],
     chaseDistanceM: 13.4,
     nozzles: [
-      { x: -0.48, y: -1.07, z: 7, radiusScale: 0.94 },
-      { x: 0.48, y: -1.07, z: 7, radiusScale: 0.94 },
+      { x: -0.49, y: -1.25, z: 6.71, radiusScale: 0.86, depthM: 1.1 },
+      { x: 0.49, y: -1.25, z: 6.71, radiusScale: 0.86, depthM: 1.1 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -506,7 +514,9 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     builtCockpit: true,
     cockpitEye: [0, 0.74, -5.05],
     chaseDistanceM: 13.4,
-    nozzles: [{ x: 0, y: -0.02, z: 7.15, radiusScale: 1.28 }],
+    nozzles: [
+      { x: 0.0, y: -0.32, z: 6.32, radiusScale: 1.0, depthM: 1.1 },
+    ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
     milThrustMult: 0.96,
@@ -560,8 +570,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 0.93, -5.35],
     chaseDistanceM: 14.5,
     nozzles: [
-      { x: -1.42, y: 0.04, z: 8.65, radiusScale: 1.05 },
-      { x: 1.42, y: 0.04, z: 8.65, radiusScale: 1.05 },
+      { x: -1.47, y: -0.26, z: 8.95, radiusScale: 1.03, depthM: 1.1 },
+      { x: 1.47, y: -0.26, z: 8.95, radiusScale: 1.03, depthM: 1.1 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: true,
@@ -617,8 +627,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 1.40, -5.62],
     chaseDistanceM: 15.0,
     nozzles: [
-      { x: -0.74, y: 0.02, z: 9.2, radiusScale: 1.04 },
-      { x: 0.74, y: 0.02, z: 9.2, radiusScale: 1.04 },
+      { x: -1.21, y: -0.34, z: 9.15, radiusScale: 1.03, depthM: 1.1 },
+      { x: 1.21, y: -0.34, z: 9.15, radiusScale: 1.03, depthM: 1.1 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: true,
@@ -675,8 +685,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 1.2, -5.6],
     chaseDistanceM: 15.0,
     nozzles: [
-      { x: -1.12, y: -0.52, z: 8.3, radiusScale: 1.25 },
-      { x: 1.12, y: -0.52, z: 8.3, radiusScale: 1.25 },
+      { x: -1.12, y: -0.52, z: 9.29, radiusScale: 1.04, depthM: 1.1 },
+      { x: 1.12, y: -0.52, z: 9.29, radiusScale: 1.04, depthM: 1.1 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: true,
@@ -733,8 +743,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 0.96, -5.20],
     chaseDistanceM: 14.8,
     nozzles: [
-      { x: -0.62, y: 0.04, z: 8.85, radiusScale: 0.96 },
-      { x: 0.62, y: 0.04, z: 8.85, radiusScale: 0.96 },
+      { x: -0.67, y: -0.25, z: 7.61, radiusScale: 0.95, depthM: 1.1 },
+      { x: 0.67, y: -0.25, z: 7.61, radiusScale: 0.95, depthM: 1.1 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -789,7 +799,9 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     wingspanHalfM: 4.95,
     cockpitEye: [0, 0.75, -3.30],
     chaseDistanceM: 12.6,
-    nozzles: [{ x: 0, y: 0.02, z: 7.45, radiusScale: 1.15 }],
+    nozzles: [
+      { x: 0.0, y: -0.18, z: 7.31, radiusScale: 1.09, depthM: 1.1 },
+    ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
     milThrustMult: 0.93,
@@ -844,8 +856,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 1.30, -5.15],
     chaseDistanceM: 15.2,
     nozzles: [
-      { x: -1.35, y: 1.02, z: 4.35, radiusScale: 0.85 },
-      { x: 1.35, y: 1.02, z: 4.35, radiusScale: 0.85 },
+      { x: -1.48, y: 0.95, z: 4.97, radiusScale: 0.62, depthM: 0.35 },
+      { x: 1.48, y: 0.95, z: 4.97, radiusScale: 0.62, depthM: 0.35 },
     ],
     afterburnerEnabled: false,
     hasThrustVectoring: false,
@@ -901,8 +913,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 1.3, -6.7],
     chaseDistanceM: 15,
     nozzles: [
-      { x: -1.2, y: -1.13, z: 9, radiusScale: 1.15 },
-      { x: 1.2, y: -1.13, z: 9, radiusScale: 1.15 },
+      { x: -1.14, y: -1.14, z: 8.79, radiusScale: 1.26, depthM: 0.66 },
+      { x: 1.14, y: -1.14, z: 8.79, radiusScale: 1.26, depthM: 0.66 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -957,8 +969,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 0.9, -7.6],
     chaseDistanceM: 16,
     nozzles: [
-      { x: -1.36, y: -1.7, z: 9.95, radiusScale: 1.15 },
-      { x: 1.36, y: -1.7, z: 9.95, radiusScale: 1.15 },
+      { x: -1.23, y: -1.71, z: 9.46, radiusScale: 1.28, depthM: 0.54 },
+      { x: 1.23, y: -1.71, z: 9.46, radiusScale: 1.28, depthM: 0.54 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -1010,11 +1022,12 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     yOffset: 0,
     wingspanHalfM: 7.08,
     builtCockpit: true,
+    paint: { colour: 0.75, tint: [0.95, 0.95, 0.95] },
     cockpitEye: [0, 0.6, -4.6],
     chaseDistanceM: 13,
     nozzles: [
-      { x: -0.9, y: -1.15, z: 3.75, radiusScale: 0.9 },
-      { x: 0.9, y: -1.15, z: 3.75, radiusScale: 0.9 },
+      { x: -0.81, y: -1.51, z: 3.51, radiusScale: 0.98, depthM: 0.39 },
+      { x: 0.81, y: -1.51, z: 3.51, radiusScale: 0.98, depthM: 0.39 },
     ],
     afterburnerEnabled: false,
     hasThrustVectoring: false,
@@ -1069,8 +1082,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 0.75, -4.9],
     chaseDistanceM: 13,
     nozzles: [
-      { x: -0.85, y: -1.1, z: 7.25, radiusScale: 1.2 },
-      { x: 0.85, y: -1.1, z: 7.25, radiusScale: 1.2 },
+      { x: -0.84, y: -1.11, z: 6.63, radiusScale: 1.26, depthM: 0.29 },
+      { x: 0.84, y: -1.11, z: 6.63, radiusScale: 1.26, depthM: 0.29 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -1121,9 +1134,12 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     yOffset: 0,
     wingspanHalfM: 3.85,
     builtCockpit: true,
+    paint: { colour: 0.1, tint: [1.55, 1.7, 1.85] },
     cockpitEye: [0, 0.15, -3.7],
     chaseDistanceM: 12,
-    nozzles: [{ x: 0, y: -0.62, z: 7.3, radiusScale: 1 }],
+    nozzles: [
+      { x: 0, y: -0.62, z: 6.27, radiusScale: 0.85, depthM: 0.45 },
+    ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
     milThrustMult: 0.88,
@@ -1175,7 +1191,9 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     builtCockpit: true,
     cockpitEye: [0, 0.15, -3.7],
     chaseDistanceM: 12,
-    nozzles: [{ x: 0, y: -0.55, z: 6.5, radiusScale: 0.95 }],
+    nozzles: [
+      { x: 0.0, y: -0.69, z: 6.04, radiusScale: 0.95, depthM: 0.16 },
+    ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
     milThrustMult: 0.92,
@@ -1277,11 +1295,12 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     yOffset: 0,
     wingspanHalfM: 6.61,
     builtCockpit: true,
+    paint: { colour: 0.25, tint: [0.86, 0.93, 1.0] },
     cockpitEye: [0, 0.95, -6.2],
     chaseDistanceM: 16,
     nozzles: [
-      { x: -0.8, y: -1.1, z: 11.3, radiusScale: 1.75 },
-      { x: 0.8, y: -1.1, z: 11.3, radiusScale: 1.75 },
+      { x: -0.72, y: -1.08, z: 11.28, radiusScale: 1.84, depthM: 0.8 },
+      { x: 0.72, y: -1.08, z: 11.28, radiusScale: 1.84, depthM: 0.8 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -1336,8 +1355,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 1.6, -14.5],
     chaseDistanceM: 33,
     nozzles: [
-      { x: -0.87, y: -2.67, z: 17.3, radiusScale: 1.8 },
-      { x: 0.87, y: -2.67, z: 17.3, radiusScale: 1.8 },
+      { x: -0.85, y: -2.69, z: 18.14, radiusScale: 2.19, depthM: 1.1 },
+      { x: 0.85, y: -2.69, z: 18.14, radiusScale: 2.19, depthM: 1.1 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -1393,8 +1412,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 1.0, -3.6],
     chaseDistanceM: 15,
     nozzles: [
-      { x: -0.49, y: -0.94, z: 7.9, radiusScale: 0.92 },
-      { x: 0.49, y: -0.94, z: 7.9, radiusScale: 0.92 },
+      { x: -0.5, y: -0.96, z: 8.23, radiusScale: 0.68, depthM: 0.79 },
+      { x: 0.5, y: -0.96, z: 8.23, radiusScale: 0.68, depthM: 0.79 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -1450,8 +1469,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 1.5, -8.2],
     chaseDistanceM: 25,
     nozzles: [
-      { x: -0.92, y: -1.33, z: 11.6, radiusScale: 1.5 },
-      { x: 0.92, y: -1.33, z: 11.6, radiusScale: 1.5 },
+      { x: -0.91, y: -1.31, z: 12.08, radiusScale: 1.45, depthM: 1.1 },
+      { x: 0.91, y: -1.31, z: 12.08, radiusScale: 1.45, depthM: 1.1 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -1566,7 +1585,7 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 0.75, -3.3],
     chaseDistanceM: 12,
     nozzles: [
-      { x: 0, y: -0.87, z: 7, radiusScale: 0.95 },
+      { x: 0.0, y: -0.87, z: 6.87, radiusScale: 0.97, depthM: 0.43 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -1621,7 +1640,7 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 0.6, -3.6],
     chaseDistanceM: 12,
     nozzles: [
-      { x: 0, y: -1.14, z: 7.2, radiusScale: 1.4 },
+      { x: 0, y: -1.12, z: 6.93, radiusScale: 1.25, depthM: 1.1 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -1730,8 +1749,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 0.6, -5.2],
     chaseDistanceM: 19,
     nozzles: [
-      { x: -0.62, y: -0.6, z: 11.4, radiusScale: 1.1 },
-      { x: 0.62, y: -0.6, z: 11.4, radiusScale: 1.1 },
+      { x: -0.62, y: -1.07, z: 10.55, radiusScale: 1.32, depthM: 0 },
+      { x: 0.62, y: -1.07, z: 10.55, radiusScale: 1.32, depthM: 0 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -1786,8 +1805,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 0.6, -5.2],
     chaseDistanceM: 15.0,
     nozzles: [
-      { x: -1.22, y: -1.38, z: 9.9, radiusScale: 1.25 },
-      { x: 1.22, y: -1.38, z: 9.9, radiusScale: 1.25 },
+      { x: -1.23, y: -1.38, z: 9.62, radiusScale: 1.2, depthM: 0.35 },
+      { x: 1.23, y: -1.38, z: 9.62, radiusScale: 1.2, depthM: 0.35 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -1844,8 +1863,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 0.18, -6.3],
     chaseDistanceM: 15.0,
     nozzles: [
-      { x: -1.15, y: -1.7, z: 8.9, radiusScale: 1.2 },
-      { x: 1.15, y: -1.7, z: 8.9, radiusScale: 1.2 },
+      { x: -1.17, y: -1.7, z: 8.98, radiusScale: 1.42, depthM: 0.66 },
+      { x: 1.17, y: -1.7, z: 8.98, radiusScale: 1.42, depthM: 0.66 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -1902,10 +1921,10 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 0.6, -16.2],
     chaseDistanceM: 36,
     nozzles: [
-      { x: -4.45, y: -3.35, z: 11.4, radiusScale: 1.2 },
-      { x: -2.8, y: -3.35, z: 11.4, radiusScale: 1.2 },
-      { x: 2.8, y: -3.35, z: 11.4, radiusScale: 1.2 },
-      { x: 4.45, y: -3.35, z: 11.4, radiusScale: 1.2 },
+      { x: -4.46, y: -3.34, z: 11.46, radiusScale: 1.62, depthM: 1.1 },
+      { x: -2.81, y: -3.34, z: 11.46, radiusScale: 1.62, depthM: 1.1 },
+      { x: 2.8, y: -3.34, z: 11.47, radiusScale: 1.62, depthM: 1.1 },
+      { x: 4.45, y: -3.34, z: 11.47, radiusScale: 1.62, depthM: 1.1 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -1961,8 +1980,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 0.55, -5],
     chaseDistanceM: 16,
     nozzles: [
-      { x: -1.47, y: -1.02, z: 9.2, radiusScale: 1.2 },
-      { x: 1.47, y: -1.02, z: 9.2, radiusScale: 1.2 },
+      { x: -1.44, y: -0.97, z: 8.93, radiusScale: 1.12, depthM: 1.1 },
+      { x: 1.44, y: -0.97, z: 8.93, radiusScale: 1.12, depthM: 1.1 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -2017,8 +2036,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 0.3, -5.2],
     chaseDistanceM: 14,
     nozzles: [
-      { x: -0.63, y: -0.76, z: 7.1, radiusScale: 0.95 },
-      { x: 0.63, y: -0.76, z: 7.1, radiusScale: 0.95 },
+      { x: -0.62, y: -0.77, z: 7.0, radiusScale: 0.85, depthM: 1.1 },
+      { x: 0.62, y: -0.77, z: 7.0, radiusScale: 0.85, depthM: 1.1 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
@@ -2179,8 +2198,8 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, 0.35, -4.7],
     chaseDistanceM: 15.0,
     nozzles: [
-      { x: -1.17, y: -1.62, z: 9.2, radiusScale: 1.2 },
-      { x: 1.17, y: -1.62, z: 9.2, radiusScale: 1.2 },
+      { x: -1.17, y: -1.61, z: 8.86, radiusScale: 1.12, depthM: 1.1 },
+      { x: 1.17, y: -1.61, z: 8.86, radiusScale: 1.12, depthM: 1.1 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: true,
@@ -2235,7 +2254,9 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     wingspanHalfM: 4.8,
     cockpitEye: [0, -0.05, -3.0],
     chaseDistanceM: 12.6,
-    nozzles: [{ x: 0, y: -0.71, z: 7.2, radiusScale: 1.1 }],
+    nozzles: [
+      { x: 0.0, y: -1.03, z: 6.96, radiusScale: 1.32, depthM: 1.1 },
+    ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
     milThrustMult: 0.93,
@@ -2288,7 +2309,9 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     wingspanHalfM: 4.8,
     cockpitEye: [0, 0.15, -3.0],
     chaseDistanceM: 12.6,
-    nozzles: [{ x: 0, y: -0.51, z: 7.1, radiusScale: 1.1 }],
+    nozzles: [
+      { x: 0.01, y: -0.83, z: 6.98, radiusScale: 1.21, depthM: 1.1 },
+    ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
     milThrustMult: 0.93,
@@ -2343,10 +2366,10 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     cockpitEye: [0, -0.6, -20.5],
     chaseDistanceM: 44,
     nozzles: [
-      { x: -5.9, y: -4.2, z: 11.4, radiusScale: 1.5 },
-      { x: -4.05, y: -4.2, z: 11.4, radiusScale: 1.5 },
-      { x: 4.05, y: -4.2, z: 11.4, radiusScale: 1.5 },
-      { x: 5.9, y: -4.2, z: 11.4, radiusScale: 1.5 },
+      { x: -5.87, y: -4.17, z: 11.1, radiusScale: 1.95, depthM: 0.73 },
+      { x: -4.06, y: -4.17, z: 11.06, radiusScale: 2.0, depthM: 0.69 },
+      { x: 4.06, y: -4.17, z: 11.06, radiusScale: 2.0, depthM: 0.69 },
+      { x: 5.87, y: -4.17, z: 11.1, radiusScale: 1.95, depthM: 0.73 },
     ],
     afterburnerEnabled: true,
     hasThrustVectoring: false,
