@@ -1,4 +1,4 @@
-import { AircraftId, BlocId } from '../types/sim';
+import { AircraftId, BlocId, WarSide } from '../types/sim';
 import type { ShipModelId } from './ShipModels';
 
 export interface BlocFighter {
@@ -274,6 +274,92 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     deckJet: 'fa-18',
     parked: ['a330mrtt', 'c17', 'p3'],
   },
+  india: {
+    id: 'india',
+    name: 'INDIA',
+    short: 'INDIA',
+    members: 'Indian Army, Air Force, Navy, Defence Space and Defence Cyber Agencies',
+    roster: ['rafale', 'su30', 'tejas', 'mirage2000', 'mig29'],
+    fighters: [
+      { glb: 'su30', label: 'SU-30MKI (INDIA)', rwr: '30', hasEscortEw: true },
+      { glb: 'rafale', label: 'RAFALE EH (INDIA)', rwr: 'RF', hasEscortEw: true },
+      { glb: 'tejas', label: 'TEJAS MK1A (INDIA)', rwr: 'TJ' },
+      { glb: 'mirage2000', label: 'MIRAGE 2000I (INDIA)', rwr: 'M2' },
+      { glb: 'mig29', label: 'MIG-29UPG (INDIA)', rwr: '29' },
+    ],
+    awacsLabel: 'A-50EI PHALCON AWACS',
+    uavLabel: 'HERON MK II ISR',
+    strikeDroneLabel: 'HERON TP STRIKE UCAV',
+    raiderDroneLabels: ['HAROP ATTACK DRONE'],
+    c2Label: 'IACCS SWORDFISH RADAR C2',
+    ewLabel: 'SAMYUKTA EW JAMMER',
+    longSamLabel: 'S-400 SUDARSHAN BATTERY',
+    longSamRangeM: 21500,
+    medSamLabels: ['MRSAM (BARAK-8) BATTERY', 'AKASH BATTERY'],
+    medSamRangeM: 14200,
+    shoradLabels: ['TUNGUSKA GUN-MISSILE SYSTEM', 'SPYDER MISSILE CARRIER'],
+    lowShieldLabel: 'AKASH POINT DEFENCE',
+    highShieldLabel: 'S-400 SHIELD BATTERY',
+    missileForce: ['PRITHVI-II MISSILE LAUNCHER'],
+    tanks: ['T-90S BHISHMA TANK', 'T-72M1 AJEYA TANK'],
+    ships: {
+      destroyer: [{ label: 'INS VISAKHAPATNAM DESTROYER', model: 'visakhapatnam' }, { label: 'INS RAJPUT-CLASS DESTROYER', model: 'kresta' }],
+      frigate: [{ label: 'NILGIRI-CLASS FRIGATE', model: 'visakhapatnam' }, { label: 'TALWAR-CLASS FRIGATE', model: 'gorshkov' }],
+      landing: [{ label: 'INS JALASHWA LANDING SHIP' }],
+      carrier: [{ label: 'INS VIKRANT CARRIER', model: 'carrier_vikrant' }, { label: 'INS VIKRAMADITYA CARRIER', model: 'carrier_baku' }],
+      attackSub: [{ label: 'KALVARI-CLASS SUBMARINE', model: 'type214' }, { label: 'SINDHUGHOSH-CLASS SUBMARINE', model: 'kilo' }],
+    },
+    war: {
+      rockets: ['PINAKA ROCKET LAUNCHER', 'BM-21 GRAD ROCKET LAUNCHER'], ballistic: ['PRITHVI-II MISSILE LAUNCHER', 'PRALAY MISSILE LAUNCHER'], manpad: 'IGLA-S MISSILE TEAM', flak: 'L/70 FLAK GUN',
+      ifv: ['BMP-2 SARATH FIGHTING VEHICLE'], truck: ['STALLION SUPPLY TRUCK'], missileBoat: [{ label: 'VEER-CLASS MISSILE BOAT', model: 'corvette' }], seaDrone: [{ label: 'MATANGI SEA DRONE' }],
+      uuv: 'JALKAPI UNDERWATER DRONE', recon: ['HERON SPOTTER DRONE'], attackHelo: ['AH-64E APACHE (INDIA)', 'MI-35 AKBAR (INDIA)'], transportHelo: ['MI-17V5 TRANSPORT HELICOPTER'], loyal: 'CATS WARRIOR',
+    },
+    submarine: { label: 'INS ARIHANT SUBMARINE', model: 'borei' },
+    deckJet: 'mig-29',
+    parked: ['c17', 'c17'],
+  },
+  pakistan: {
+    id: 'pakistan',
+    name: 'PAKISTAN',
+    short: 'PAKISTAN',
+    members: 'Pakistan Army, Air Force, Navy, SUPARCO satellites and Cyber Command',
+    roster: ['j10c', 'jf17', 'f16', 'f16a'],
+    fighters: [
+      { glb: 'j10c', label: 'J-10CE (PAKISTAN)', rwr: '10', hasEscortEw: true },
+      { glb: 'jf17', label: 'JF-17C BLOCK III (PAKISTAN)', rwr: 'JF', hasEscortEw: true },
+      { glb: 'f16', label: 'F-16C (PAKISTAN)', rwr: '16' },
+      { glb: 'f16a', label: 'F-16A MLU (PAKISTAN)', rwr: '16' },
+    ],
+    awacsLabel: 'SAAB 2000 ERIEYE AWACS',
+    uavLabel: 'WING LOONG II ISR',
+    strikeDroneLabel: 'AKINCI STRIKE UCAV',
+    raiderDroneLabels: ['YIHA-III ATTACK DRONE'],
+    c2Label: 'YLC-8E ANTI-STEALTH C2',
+    ewLabel: 'CHL-906 EW JAMMER',
+    longSamLabel: 'HQ-9BE LONG-RANGE BATTERY',
+    longSamRangeM: 20500,
+    medSamLabels: ['LY-80 (HQ-16) BATTERY', 'HQ-2 BATTERY (PAKISTAN)'],
+    medSamRangeM: 13800,
+    shoradLabels: ['FM-90 (CROTALE) MISSILE CARRIER', 'OERLIKON GUN SYSTEM'],
+    lowShieldLabel: 'HQ-11 POINT DEFENCE',
+    highShieldLabel: 'HQ-9BE SHIELD BATTERY',
+    missileForce: ['GHAZNAVI MISSILE LAUNCHER', 'FATAH-II MISSILE LAUNCHER'],
+    tanks: ['AL-KHALID-I TANK', 'T-80UD TANK'],
+    ships: {
+      destroyer: [{ label: 'PNS TUGHRIL FRIGATE', model: 'type054a' }],
+      frigate: [{ label: 'PNS BABUR FRIGATE', model: 'steregushchiy' }, { label: 'ZULFIQUAR-CLASS FRIGATE', model: 'jiangwei' }],
+      landing: [{ label: 'PNS MOAWIN FLEET TANKER', model: 'tanker' }],
+      attackSub: [{ label: 'PNS HANGOR SUBMARINE', model: 'sinpo' }, { label: 'AGOSTA 90B SUBMARINE', model: 'type214' }],
+    },
+    war: {
+      rockets: ['SH-15 HOWITZER', 'M109 HOWITZER', 'A-100 ROCKET LAUNCHER'], ballistic: ['FATAH-II MISSILE LAUNCHER', 'GHAZNAVI MISSILE LAUNCHER', 'SHAHEEN-I MISSILE LAUNCHER'], manpad: 'ANZA MK-III MISSILE TEAM', flak: 'TYPE 59 FLAK GUN',
+      ifv: ['TALHA TROOP CARRIER'], truck: ['ARMY SUPPLY TRUCK', 'MAXXPRO TROOP CAR'], missileBoat: [{ label: 'AZMAT-CLASS MISSILE BOAT', model: 'type022' }], seaDrone: [{ label: 'FAST ATTACK SEA DRONE' }],
+      uuv: 'UNDERWATER ATTACK DRONE', recon: ['BAYRAKTAR TB2 SPOTTER DRONE', 'WING LOONG II SPOTTER DRONE'], attackHelo: ['Z-10ME ATTACK HELICOPTER', 'MI-35M HIND'], transportHelo: ['MI-17 TRANSPORT HELICOPTER'], loyal: 'SHAHPAR-III',
+    },
+    submarine: { label: 'PNS KHALID SUBMARINE', model: 'type214' },
+    deckJet: 'jf-17',
+    parked: ['p3', 'a330mrtt'],
+  },
 };
 
 /** The class of ship for the n-th vessel of its kind. */
@@ -282,9 +368,14 @@ export function shipOf(side: BlocId, kind: keyof BlocConfig['ships'], n = 0): Sh
   return list[n % list.length];
 }
 
-export const BLOC_IDS = Object.keys(BLOCS) as BlocId[];
+/** India v Pakistan is a war of its own, with its own maps and missions. */
+export const WAR_SIDES: WarSide[] = ['india', 'pakistan'];
+export const isWarSide = (id: BlocId): id is WarSide => id === 'india' || id === 'pakistan';
+/** The sides of the world war. */
+export const BLOC_IDS = (Object.keys(BLOCS) as BlocId[]).filter((id) => !isWarSide(id));
 
 /** The enemy to face when the chosen one turns out to be the player's own side. */
 export function rivalOf(side: BlocId): BlocId {
+  if (isWarSide(side)) return side === 'india' ? 'pakistan' : 'india';
   return side === 'russia' ? 'nato' : 'russia';
 }

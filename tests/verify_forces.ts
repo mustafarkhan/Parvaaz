@@ -4,7 +4,7 @@ import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { BLOCS, BLOC_IDS, shipOf } from '../src/combat/Blocs';
 import { DifficultyId } from '../src/combat/Difficulty';
-import { MISSION_SCENARIOS } from '../src/combat/Missions';
+import { WORLD_MISSIONS as MISSION_SCENARIOS } from '../src/combat/Missions';
 import { TacticalDirector } from '../src/combat/TacticalDirector';
 import { hiddenUnderwater } from '../src/combat/WarForces';
 import { F22FlightModel } from '../src/physics/F22FlightModel';

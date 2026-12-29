@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { arcPoint, ArcKind, ORBIT_M } from '../src/combat/FlightProfile';
-import { MISSION_SCENARIOS } from '../src/combat/Missions';
+import { WORLD_MISSIONS as MISSION_SCENARIOS } from '../src/combat/Missions';
 import { BattleNetwork } from '../src/combat/Network';
 import { STRIKES } from '../src/combat/StrikeCommand';
 import { SeasonId, TheaterId, TimeId } from '../src/types/sim';

@@ -22,11 +22,11 @@ import {
   STBN_TEXTURE_WIDTH,
 } from '@takram/three-geospatial';
 import { BlocId, QualityTier, SeasonId, TheaterConfig, TheaterId, TimeId, WeatherId } from '../types/sim';
-import { castTerrainShadows, getRealTerrain, loadRealTerrain, sampleHeights } from './RealTerrain';
+import { castTerrainShadows, flyFrom, getRealTerrain, loadRealTerrain, sampleHeights } from './RealTerrain';
 import { Forest } from './Forest';
 import { baseRunway, carrierRunway, createRunwaySurface, createUsDeckPaint, createWires, RunwayLights } from './Airfields';
 import { Runway } from './Runway';
-import { BASE_PAD, battleLayout, BattleLayout } from './BattleLayout';
+import { BASE_PAD, battleLayout, BattleLayout, isWarTheater } from './BattleLayout';
 import { BASE_PLAN, BASE_VEHICLES, isSceneryAtEnemyBase } from './BasePlan';
 import { createBaseGrounds, createStructure } from './StructureKit';
 import { BaseSite } from './BaseSite';
@@ -118,7 +118,98 @@ export const THEATERS: Record<TheaterId, TheaterConfig> = {
     spawnHeadingDeg: 350,
     spawnSpeedMps: 250,
   },
+  poonch: {
+    id: 'poonch',
+    name: 'LINE OF CONTROL // PIR PANJAL',
+    subtitle: 'Rajouri, Poonch and Rawalakot from measured elevation',
+    tag: 'MOUNTAIN WAR',
+    description: 'Steep valleys either side of the Line of Control, with the Pir Panjal range above them.',
+    latitudeDeg: 33.62,
+    longitudeDeg: 74.05,
+    worldSizeM: 64000,
+    waterLevelM: 120,
+    cloudAltitudeM: 4600,
+    cloudCoverage: 0.4,
+    fogDensity: 2.8e-05,
+    sunElevationDeg: 26,
+    sunAzimuthDeg: 140,
+    skyZenith: [0.07, 0.23, 0.54],
+    skyHorizon: [0.60, 0.72, 0.86],
+    hazeColor: [0.66, 0.75, 0.86],
+    spawnPos: [0, 3600, 4600],
+    spawnHeadingDeg: 315,
+    spawnSpeedMps: 260,
+  },
+  sialkot: {
+    id: 'sialkot',
+    name: 'SIALKOT PLAIN // CHENAB AND TAWI',
+    subtitle: 'Jammu and Sialkot, the great tank country of 1965 and 1971',
+    tag: 'ARMOUR COUNTRY',
+    description: 'Flat farmland, canals and villages between two rivers, with the first hills to the north.',
+    latitudeDeg: 32.612,
+    longitudeDeg: 74.6,
+    worldSizeM: 64000,
+    waterLevelM: 120,
+    cloudAltitudeM: 2300,
+    cloudCoverage: 0.36,
+    fogDensity: 3.2e-05,
+    sunElevationDeg: 26,
+    sunAzimuthDeg: 140,
+    skyZenith: [0.09, 0.25, 0.54],
+    skyHorizon: [0.70, 0.74, 0.78],
+    hazeColor: [0.74, 0.76, 0.76],
+    spawnPos: [0, 1700, 4600],
+    spawnHeadingDeg: 315,
+    spawnSpeedMps: 260,
+  },
+  thar: {
+    id: 'thar',
+    name: 'THAR DESERT // LONGEWALA',
+    subtitle: 'Sand ridges around Longewala, on the Rajasthan and Sindh border',
+    tag: 'DESERT WAR',
+    description: 'Long dunes, few roads and nowhere to hide. Every column shows for miles.',
+    latitudeDeg: 27.45,
+    longitudeDeg: 70.17,
+    worldSizeM: 64000,
+    waterLevelM: 120,
+    cloudAltitudeM: 3300,
+    cloudCoverage: 0.14,
+    fogDensity: 2.6e-05,
+    sunElevationDeg: 26,
+    sunAzimuthDeg: 140,
+    skyZenith: [0.11, 0.27, 0.55],
+    skyHorizon: [0.86, 0.72, 0.52],
+    hazeColor: [0.84, 0.72, 0.55],
+    spawnPos: [0, 1700, 4600],
+    spawnHeadingDeg: 315,
+    spawnSpeedMps: 260,
+  },
+  sircreek: {
+    id: 'sircreek',
+    name: 'ARABIAN SEA // SIR CREEK',
+    subtitle: 'The Indus delta, Sir Creek and the coast of Kutch',
+    tag: 'SEA, COAST AND CREEKS',
+    description: 'Mudflats and tidal creeks open into the Arabian Sea, with the fleets off shore.',
+    latitudeDeg: 23.52,
+    longitudeDeg: 68.32,
+    worldSizeM: 64000,
+    waterLevelM: 120,
+    cloudAltitudeM: 1900,
+    cloudCoverage: 0.4,
+    fogDensity: 2.6e-05,
+    sunElevationDeg: 26,
+    sunAzimuthDeg: 140,
+    skyZenith: [0.06, 0.25, 0.58],
+    skyHorizon: [0.62, 0.77, 0.88],
+    hazeColor: [0.66, 0.78, 0.88],
+    spawnPos: [600, 1400, 5800],
+    spawnHeadingDeg: 315,
+    spawnSpeedMps: 260,
+  },
 };
+
+/** Which set of ground, houses and sea a theatre is drawn with: 0 mountain, 1 desert, 2 warm coast and plain. */
+const BIOME: Record<TheaterId, 0 | 1 | 2> = { alpine: 0, canyon: 1, pacific: 2, poonch: 0, sialkot: 2, thar: 1, sircreek: 2 };
 
 // CPU Height Matcher (Identical to GLSL quintic noised + Swiss ridgedMacro)
 function hash12(ix: number, iz: number): number {
@@ -181,7 +272,8 @@ function ridgedMacroCpu(px: number, pz: number, octaves: number): number {
 export function sampleTheaterTerrainHeight(theaterId: TheaterId, x: number, z: number): number {
   const real = getRealTerrain(theaterId);
   if (real) return sampleHeights(real.heights, x, z);
-  if (theaterId === 'alpine') {
+  const biome = BIOME[theaterId];
+  if (biome === 0) {
     const s = 0.00018;
     const ridge = ridgedMacroCpu(x * s + 3.1, z * s - 1.7, 5);
     const gorgeCenter = Math.sin(z * 0.00024) * 2100 + Math.cos(z * 0.00009) * 1400;
@@ -189,7 +281,7 @@ export function sampleTheaterTerrainHeight(theaterId: TheaterId, x: number, z: n
     return 185 + ridge * 2850 * (0.13 + 0.87 * gorgeCut);
   }
 
-  if (theaterId === 'canyon') {
+  if (biome === 1) {
     const s = 0.00022;
     const raw = ridgedMacroCpu(x * s - 4.4, z * s + 2.3, 5);
     const riverX = Math.sin(z * 0.00032) * 1650 + Math.sin(z * 0.00011) * 1200;
@@ -460,6 +552,7 @@ export class TheaterWorld {
     this.terrainUniforms = {
       uCenterXZ: { value: new THREE.Vector2(0, 0) },
       uBiome: { value: 0 },
+      uGround: { value: 0 },
       uWaterLevel: { value: this.currentTheater.waterLevelM },
       uSunDir: { value: this.sunDirection.clone() },
       uViewMatrix: { value: camera.matrixWorldInverse.clone() },
@@ -764,7 +857,7 @@ export class TheaterWorld {
     // Light from the blue sky and off the ground fills the undersides of the clouds; under a storm they stay dark.
     const heavy = w.lightning || (w.rain ?? 0) > 0.5;
     this.cloudsEffect.skyLightScale = heavy ? 0.6 : 1.7;
-    this.cloudsEffect.groundBounceScale = heavy ? 1 : this.season === 'winter' && cfg.id === 'alpine' ? 6 : 4.5;
+    this.cloudsEffect.groundBounceScale = heavy ? 1 : this.season === 'winter' && BIOME[cfg.id] === 0 ? 6 : 4.5;
 
     // Mist is lit by the whole sky: grey by day, warmer and darker with a low sun, blue under the moon.
     const high = THREE.MathUtils.smoothstep(this.sunElevationDeg, 1, 22);
@@ -856,6 +949,7 @@ export class TheaterWorld {
   }
 
   public applyTheater(id: TheaterId): TheaterConfig {
+    flyFrom(this.side);
     this.currentTheater = THEATERS[id];
     const cfg = this.currentTheater;
 
@@ -863,8 +957,14 @@ export class TheaterWorld {
     this.cloudsEffect.cloudLayers[0].height = 950;
     this.cloudsEffect.cloudLayers[1].height = 1400;
 
-    const biomeIndex = id === 'alpine' ? 0 : id === 'canyon' ? 1 : 2;
-    this.terrainUniforms.uBiome.value = biomeIndex;
+    this.terrainUniforms.uBiome.value = BIOME[id];
+    this.terrainUniforms.uGround.value = id === 'thar' ? 1 : id === 'sircreek' ? 2 : 0;
+    // Sir Creek's mudflats lie only a metre or two above the tide. From high up the depth buffer cannot tell the two
+    // apart, so there the water is counted as a few steps farther away and the land always wins.
+    const water = this.waterMesh.material as THREE.Material;
+    water.polygonOffset = id === 'sircreek';
+    water.polygonOffsetFactor = 0;
+    water.polygonOffsetUnits = 4;
     const real = getRealTerrain(id);
     this.terrainUniforms.uReal.value = Boolean(real);
     this.terrainUniforms.tHeight.value = real?.heightTexture ?? null;
@@ -872,7 +972,7 @@ export class TheaterWorld {
     this.terrainUniforms.tLandNormal.value = real?.normalTexture ?? null;
     this.terrainUniforms.uWaterLevel.value = cfg.waterLevelM;
     this.waterMesh.position.y = cfg.waterLevelM;
-    this.layout = real?.layout ?? battleLayout(id, this.sampleHeight, cfg.waterLevelM);
+    this.layout = real?.layout ?? battleLayout(id, this.sampleHeight, cfg.waterLevelM, this.side === 'pakistan' && isWarTheater(id));
 
     this.towns.setTheater(real ? getTowns(id) : undefined, this.layout, this.sampleHeight, cfg.waterLevelM);
     this.applyConditions();

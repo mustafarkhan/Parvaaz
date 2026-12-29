@@ -48,9 +48,45 @@
           <div><kbd>I</kbd> Radar Mode • <kbd>O</kbd> Launch Decoy • <kbd>P</kbd> Dazzle Spy Satellite</div>
           <div><kbd>6</kbd> Drop Sonobuoy • <kbd>7</kbd> Drop Torpedo (over the sea)</div>
           <div><kbd>[</kbd><kbd>]</kbd><kbd>\</kbd> Change Left / Centre / Right Cockpit Display</div>
+          <div><kbd>-</kbd> Choose Cyber Attack • <kbd>=</kbd> Start It, or Throw an Intruder Out (India v Pakistan)</div>
           <div><kbd>Tab</kbd> Next Target • <kbd>X</kbd> Chaff/Flares • <kbd>R</kbd> Rearm</div>
-          <div>Towns and roads © OpenStreetMap contributors • Land: Sentinel-2 cloudless by EOX • Earth: NASA Blue Marble</div>
+          <div>Towns and roads © OpenStreetMap contributors • Overture Maps • Land: Sentinel-2 cloudless by EOX, ESA WorldCover 2021 • Borders: Natural Earth • Earth: NASA Blue Marble</div>
         </div>
+      </div>
+
+      <div id="cyber-panel" class="cyber-panel hidden"></div>
+
+      <!-- India v Pakistan: the whole war on one map -->
+      <div id="war-room" class="war-room hidden">
+        <header>
+          <div>
+            <span class="ac-tag">PARVAAZ // WAR ROOM</span>
+            <h1>INDIA v PAKISTAN</h1>
+            <div id="war-state" class="war-state"></div>
+          </div>
+          <div id="war-sides" class="war-sides"></div>
+        </header>
+        <section class="war-fronts">
+          <div class="blade-header">FIVE FRONTS</div>
+          <div id="war-domains"></div>
+        </section>
+        <section class="war-map-box">
+          <canvas id="war-map"></canvas>
+          <div class="war-legend">
+            <span>▲ AIR BASE</span><span>□ NAVAL PORT</span><span>○ LAUNCH SITE</span><span>● CAPITAL</span><span>··· LINE OF CONTROL</span>
+          </div>
+          <p class="war-note">A fictional war. Borders follow Natural Earth, which shows who runs a place today and takes no side in any claim.</p>
+        </section>
+        <section class="war-list">
+          <div class="blade-header">MISSIONS</div>
+          <div id="war-missions"></div>
+          <button id="war-brief" class="ac-sortie-btn"><span>GO TO THE BRIEFING</span></button>
+          <div class="war-foot">
+            <button id="war-restart" class="ac-pill">START THIS WAR AGAIN</button>
+            <button id="war-leave" class="ac-pill">BACK TO THE HANGAR</button>
+          </div>
+          <div id="war-tally" class="war-tally"></div>
+        </section>
       </div>
 
       <!-- ACE COMBAT 7 x DCS 3D INTERACTIVE HANGAR, ARMORY & C4ISR BRIEFING [M] -->
@@ -141,6 +177,8 @@
         <!-- Right Blade: Theater, OpFor Coalition/ADS, NCW Operation & Battlespace Map -->
         <aside class="hangar-right-blade">
           <div class="blade-header">02 // WHERE, AGAINST WHOM &amp; WHICH MISSION</div>
+          <div id="war-pills" class="coalition-tabs wars"></div>
+          <button id="btn-war-room" class="war-room-btn hidden">OPEN THE WAR ROOM</button>
           <div id="theater-list" class="theater-pills"></div>
 
           <div class="opfor-row">

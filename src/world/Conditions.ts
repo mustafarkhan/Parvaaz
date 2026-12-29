@@ -78,6 +78,32 @@ const LAND: Record<TheaterId, Record<SeasonId, { snowLineM: number; snow: number
     autumn: { snowLineM: 9000, snow: 0, look: [0, 0.6, 0] },
     winter: { snowLineM: 9000, snow: 0, look: [0, 0, 0.5] },
   },
+  // The Pir Panjal range: snow on the heights from autumn, down to the villages in winter.
+  poonch: {
+    spring: { snowLineM: 2500, snow: 0.9, look: [0, 1, 0] },
+    summer: { snowLineM: 9000, snow: 0, look: [0, 0.5, 0] },
+    autumn: { snowLineM: 2900, snow: 0.7, look: [0.7, 0, 0.4] },
+    winter: { snowLineM: 1300, snow: 0.95, look: [0, 0, 0.3] },
+  },
+  // Wheat is green in spring and winter, and the fields are bare before the monsoon.
+  sialkot: {
+    spring: { snowLineM: 9000, snow: 0, look: [0, 0.8, 0] },
+    summer: { snowLineM: 9000, snow: 0, look: [0, 0.2, 0.3] },
+    autumn: { snowLineM: 9000, snow: 0, look: [0.2, 0, 0.5] },
+    winter: { snowLineM: 9000, snow: 0, look: [0, 0.4, 0] },
+  },
+  thar: {
+    spring: { snowLineM: 9000, snow: 0, look: [0, 0, 0.6] },
+    summer: { snowLineM: 9000, snow: 0, look: [0, 0, 0.8] },
+    autumn: { snowLineM: 9000, snow: 0, look: [0, 0.2, 0] },
+    winter: { snowLineM: 9000, snow: 0, look: [0, 0, 0] },
+  },
+  sircreek: {
+    spring: { snowLineM: 9000, snow: 0, look: [0, 0, 1] },
+    summer: { snowLineM: 9000, snow: 0, look: [0, 0.4, 0] },
+    autumn: { snowLineM: 9000, snow: 0, look: [0, 0.3, 0] },
+    winter: { snowLineM: 9000, snow: 0, look: [0, 0, 0.7] },
+  },
 };
 
 export function setLand(id: TheaterId, season: SeasonId, w: WeatherProfile): void {
@@ -90,7 +116,7 @@ export function setLand(id: TheaterId, season: SeasonId, w: WeatherProfile): voi
 }
 
 /** Hours before or after noon at which "day" is set in each theatre, as the turn of the Earth in degrees. */
-const DAY_TURN: Record<TheaterId, number> = { alpine: -46, canyon: 58, pacific: -58 };
+const DAY_TURN: Record<TheaterId, number> = { alpine: -46, canyon: 58, pacific: -58, poonch: -44, sialkot: 46, thar: 52, sircreek: -50 };
 
 /** Where the sun stands: compass direction and height, for a latitude, season and time of day. */
 export function sunPosition(id: TheaterId, latitudeDeg: number, season: SeasonId, time: TimeId): { azimuthDeg: number; elevationDeg: number } {
@@ -167,6 +193,9 @@ export function weatherFor(weather: WeatherId, id: TheaterId, season: SeasonId):
   if (id === 'alpine' && season === 'winter') {
     return { ...w, label: 'BLIZZARD', summary: 'Driving snow and hard gusts. You see a few kilometres, and heat seekers hardly work.', rain: 0, snow: 1, lightning: false, sun: 0.2, sky: 0.8, fogPerM: 0.00021, fogHeightM: 2600, gustMps: 6.5, heatRange: 0.4, opticalRange: 0.3 };
   }
+  if (id === 'poonch' && season === 'winter') return { ...w, label: 'SNOWSTORM', summary: 'Snow and hard gusts over the passes. Heat seekers hardly work.', rain: 0, snow: 0.9, lightning: false, sky: 0.75, fogPerM: 0.00016, fogHeightM: 2600, gustMps: 6, heatRange: 0.45, opticalRange: 0.35 };
+  if (id === 'thar' && season !== 'winter') return { ...w, label: 'SANDSTORM', summary: 'The dunes are in the air. Radar works, cameras and heat seekers hardly do.', coverage: 0.4, cloudDropM: 100, rain: 0, dust: 1, lightning: false, sun: 0.42, sky: 0.8, fogPerM: 0.0002, fogHeightM: 900, gustMps: 6, heatRange: 0.45, opticalRange: 0.25 };
+  if (id === 'sircreek' && (season === 'summer' || season === 'autumn')) return { ...w, label: 'CYCLONE', summary: 'Heavy seas, driving rain and violent gusts off the Arabian Sea.', coverage: 0.95, fogPerM: 0.00009, gustMps: 7.5, sea: 2.1, heatRange: 0.4, opticalRange: 0.4 };
   if (id === 'canyon' && (season === 'spring' || season === 'summer')) {
     return { ...w, label: 'DUST STORM', summary: 'A wall of sand fills the canyons. Fly above it, or blind through it on radar.', coverage: 0.55, cloudDropM: 200, rain: 0, dust: 1, lightning: season === 'summer', sun: 0.42, sky: 0.8, fogPerM: 0.00019, fogHeightM: 900, gustMps: 6, heatRange: 0.45, opticalRange: 0.25 };
   }

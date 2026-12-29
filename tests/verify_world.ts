@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BLOC_IDS, BLOCS, rivalOf } from '../src/combat/Blocs';
-import { MISSION_SCENARIOS } from '../src/combat/Missions';
+import { WORLD_MISSIONS as MISSION_SCENARIOS } from '../src/combat/Missions';
 import { TacticalDirector } from '../src/combat/TacticalDirector';
 import { PLAYABLE_AIRCRAFT } from '../src/aircraft/AircraftRegistry';
 import { F22FlightModel } from '../src/physics/F22FlightModel';

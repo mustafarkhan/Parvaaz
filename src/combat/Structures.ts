@@ -42,6 +42,8 @@ const SHOW_M = 42000;
 export class Structures {
   private ruins: THREE.Object3D[] = [];
   private readonly lost = new Set<StructureType>();
+  /** Seconds left for what a cyber attack has switched off. The building itself still stands. */
+  private readonly cut = new Map<StructureType, number>();
   private hinted = false;
 
   constructor(private readonly d: TacticalDirector) {}
@@ -50,6 +52,7 @@ export class Structures {
     for (const r of this.ruins) r.removeFromParent();
     this.ruins = [];
     this.lost.clear();
+    this.cut.clear();
     this.hinted = false;
   }
 
@@ -78,9 +81,29 @@ export class Structures {
     }
   }
 
-  /** The buildings in a stage's targets become its objectives, even though they have stood there all along. */
+  /** Out of action: destroyed, or switched off for now. */
   public isLost(type: StructureType): boolean {
+    return this.lost.has(type) || this.cut.has(type);
+  }
+
+  public isDestroyed(type: StructureType): boolean {
     return this.lost.has(type);
+  }
+
+  /** A cyber attack: what the building does for the enemy stops for a while. */
+  public cutOff(type: StructureType, seconds: number): void {
+    this.cut.set(type, Math.max(seconds, this.cut.get(type) ?? 0));
+  }
+
+  public cutSecondsLeft(type: StructureType): number {
+    return this.cut.get(type) ?? 0;
+  }
+
+  public tickCuts(dt: number): void {
+    for (const [type, left] of this.cut) {
+      if (left > dt) this.cut.set(type, left - dt);
+      else this.cut.delete(type);
+    }
   }
 
   /** What is left of a weapon's punch after concrete and rock. */
@@ -128,7 +151,7 @@ export class Structures {
 
   /** How well enemy radars work: a dead power station leaves them on generators. */
   public get radarPower(): number {
-    return this.lost.has('power') ? 0.72 : 1;
+    return this.isLost('power') ? 0.72 : 1;
   }
 
   /** Far-off buildings are not drawn, and their soft shadows disappear earlier still. */

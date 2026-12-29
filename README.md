@@ -46,6 +46,16 @@ Pick your side and your enemy in the hangar. Each side brings its own jets, miss
 
 Time of day (dawn, day, golden hour, dusk, night) and weather (clear, fair, overcast, storm, fog) can be set for any mission. Cloud and rain shorten the reach of heat seekers and cameras, storms shake the jet, and **5** switches night vision on. Missions are in `src/combat/Missions.ts`; most have a goal that wins them, and the drone attack can be lost.
 
+### India v Pakistan
+
+A war of its own, chosen in the hangar and playable from either country. It is fiction; the ground is real.
+
+- **Four fronts**, 64 km across, from open data: the Line of Control at Poonch, the plain between Sialkot and Jammu, the Thar desert at Longewala, and the coast at Sir Creek.
+- **Ten missions** across army, air force, navy, space and cyber. The war room shows them on a map of the subcontinent. Winning a domain helps in every later mission, a defeat brings one more enemy fighter, and three domains open the last battle. Each country's war is saved in the browser.
+- **Cyber cell:** `-` chooses an attack and `=` starts it, or throws out an intruder. It can cut the command network, blind radars, jam a satellite or wreck a building from within 22 km. Every attack raises the trace, and at 100 the cell is locked out for a while.
+
+The missions are in `src/combat/IndoPakMissions.ts`, the running war in `src/combat/IndoPakWar.ts` and the cyber cell in `src/combat/CyberOps.ts`. Borders come from Natural Earth and show who runs a place today; they take no side in any claim.
+
 ### War on land, at sea and under it
 
 - **Ground:** tanks fight tanks, convoys drive to the front, rocket artillery and ballistic missile launchers fire at your bases. Flak bursts at your height up to 3.6 km, and soldiers with shoulder-launched missiles fire without any radar warning.
@@ -105,6 +115,7 @@ Hits break what is nearest the burst: engine, hydraulics, either wing, radar or 
 | `5` | Night vision |
 | `6` | Drop a sonobuoy (12) |
 | `7` | Drop a homing torpedo (3) |
+| `-` `=` | Choose a cyber attack, and start it or throw out an intruder (India v Pakistan) |
 | `P` | Dazzle the hostile reconnaissance satellite |
 | `[` `]` `\` | Change the left, centre and right cockpit display |
 

@@ -3,6 +3,33 @@ import { land, LAND_GLSL } from '../world/Conditions';
 import * as THREE from 'three';
 import { daylight } from '../world/Conditions';
 
+const REAL_ELEVATION_GLSL = /* glsl */ `
+  int mirrorTexel(int i) {
+    int p = i & 4095;
+    return p < 2048 ? p : 4095 - p;
+  }
+
+  vec4 splineWeights(float f) {
+    float f2 = f * f, f3 = f2 * f, g = 1.0 - f;
+    return vec4(g * g * g, 3.0 * f3 - 6.0 * f2 + 4.0, -3.0 * f3 + 3.0 * f2 + 3.0 * f + 1.0, f3);
+  }
+
+  // Measured elevation, cubic B-spline filtered. Must match sampleHeights in RealTerrain.ts.
+  float realElevation(vec2 xz) {
+    vec2 g = xz / 31.25 + 1023.5;
+    ivec2 i = ivec2(floor(g));
+    vec4 wx = splineWeights(g.x - floor(g.x)), wz = splineWeights(g.y - floor(g.y));
+    float sum = 0.0;
+    for (int j = 0; j < 4; j++) {
+      int z = mirrorTexel(i.y - 1 + j);
+      sum += wz[j] * dot(wx, vec4(
+        texelFetch(tHeight, ivec2(mirrorTexel(i.x - 1), z), 0).r, texelFetch(tHeight, ivec2(mirrorTexel(i.x), z), 0).r,
+        texelFetch(tHeight, ivec2(mirrorTexel(i.x + 1), z), 0).r, texelFetch(tHeight, ivec2(mirrorTexel(i.x + 2), z), 0).r));
+    }
+    return sum / 36.0;
+  }
+`;
+
 /**
  * Vertex-Only Terrain Height Function (6 octaves on a 240x240 radial clipmap = ~0.2ms GPU time!).
  * Fragment shader uses hardware-mipmapped anisotropic PBR textures instead of per-pixel math loops,
@@ -59,30 +86,7 @@ export const GLSL_TERRAIN_HEIGHT_LIB = /* glsl */ `
   uniform highp sampler2D tHeight;
   uniform bool uReal;
 
-  int mirrorTexel(int i) {
-    int p = i & 4095;
-    return p < 2048 ? p : 4095 - p;
-  }
-
-  vec4 splineWeights(float f) {
-    float f2 = f * f, f3 = f2 * f, g = 1.0 - f;
-    return vec4(g * g * g, 3.0 * f3 - 6.0 * f2 + 4.0, -3.0 * f3 + 3.0 * f2 + 3.0 * f + 1.0, f3);
-  }
-
-  // Measured elevation, cubic B-spline filtered. Must match sampleHeights in RealTerrain.ts.
-  float realElevation(vec2 xz) {
-    vec2 g = xz / 31.25 + 1023.5;
-    ivec2 i = ivec2(floor(g));
-    vec4 wx = splineWeights(g.x - floor(g.x)), wz = splineWeights(g.y - floor(g.y));
-    float sum = 0.0;
-    for (int j = 0; j < 4; j++) {
-      int z = mirrorTexel(i.y - 1 + j);
-      sum += wz[j] * dot(wx, vec4(
-        texelFetch(tHeight, ivec2(mirrorTexel(i.x - 1), z), 0).r, texelFetch(tHeight, ivec2(mirrorTexel(i.x), z), 0).r,
-        texelFetch(tHeight, ivec2(mirrorTexel(i.x + 1), z), 0).r, texelFetch(tHeight, ivec2(mirrorTexel(i.x + 2), z), 0).r));
-    }
-    return sum / 36.0;
-  }
+  ${REAL_ELEVATION_GLSL}
 
   float sampleBiomeElevation(int biome, vec2 xz, int octaves) {
     if (biome == 0) {
@@ -135,6 +139,8 @@ export const FOREST_MASK_GLSL = /* glsl */ `
 export interface TerrainUniforms {
   uCenterXZ: { value: THREE.Vector2 };
   uBiome: { value: number };
+  /** What open ground is made of: 0 as the biome has it, 1 drifting sand, 2 tidal mud and salt. */
+  uGround: { value: number };
   uWaterLevel: { value: number };
   uSunDir: { value: THREE.Vector3 };
   uViewMatrix: { value: THREE.Matrix4 };
@@ -271,6 +277,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uCenterXZ = uniforms.uCenterXZ;
     shader.uniforms.uBiome = uniforms.uBiome;
+    shader.uniforms.uGround = uniforms.uGround;
     shader.uniforms.uWaterLevel = uniforms.uWaterLevel;
     shader.uniforms.uSunDir = uniforms.uSunDir;
     shader.uniforms.uViewMatrix = uniforms.uViewMatrix;
@@ -296,6 +303,8 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
         #include <common>
         uniform vec2 uCenterXZ;
         uniform int uBiome;
+        uniform int uGround;
+        uniform float uWaterLevel;
         varying vec3 vTerrainWorldPos;
         varying vec3 vMacroWorldNormal;
         ${GLSL_TERRAIN_HEIGHT_LIB}
@@ -313,6 +322,8 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
         float hC, hX, hZ;
         if (uReal) {
           hC = hX = hZ = realElevation(worldXZ);
+          // Far away, creeks are narrower than this grid. Bridge them here and cut them out again pixel by pixel.
+          if (uGround == 2 && hC > uWaterLevel - 14.0) hC = hX = hZ = max(hC, uWaterLevel + 0.8);
         } else {
           hC = sampleBiomeElevation(uBiome, worldXZ, 6);
           hX = sampleBiomeElevation(uBiome, worldXZ + vec2(vEps, 0.0), 6);
@@ -349,6 +360,9 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
         #include <common>
         ${SHADE_FILL_GLSL}
         uniform int uBiome;
+        uniform int uGround;
+        uniform highp sampler2D tHeight;
+        ${REAL_ELEVATION_GLSL}
         uniform float uWaterLevel;
         uniform vec3 uSunDir;
         uniform mat4 uViewMatrix;
@@ -442,6 +456,56 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           }
           return r;
         }
+        float duneNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(crownHash(i).x, crownHash(i + vec2(1.0, 0.0)).x, f.x), mix(crownHash(i + vec2(0.0, 1.0)).x, crownHash(i + vec2(1.0, 1.0)).x, f.x), f.y);
+        }
+        /** Thorn bushes and grass tufts on the sand: how much leaf covers it (x), how sunlit that leaf is (y) and the shade beside it (z). */
+        vec3 thornScrub(vec2 p, vec2 shade, float density) {
+          vec2 id = floor(p), f = fract(p);
+          vec3 r = vec3(0.0, 0.5, 0.0);
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(i, j), h = crownHash(id + g + 57.0);
+            if (h.x > density) continue;
+            float size = 0.09 + 0.17 * h.y * h.y;
+            vec2 d = (f - g - 0.2 - 0.6 * fract(h * 17.3)) / size;
+            // Clumps of leaf with sand showing between them, thinning out towards the edge.
+            float clump = duneNoise(d * 2.1 + h * 40.0) * 0.6 + duneNoise(d * 5.3 + h * 90.0) * 0.4;
+            float leaf = smoothstep(1.0, 0.45, length(d) + (0.5 - clump) * 0.95);
+            if (leaf > r.x) r.xy = vec2(leaf, clamp(0.5 - 0.42 * dot(d, normalize(shade)) + (clump - 0.5) * 0.9, 0.0, 1.0));
+            // The shade starts under the bush and thins out away from the sun.
+            float along = clamp(dot(d, shade) / dot(shade, shade), 0.0, 1.0);
+            r.z = max(r.z, smoothstep(1.05, 0.25, length(d - shade * along) / (1.0 - 0.35 * along) + (0.5 - clump) * 0.5) * (1.0 - 0.45 * along));
+          }
+          return r;
+        }
+        /** Wind-blown ridges: a long climb and a short, steep fall, winding and never evenly spaced. Height in metres. */
+        float duneRidges(vec2 p, float spacing, float high) {
+          // The Thar's dunes run north-north-east, as the streaks in the satellite picture do.
+          vec2 q = vec2(dot(p, vec2(0.94, 0.34)), dot(p, vec2(-0.34, 0.94))) / spacing;
+          float at = q.x + duneNoise(q * vec2(0.35, 0.22) + spacing) * 3.2 + duneNoise(q * vec2(0.9, 0.6) + 7.0) * 0.8;
+          float f = fract(at);
+          float shape = f < 0.7 ? smoothstep(0.0, 0.7, f) : 1.0 - smoothstep(0.7, 1.0, f);
+          // They come and go along their length.
+          return shape * high * smoothstep(0.2, 0.75, duneNoise(q * vec2(0.55, 0.3) + 31.0));
+        }
+        /** Slope (xy) of the dunes, and in z how high up one this is, -1 to 1. Each size fades before it is too fine to see. */
+        vec3 dunes(vec2 p, float px) {
+          vec3 r = vec3(0.0);
+          float spacing = 520.0, high = 15.0;
+          for (int k = 0; k < 2; k++) {
+            float fade = 1.0 - smoothstep(0.06, 0.22, px / spacing);
+            if (fade > 0.0) {
+              float e = max(spacing * 0.012, px), h = duneRidges(p, spacing, high);
+              r += vec3(duneRidges(p + vec2(e, 0.0), spacing, high) - h, duneRidges(p + vec2(0.0, e), spacing, high) - h, 0.0) / e * fade;
+              r.z += (h / high - 0.35) * fade * (k == 0 ? 0.7 : 0.3);
+            }
+            spacing *= 0.21;
+            high *= 0.16;
+          }
+          return r;
+        }
         /** Slope (xy) and height (z) of the nearest round tree top. */
         vec3 treeCrowns(vec2 p) {
           vec2 id = floor(p), f = fract(p), away = vec2(0.0);
@@ -475,6 +539,10 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
 
         // Sea bed never shows, and at long range it would flicker through the water surface.
         if (uReal && tHC < uWaterLevel - 0.6) discard;
+        if (uReal && uGround == 2 && tHC < uWaterLevel + 6.0) {
+          tHC = realElevation(tXZ);
+          if (tHC < uWaterLevel) discard;
+        }
         vec2 uvLand = tXZ / 64000.0 + 0.5;
         float tDist = distance(cameraPosition, vTerrainWorldPos);
         vec4 landS = texture2D(tLandNormal, uvLand);
@@ -550,7 +618,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           // Satellite colour carries the scene; close to the ground, tiled textures add the grain it lacks.
           vec3 land = texture2D(tLand, uvLand).rgb;
           // Where the photo shows sea but the elevation says land, grow scrub instead of dark water.
-          if (uBiome == 2) land = mix(land, vec3(0.075, 0.088, 0.036), smoothstep(-0.004, 0.006, land.b - land.g));
+          if (uBiome == 2) land = mix(land, uGround == 2 ? vec3(0.12, 0.1, 0.068) : vec3(0.075, 0.088, 0.036), smoothstep(-0.004, 0.006, land.b - land.g));
           float green = clamp((land.g - max(land.r, land.b)) / max(land.g, 0.004) * 6.0, 0.0, 1.0);
           float snow = smoothstep(0.30, 0.62, min(land.r, min(land.g, land.b)));
           if (uBiome == 1) green = 0.0;
@@ -569,11 +637,11 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           float lift = pow(max(1.0, 0.075 / max(photoLum, 0.006)), 0.55);
           land = lift * mix(land, photoLum * (uBiome == 1 ? vec3(1.12, 1.0, 0.62) : vec3(0.86, 1.09, 0.5)), 0.85 * clamp((lift - 1.0) * 2.0, 0.0, 1.0));
 
-          vec3 lawn = uBiome == 1 ? vec3(0.25, 0.155, 0.095) : uBiome == 2 ? vec3(0.078, 0.098, 0.036) : vec3(0.082, 0.1, 0.038);
+          vec3 lawn = uBiome == 1 ? vec3(0.25, 0.155, 0.095) : uGround == 2 ? vec3(0.155, 0.132, 0.078) : uBiome == 2 ? vec3(0.078, 0.098, 0.036) : vec3(0.082, 0.1, 0.038);
           // Stripes of the mower, and dry patches.
           float mowing = 1.0 + 0.05 * sin(dot(tXZ, vec2(0.21, 0.13))) + 0.22 * (nMeso.x + nMacro.y);
           land = mix(land, mix(lawn * mowing, land, 0.22), mown);
-          green = mix(green, uBiome == 1 ? 0.0 : 1.0, mown);
+          green = mix(green, uBiome == 1 || uGround == 2 ? 0.0 : 1.0, mown);
           snow *= 1.0 - mown;
 
           // The season: turning woods, fresh meadows, dry grass, and snow that slides off walls and melts on south slopes.
@@ -606,9 +674,15 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           vec3 side = pow(abs(landN), vec3(5.0));
           side /= side.x + side.y + side.z;
           float cliff = (side.x + side.z) * (1.0 - 0.7 * snow);
-          float flatLayer = snow > 0.5 ? 3.0 : uBiome == 1 ? 4.0 : green > 0.45 ? 2.0 : 0.0;
+          float flatLayer = snow > 0.5 ? 3.0 : uBiome == 1 || (uGround == 2 && woods < 0.4) ? 4.0 : green > 0.45 ? 2.0 : 0.0;
           vec3 grain = groundDetail(flatLayer, tXZ, uBiome == 2 ? 40.0 : 55.0);
           vec2 bump = groundRelief(flatLayer, tXZ, 55.0).xy * (1.0 - cliff) * (uBiome == 1 ? 0.95 : 1.0);
+          if (uGround > 0) {
+            // Fine sand and mud: only a little of the scanned grain, or its repeat shows from the air.
+            float keep = uGround == 1 ? mix(0.22, 0.75, vNear) : mix(0.3, 0.6, vNear);
+            grain = mix(vec3(1.0), grain, max(keep, snow));
+            bump *= keep;
+          }
           vec3 wallBump = vec3(0.0);
           tRough = mix(0.95, 0.62, snow);
           if (cliff > 0.04) {
@@ -636,7 +710,22 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
 
             // The floor: stony patches between sandy ones, dry washes, and scrub that shows how big things are.
             float level = (1.0 - smoothstep(0.40, 0.66, length(landN.xz))) * (1.0 - 0.8 * cliff);
-            if (level > 0.02) {
+            if (uGround == 1) {
+              float open = level * (1.0 - mown);
+              vec3 dune = dunes(tXZ, px0) * open;
+              // Slopes point the way the ground falls, and z counts the other way round in 'bump'.
+              bump += vec2(-dune.x, dune.y) * 1.3;
+              grain *= 1.0 + dune.z * vec3(0.16, 0.13, 0.09);
+              // Thin grass and thorn bushes keep to the hollows between the dunes.
+              float drawn = 1.0 - smoothstep(0.8, 3.2, px0);
+              if (drawn > 0.0) {
+                vec2 shade = -normalize(uSunDir.xz + 1e-4) * clamp(length(uSunDir.xz) / max(uSunDir.y, 0.25), 0.3, 1.8);
+                vec3 bush = thornScrub(tXZ / 9.0, shade * 0.75, 0.16 * smoothstep(0.15, -0.35, dune.z));
+                float leaf = bush.x * drawn * open;
+                grain *= 1.0 - 0.38 * bush.z * drawn * open;
+                land = mix(land, mix(vec3(0.075, 0.072, 0.036), vec3(0.2, 0.185, 0.095), bush.y), leaf * 0.85);
+              }
+            } else if (level > 0.02) {
               float patchy = clamp(0.5 + (nMeso.x + nMeso.y) * 0.9 + nMacro.x * 0.6, 0.0, 1.0);
               vec3 stones = groundDetail(0.0, tXZ, 38.0);
               grain = mix(grain, mix(grain, stones, 0.75) * mix(vec3(1.08, 1.02, 0.94), vec3(0.80, 0.80, 0.82), patchy), level);
@@ -676,7 +765,13 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           tSunlit = landS.a;
           tOpen = landS.g;
           // The images show dark sea right up to the shore; a strip of beach hides the mismatch.
-          float shore = uBiome == 2 ? 1.0 - smoothstep(uWaterLevel + 1.0, uWaterLevel + 7.0, tHC) : 0.0;
+          if (uGround == 2) {
+            // Mud darkens towards the tide line, and dry patches between the creeks are white with salt.
+            land *= mix(0.62, 1.0, smoothstep(0.0, 1.6, tHC - uWaterLevel));
+            float salt = smoothstep(0.62, 0.85, duneNoise(tXZ / 900.0) * 0.6 + duneNoise(tXZ / 210.0) * 0.4) * smoothstep(3.0, 6.0, tHC - uWaterLevel);
+            land = mix(land, vec3(0.3, 0.275, 0.235), salt * 0.45 * (1.0 - woods) * (1.0 - green) * (1.0 - mown));
+          }
+          float shore = uBiome == 2 && uGround == 0 ? 1.0 - smoothstep(uWaterLevel + 1.0, uWaterLevel + 7.0, tHC) : 0.0;
           land = mix(land, vec3(0.40, 0.35, 0.25) * mix(0.8, 1.15, rockCol.r), shore);
           if (uRoads && px1 < 40.0 && mown < 0.5) {
             vec4 road = roadsAt(tXZ, max(px1, 0.05));
@@ -693,7 +788,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           }
           baseLit = land * 1.3 * mix(1.0, 0.75, wetRim);
         }
-        diffuseColor.rgb = mix(baseLit, vec3(0.88, 0.94, 0.98), uReal && uBiome != 2 ? 0.0 : clamp(surfFoam * 0.65, 0.0, 0.7));
+        diffuseColor.rgb = mix(baseLit, vec3(0.88, 0.94, 0.98), uReal && (uBiome != 2 || uGround == 2) ? 0.0 : clamp(surfFoam * 0.65, 0.0, 0.7));
         tRough = mix(tRough, 0.18, wetRim * 0.75);
         // Rain darkens the ground, and puddles shine on the flat.
         diffuseColor.rgb *= 1.0 - 0.3 * uWet;
@@ -757,6 +852,7 @@ export function createPbrWaterMaterial(uTime: { value: number }, terrain: Terrai
       uViewMatrix: terrain.uViewMatrix,
       uWaterLevel: terrain.uWaterLevel,
       uBiome: terrain.uBiome,
+      uGround: terrain.uGround,
       tNormal: terrain.tNormal,
       tHeight: terrain.tHeight,
       uReal: terrain.uReal,
@@ -775,6 +871,7 @@ export function createPbrWaterMaterial(uTime: { value: number }, terrain: Terrai
         uniform float uWaterLevel;
         uniform float uSea;
         uniform int uBiome;
+        uniform int uGround;
         uniform mat4 uViewMatrix;
         uniform sampler2D tNormal;
         varying vec3 vWaterWorldPos;
@@ -878,8 +975,9 @@ export function createPbrWaterMaterial(uTime: { value: number }, terrain: Terrai
           seaDepth = max(0.0, seaDepth);
         }
         float shallow = exp(-seaDepth * 0.16);
-        vec3 deepCol = uBiome == 2 ? vec3(0.0035, 0.0165, 0.0255) : vec3(0.008, 0.024, 0.024);
-        vec3 shoalCol = uBiome == 2 ? vec3(0.045, 0.19, 0.17) : vec3(0.05, 0.085, 0.06);
+        // Rivers of the delta carry silt, which hides the bottom and dulls the blue.
+        vec3 deepCol = uGround == 2 ? vec3(0.008, 0.026, 0.028) : uBiome == 2 ? vec3(0.0035, 0.0165, 0.0255) : vec3(0.008, 0.024, 0.024);
+        vec3 shoalCol = uGround == 2 ? vec3(0.062, 0.098, 0.078) : uBiome == 2 ? vec3(0.045, 0.19, 0.17) : vec3(0.05, 0.085, 0.06);
         vec3 seaCol = mix(deepCol, shoalCol, shallow);
         // Light shining through the crests.
         seaCol += vec3(0.004, 0.026, 0.024) * clamp(wave.x * 0.6 + 0.1, 0.0, 1.0) * (1.0 - smoothstep(0.25, 2.5, wPx));
@@ -889,7 +987,7 @@ export function createPbrWaterMaterial(uTime: { value: number }, terrain: Terrai
         float caps = uBiome == 2 ? whitecaps(wp + bend * 0.2, gust, foamGrain, wPx) : 0.0;
         float surfRow = sin(seaDepth * 1.5 + uTime * 0.7 + bend.x * 0.35);
         float surf = uReal ? exp(-seaDepth * 0.62) * smoothstep(0.15, 0.95, surfRow * 0.5 + foamGrain) : 0.0;
-        float foam = clamp(caps * 0.95 + surf * (uBiome == 2 ? 0.9 : 0.25), 0.0, 1.0);
+        float foam = clamp(caps * (uGround == 2 ? 0.95 * smoothstep(9.0, 26.0, seaDepth) : 0.95) + surf * (uGround == 2 ? 0.12 * (1.0 - smoothstep(1.0, 5.0, wPx)) : uBiome == 2 ? 0.9 : 0.25), 0.0, 1.0);
         diffuseColor.rgb = mix(seaCol, vec3(0.62, 0.66, 0.68), foam);
         `
       )

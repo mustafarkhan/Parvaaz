@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { TheaterId } from '../types/sim';
-import { battleLayout, BattleLayout, levelGround } from './BattleLayout';
+import { BlocId, TheaterId } from '../types/sim';
+import { battleLayout, BattleLayout, isWarTheater, levelGround } from './BattleLayout';
 import { REAL_TERRAIN_SAMPLES, REAL_TERRAIN_SIZE_M } from './TerrainGrid';
 
 /**
@@ -17,8 +17,16 @@ export interface RealTerrain {
   landTexture: THREE.Texture;
 }
 
-const loaded = new Map<TheaterId, RealTerrain>();
-const pending = new Map<TheaterId, Promise<void>>();
+type Key = TheaterId | `${TheaterId}:swapped`;
+const loaded = new Map<Key, RealTerrain>();
+const pending = new Map<Key, Promise<void>>();
+
+/** Which country the player flies for decides which end of a border theatre is home, and which buildings stand where. */
+let swapped = false;
+export function flyFrom(side: BlocId): void {
+  swapped = side === 'pakistan';
+}
+const keyOf = (id: TheaterId): Key => (swapped && isWarTheater(id) ? `${id}:swapped` : id);
 
 const N = REAL_TERRAIN_SAMPLES;
 const STEP = REAL_TERRAIN_SIZE_M / N;
@@ -217,20 +225,22 @@ export function castTerrainShadows(t: RealTerrain, sun: THREE.Vector3): void {
 }
 
 export function getRealTerrain(id: TheaterId): RealTerrain | undefined {
-  return loaded.get(id);
+  return loaded.get(keyOf(id));
 }
 
 /** Turns the packed file into the ground the game uses: sharp ridges, and level land under both sides' bases. */
-export function prepareHeights(id: TheaterId, bytes: Uint8Array, waterLevelM: number): { heights: Float32Array; layout: BattleLayout } {
+export function prepareHeights(id: TheaterId, bytes: Uint8Array, waterLevelM: number, otherSide = false): { heights: Float32Array; layout: BattleLayout } {
   const heights = decodeHeights(bytes);
   sharpenHeights(heights, id === 'canyon');
-  const layout = battleLayout(id, (x, z) => sampleHeights(heights, x, z), waterLevelM);
+  const layout = battleLayout(id, (x, z) => sampleHeights(heights, x, z), waterLevelM, otherSide);
   levelGround(heights, layout);
   return { heights, layout };
 }
 
 export function loadRealTerrain(id: TheaterId, waterLevelM: number): Promise<void> {
-  const running = pending.get(id);
+  const key = keyOf(id);
+  const otherSide = key !== id;
+  const running = pending.get(key);
   if (running) return running;
   const job = (async () => {
     const [res, landTexture] = await Promise.all([
@@ -239,7 +249,7 @@ export function loadRealTerrain(id: TheaterId, waterLevelM: number): Promise<voi
     ]);
     if (!res.ok || !res.body) throw new Error(`/terrain/${id}.height: HTTP ${res.status}`);
     const raw = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-    const { heights, layout } = prepareHeights(id, new Uint8Array(raw), waterLevelM);
+    const { heights, layout } = prepareHeights(id, new Uint8Array(raw), waterLevelM, otherSide);
 
     const heightTexture = new THREE.DataTexture(heights as Float32Array<ArrayBuffer>, N, N, THREE.RedFormat, THREE.FloatType);
     heightTexture.needsUpdate = true;
@@ -255,9 +265,9 @@ export function loadRealTerrain(id: TheaterId, waterLevelM: number): Promise<voi
       tex.anisotropy = 8;
       tex.needsUpdate = true;
     }
-    loaded.set(id, { layout, heights, heightTexture, normalTexture, landTexture });
+    loaded.set(key, { layout, heights, heightTexture, normalTexture, landTexture });
   })();
-  pending.set(id, job);
+  pending.set(key, job);
   // A failed download may be tried again; the generated landscape stands in meanwhile.
   job.catch(() => pending.delete(id));
   return job;

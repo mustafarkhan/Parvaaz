@@ -753,3 +753,296 @@ kbd {
 body.watching .ghost-trigger,
 body.watching #controls-card { visibility: hidden; }
 body.watching #flight-hint { display: none; }
+
+/* =========================================================================
+   INDIA v PAKISTAN: WAR ROOM AND CYBER CELL
+   ========================================================================= */
+.coalition-tabs.wars,
+.coalition-tabs:has(> :last-child:nth-child(2)) {
+  grid-template-columns: 1fr 1fr;
+}
+.coalition-tabs:has(> :only-child) {
+  grid-template-columns: 1fr;
+}
+.theater-pills:has(> :nth-child(4):last-child) {
+  grid-template-columns: 1fr 1fr;
+}
+.war-room-btn {
+  flex: none;
+  padding: 8px;
+  background: linear-gradient(90deg, rgba(255, 176, 102, 0.22), rgba(111, 224, 160, 0.22)), #0b151d;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: var(--text-bright);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+}
+.war-room-btn:hover,
+.war-room-btn:focus-visible {
+  border-color: #fff;
+}
+.war-room-btn.hidden,
+.war-room.hidden,
+.cyber-panel.hidden {
+  display: none;
+}
+.select-card.locked {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.war-room {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / 290px minmax(0, 1fr) 330px;
+  gap: 14px;
+  padding: 16px 20px;
+  background: #040b13;
+}
+.war-room header {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 20px;
+}
+.war-room h1 {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.war-state {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--ac-green);
+}
+.war-sides {
+  display: flex;
+  gap: 8px;
+}
+.war-side {
+  padding: 9px 18px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+}
+.war-side.active {
+  color: var(--side);
+  border-color: var(--side);
+}
+.war-fronts,
+.war-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+}
+#war-domains {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.war-domain-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.war-domain-count {
+  color: var(--text-dim);
+  font-size: 11px;
+}
+.war-domain.held .war-domain-count,
+.war-domain.held .war-domain-head {
+  color: var(--ac-green);
+}
+.war-domain p {
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.war-domain.held p {
+  color: var(--text-bright);
+}
+.war-track {
+  display: flex;
+  gap: 4px;
+  margin: 5px 0 6px;
+}
+.war-track i {
+  flex: 1;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.13);
+}
+.war-track i.on {
+  background: var(--ac-green);
+}
+.war-map-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-height: 0;
+}
+#war-map {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 1px solid var(--blade-border);
+}
+.war-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--text-dim);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+}
+.war-note {
+  color: var(--text-dim);
+  font-size: 11px;
+}
+#war-missions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.war-list {
+  overflow: hidden;
+}
+.war-list .war-mission,
+.war-list .ac-sortie-btn,
+.war-list .blade-header {
+  flex: none;
+}
+.war-list .ac-sortie-btn {
+  position: static;
+  margin-top: 0;
+}
+.war-mission {
+  display: grid;
+  grid-template-columns: 46px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid transparent;
+  color: var(--text-bright);
+  font-family: var(--font-mono);
+  text-align: left;
+  cursor: pointer;
+}
+.war-mission:hover:enabled {
+  background: rgba(143, 216, 255, 0.08);
+}
+.war-mission.active {
+  border-color: var(--ac-cyan);
+  background: rgba(143, 216, 255, 0.14);
+}
+.war-mission:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.war-mission-domain {
+  color: var(--ac-cyan);
+  font-size: 11px;
+  font-weight: 700;
+}
+.war-mission-text b {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+}
+.war-mission-text small {
+  color: var(--text-dim);
+  font-size: 11px;
+}
+.war-mission-mark {
+  color: var(--text-dim);
+  font-size: 10px;
+}
+.war-mission.won .war-mission-mark {
+  color: var(--ac-green);
+}
+.war-foot {
+  display: flex;
+  justify-content: space-between;
+}
+.war-foot .ac-pill {
+  font-size: 10px;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.war-tally {
+  color: var(--text-dim);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+}
+@media (max-width: 1080px) {
+  .war-room {
+    grid-template-columns: 210px minmax(0, 1fr) 270px;
+  }
+}
+
+.cyber-panel {
+  position: fixed;
+  left: 16px;
+  top: 40%;
+  z-index: 13;
+  /* The speed scale stands at 23% of the window's width; stay clear of its figures. */
+  width: clamp(128px, calc(23vw - 104px), 216px);
+  padding: 8px 10px;
+  background: rgba(4, 11, 19, 0.62);
+  border-left: 2px solid var(--ac-cyan);
+  font-family: var(--font-mono);
+  pointer-events: none;
+}
+.cyber-panel.busy {
+  border-color: var(--ac-green);
+}
+.cyber-panel.alarm {
+  border-color: var(--ac-red);
+}
+.cyber-head {
+  color: var(--ac-cyan);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  white-space: pre;
+}
+.cyber-line {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.cyber-panel.busy .cyber-line {
+  color: var(--ac-green);
+}
+.cyber-panel.alarm .cyber-line {
+  color: #ff8a96;
+}
+.cyber-note,
+.cyber-keys {
+  color: var(--text-dim);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+.cyber-trace {
+  height: 3px;
+  margin: 2px 0 5px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.cyber-trace i {
+  display: block;
+  height: 100%;
+  background: var(--ac-amber);
+}

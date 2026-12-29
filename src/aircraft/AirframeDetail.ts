@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { findMarkings } from './Markings';
 
 /**
  * Panel lines, fasteners and worn paint for airframes whose source files carry colour only.
@@ -48,6 +49,7 @@ const DETAIL_GLSL = /* glsl */ `
 `;
 
 export function addAirframeDetail(root: THREE.Object3D): void {
+  findMarkings(root);
   const skins = new Set<THREE.MeshStandardMaterial>();
   let hasOwnDetail = false;
   root.traverse((o) => {

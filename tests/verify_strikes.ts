@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
-import { MISSION_SCENARIOS } from '../src/combat/Missions';
+import { WORLD_MISSIONS as MISSION_SCENARIOS } from '../src/combat/Missions';
 import { STRIKE_IDS, STRIKES } from '../src/combat/StrikeCommand';
 import { TacticalDirector } from '../src/combat/TacticalDirector';
 import { F22FlightModel } from '../src/physics/F22FlightModel';

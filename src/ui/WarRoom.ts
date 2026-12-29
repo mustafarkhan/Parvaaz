@@ -1,0 +1,275 @@
+import { BLOCS } from '../combat/Blocs';
+import { INDO_PAK_MISSIONS } from '../combat/IndoPakMissions';
+import { DOMAIN_INFO, DOMAINS, FINALE_ID, FRONTS_FOR_FINALE, IndoPakWar } from '../combat/IndoPakWar';
+import { AIR_BASES, BORDER, DISPUTED, LAND, RIVERS } from '../data/southAsia';
+import { MissionScenario, WarDomain, WarSide, WarTheaterId } from '../types/sim';
+import { THEATERS } from '../world/TheaterWorld';
+
+const FRONTS: WarTheaterId[] = ['poonch', 'sialkot', 'thar', 'sircreek'];
+const FRONT_NAME: Record<WarTheaterId, string> = { poonch: 'LINE OF CONTROL', sialkot: 'SIALKOT PLAIN', thar: 'THAR DESERT', sircreek: 'ARABIAN SEA' };
+const PLACE: Record<WarTheaterId, string> = { poonch: 'Line of Control', sialkot: 'Sialkot plain', thar: 'Thar desert', sircreek: 'Arabian Sea' };
+const COLOUR: Record<WarSide, string> = { india: '#ffb066', pakistan: '#6fe0a0' };
+/** Places everyone knows from the news: fleet ports, launch sites and the two capitals. */
+const PLACES: Array<{ side: WarSide; kind: 'port' | 'space' | 'capital'; name: string; lat: number; lon: number }> = [
+  { side: 'india', kind: 'port', name: 'MUMBAI', lat: 18.92, lon: 72.84 },
+  { side: 'india', kind: 'port', name: 'KARWAR', lat: 14.77, lon: 74.13 },
+  { side: 'india', kind: 'port', name: 'VISAKHAPATNAM', lat: 17.7, lon: 83.28 },
+  { side: 'pakistan', kind: 'port', name: 'KARACHI', lat: 24.82, lon: 66.97 },
+  { side: 'pakistan', kind: 'port', name: 'ORMARA', lat: 25.2, lon: 64.66 },
+  { side: 'india', kind: 'space', name: 'SRIHARIKOTA', lat: 13.72, lon: 80.23 },
+  { side: 'pakistan', kind: 'space', name: 'SONMIANI', lat: 25.42, lon: 66.6 },
+  { side: 'india', kind: 'capital', name: 'NEW DELHI', lat: 28.61, lon: 77.21 },
+  { side: 'pakistan', kind: 'capital', name: 'ISLAMABAD', lat: 33.69, lon: 73.05 },
+];
+const VIEW = { west: 60.5, east: 86, south: 12.5, north: 37.3 };
+const SQUEEZE = Math.cos((25.5 * Math.PI) / 180);
+const FONT = '"Saira Semi Condensed", "Inter", sans-serif';
+
+const el = (id: string): HTMLElement => document.getElementById(id)!;
+const make = (tag: string, cls: string, text = ''): HTMLElement => {
+  const e = document.createElement(tag);
+  e.className = cls;
+  e.textContent = text;
+  return e;
+};
+
+/** The war as a whole: a map of the subcontinent, the five fronts, and the missions that decide them. */
+export class WarRoom {
+  public onChooseSide?: (side: WarSide) => void;
+  public onBrief?: (missionId: string) => void;
+  public onLeave?: () => void;
+
+  private side: WarSide = 'india';
+  private picked = INDO_PAK_MISSIONS[0].id;
+  private hover: WarTheaterId | null = null;
+  private asked = false;
+  private readonly canvas = el('war-map') as HTMLCanvasElement;
+  private spots: Array<{ id: WarTheaterId; x: number; y: number; r: number }> = [];
+
+  constructor(private readonly war: IndoPakWar) {
+    el('war-brief').addEventListener('click', () => this.onBrief?.(this.picked));
+    el('war-leave').addEventListener('click', () => this.onLeave?.());
+    el('war-restart').addEventListener('click', () => {
+      // The first press only asks.
+      if (!this.asked) {
+        this.asked = true;
+        el('war-restart').textContent = 'PRESS AGAIN TO WIPE THIS WAR';
+        return;
+      }
+      this.war.restart(this.side);
+      this.show(this.side);
+    });
+    this.canvas.addEventListener('mousemove', (e) => {
+      const at = this.frontAt(e);
+      this.canvas.style.cursor = at ? 'pointer' : 'default';
+      if (at === this.hover) return;
+      this.hover = at;
+      this.draw();
+    });
+    this.canvas.addEventListener('click', (e) => {
+      const at = this.frontAt(e);
+      if (!at) return;
+      const here = INDO_PAK_MISSIONS.filter((m) => m.theater === at && this.war.isOpen(this.side, m.id));
+      // Pressing the same front again goes through its missions.
+      this.pick(here[(here.findIndex((m) => m.id === this.picked) + 1) % here.length].id);
+    });
+    window.addEventListener('resize', () => this.isOpen() && this.draw());
+  }
+
+  public isOpen(): boolean {
+    return !el('war-room').classList.contains('hidden');
+  }
+
+  public close(): void {
+    el('war-room').classList.add('hidden');
+  }
+
+  public show(side: WarSide): void {
+    this.side = side;
+    this.asked = false;
+    this.picked = this.war.next(side);
+    el('war-room').classList.remove('hidden');
+    el('war-restart').textContent = 'START THIS WAR AGAIN';
+    el('war-sides').replaceChildren(
+      ...(['india', 'pakistan'] as const).map((id) => {
+        const b = make('button', `war-side ${id === side ? 'active' : ''}`, `LEAD ${BLOCS[id].name}`);
+        b.style.setProperty('--side', COLOUR[id]);
+        b.addEventListener('click', () => this.onChooseSide?.(id));
+        return b;
+      })
+    );
+    this.refresh();
+  }
+
+  private pick(id: string): void {
+    this.picked = id;
+    this.refresh();
+  }
+
+  private refresh(): void {
+    const { war, side } = this;
+    const held = war.frontsHeld(side);
+    const r = war.of(side);
+    el('war-state').textContent = war.isOver(side)
+      ? 'THE WAR IS OVER. BOTH SIDES HAVE SIGNED A CEASEFIRE, AND YOURS SPOKE FIRST.'
+      : held >= FRONTS_FOR_FINALE
+        ? `${held} OF 5 FRONTS HELD. THE LAST BATTLE IS OPEN.`
+        : `${held} OF 5 FRONTS HELD. THE LAST BATTLE OPENS AT ${FRONTS_FOR_FINALE}.`;
+    el('war-tally').textContent = `${r.sorties} ${r.sorties === 1 ? 'SORTIE' : 'SORTIES'} FLOWN${r.setbacks ? `. AFTER YOUR LAST DEFEAT THE ENEMY SENDS ${r.setbacks} MORE ${r.setbacks === 1 ? 'FIGHTER' : 'FIGHTERS'}` : ''}`;
+    el('war-domains').replaceChildren(...DOMAINS.map((d) => this.domainRow(d)));
+    el('war-missions').replaceChildren(...INDO_PAK_MISSIONS.map((m) => this.missionRow(m)));
+    this.draw();
+  }
+
+  private domainRow(d: WarDomain): HTMLElement {
+    const all = INDO_PAK_MISSIONS.filter((m) => m.domain === d);
+    const done = all.filter((m) => this.war.of(this.side).won.includes(m.id)).length;
+    const row = make('div', `war-domain ${done === all.length ? 'held' : ''}`);
+    const head = make('div', 'war-domain-head');
+    head.append(make('span', '', DOMAIN_INFO[d].name), make('span', 'war-domain-count', done === all.length ? 'HELD' : `${done} OF ${all.length}`));
+    const track = make('div', 'war-track');
+    track.append(...all.map((m) => make('i', this.war.of(this.side).won.includes(m.id) ? 'on' : '')));
+    row.append(head, track, make('p', '', DOMAIN_INFO[d].reward));
+    return row;
+  }
+
+  private missionRow(m: MissionScenario): HTMLElement {
+    const open = this.war.isOpen(this.side, m.id);
+    const won = this.war.of(this.side).won.includes(m.id);
+    const row = make('button', `war-mission ${m.id === this.picked ? 'active' : ''} ${won ? 'won' : ''}`) as HTMLButtonElement;
+    row.disabled = !open;
+    const text = make('span', 'war-mission-text');
+    const what = m.title.split(' // ')[1].toLowerCase();
+    const place = PLACE[m.theater as WarTheaterId];
+    const line = what === place.toLowerCase() ? place : `${what[0].toUpperCase()}${what.slice(1)}, ${place}`;
+    text.append(make('b', '', m.title.split(' // ')[0]), make('small', '', open ? line : `Hold ${FRONTS_FOR_FINALE} fronts to open it`));
+    row.append(make('span', 'war-mission-domain', m.domain === 'all' ? 'ALL' : DOMAIN_INFO[m.domain as WarDomain].name.split(' ')[0]), text, make('span', 'war-mission-mark', won ? 'WON' : open ? '' : 'LOCKED'));
+    row.addEventListener('click', () => this.pick(m.id));
+    row.addEventListener('dblclick', () => this.onBrief?.(m.id));
+    return row;
+  }
+
+  private frontAt(e: MouseEvent): WarTheaterId | null {
+    const box = this.canvas.getBoundingClientRect();
+    const k = this.canvas.width / box.width;
+    const [x, y] = [(e.clientX - box.left) * k, (e.clientY - box.top) * k];
+    return this.spots.find((s) => Math.hypot(s.x - x, s.y - y) < s.r)?.id ?? null;
+  }
+
+  private draw(): void {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const [w, h] = [Math.round(this.canvas.clientWidth * dpr), Math.round(this.canvas.clientHeight * dpr)];
+    if (!w || !h) return;
+    this.canvas.width = w;
+    this.canvas.height = h;
+    const ctx = this.canvas.getContext('2d')!;
+    const k = Math.min(w / ((VIEW.east - VIEW.west) * SQUEEZE), h / (VIEW.north - VIEW.south));
+    // The land is cut off at 58 degrees east, so a wide window shows more of the east instead.
+    const x0 = Math.min(w / 2 - ((VIEW.east + VIEW.west) / 2) * SQUEEZE * k, -58 * SQUEEZE * k);
+    const y0 = h / 2 + ((VIEW.north + VIEW.south) / 2) * k;
+    const at = (lon: number, lat: number): [number, number] => [x0 + lon * SQUEEZE * k, y0 - lat * k];
+    const trace = (p: number[]): void => {
+      for (let i = 0; i < p.length; i += 2) {
+        const [x, y] = at(p[i], p[i + 1]);
+        if (i) ctx.lineTo(x, y);
+        else ctx.moveTo(x, y);
+      }
+    };
+    const lines = (all: number[][], colour: string, width: number, dash: number[] = []): void => {
+      ctx.beginPath();
+      all.forEach(trace);
+      ctx.setLineDash(dash.map((d) => d * dpr));
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = width * dpr;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    };
+    const write = (text: string, x: number, y: number, colour: string, px: number, weight = 600, align: CanvasTextAlign = 'left'): void => {
+      ctx.font = `${weight} ${px * dpr}px ${FONT}`;
+      ctx.textAlign = align;
+      ctx.lineWidth = 3 * dpr;
+      ctx.strokeStyle = 'rgba(4, 12, 20, 0.85)';
+      ctx.strokeText(text, x, y);
+      ctx.fillStyle = colour;
+      ctx.fillText(text, x, y);
+    };
+    ctx.lineJoin = 'round';
+    ctx.fillStyle = '#071521';
+    ctx.fillRect(0, 0, w, h);
+    ctx.beginPath();
+    for (let lon = 55; lon <= 100; lon += 5) trace([lon, 0, lon, 45]);
+    for (let lat = 5; lat <= 40; lat += 5) trace([40, lat, 110, lat]);
+    ctx.strokeStyle = 'rgba(143, 216, 255, 0.07)';
+    ctx.lineWidth = dpr;
+    ctx.stroke();
+    for (const [who, fill, edge] of [['others', '#101f2a', 'rgba(143, 216, 255, 0.12)'], ['india', '#33281d', 'rgba(255, 176, 102, 0.4)'], ['pakistan', '#17332a', 'rgba(111, 224, 160, 0.4)']] as const) {
+      ctx.beginPath();
+      for (const p of LAND[who]) {
+        trace(p);
+        ctx.closePath();
+      }
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = edge;
+      ctx.lineWidth = dpr;
+      ctx.stroke();
+    }
+    lines(RIVERS, 'rgba(98, 160, 200, 0.35)', 1);
+    lines(BORDER, 'rgba(255, 240, 220, 0.85)', 1.6);
+    lines(DISPUTED, 'rgba(255, 240, 220, 0.85)', 1.6, [2, 4]);
+    write('INDIA', ...at(78.6, 22.6), 'rgba(255, 176, 102, 0.55)', 22, 700, 'center');
+    write('PAKISTAN', ...at(66.9, 28.9), 'rgba(111, 224, 160, 0.55)', 18, 700, 'center');
+    write('ARABIAN SEA', ...at(65.4, 18.6), 'rgba(143, 216, 255, 0.4)', 14, 600, 'center');
+
+    for (const b of AIR_BASES) {
+      const [x, y] = at(b.lon, b.lat);
+      ctx.fillStyle = COLOUR[b.side];
+      ctx.beginPath();
+      ctx.moveTo(x, y - 4 * dpr);
+      ctx.lineTo(x + 3.6 * dpr, y + 3 * dpr);
+      ctx.lineTo(x - 3.6 * dpr, y + 3 * dpr);
+      ctx.fill();
+    }
+    for (const p of PLACES) {
+      const [x, y] = at(p.lon, p.lat);
+      ctx.strokeStyle = ctx.fillStyle = COLOUR[p.side];
+      ctx.lineWidth = 1.6 * dpr;
+      ctx.beginPath();
+      if (p.kind === 'port') ctx.rect(x - 3.5 * dpr, y - 3.5 * dpr, 7 * dpr, 7 * dpr);
+      else ctx.arc(x, y, (p.kind === 'space' ? 4.5 : 4) * dpr, 0, Math.PI * 2);
+      if (p.kind === 'capital') ctx.fill();
+      else ctx.stroke();
+      const left = p.name === 'ORMARA' || p.name === 'SONMIANI' || p.name === 'ISLAMABAD';
+      write(p.name, x + (left ? -8 : 8) * dpr, y + (p.name === 'SONMIANI' ? -4 : p.name === 'KARACHI' ? 14 : 4) * dpr, 'rgba(238, 248, 255, 0.72)', 10, 500, left ? 'right' : 'left');
+    }
+
+    const won = this.war.of(this.side).won;
+    const target = INDO_PAK_MISSIONS.find((m) => m.id === this.picked)!.theater;
+    this.spots = [];
+    for (const id of FRONTS) {
+      const [x, y] = at(THEATERS[id].longitudeDeg, THEATERS[id].latitudeDeg);
+      const here = INDO_PAK_MISSIONS.filter((m) => m.theater === id);
+      const active = id === target;
+      const r = 13 * dpr;
+      // The ring has one piece for each mission, bright once it is won.
+      here.forEach((m, i) => {
+        const a = -Math.PI / 2 + (i / here.length) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(x, y, r, a + 0.12, a + (Math.PI * 2) / here.length - 0.12);
+        ctx.strokeStyle = won.includes(m.id) ? '#b9ffd8' : active || id === this.hover ? '#ffffff' : 'rgba(255, 106, 111, 0.95)';
+        ctx.lineWidth = (active ? 4 : 2.6) * dpr;
+        ctx.stroke();
+      });
+      ctx.beginPath();
+      ctx.arc(x, y, (active ? 5 : 3.5) * dpr, 0, Math.PI * 2);
+      ctx.fillStyle = active ? '#ffffff' : '#ff6a6f';
+      ctx.fill();
+      // The two northern fronts are close together, so one name goes above and one below.
+      const dy = id === 'poonch' ? -15 : id === 'sialkot' ? 21 : 4;
+      const name = `${FRONT_NAME[id]}  ${here.filter((m) => won.includes(m.id)).length}/${here.length}`;
+      if (id === 'sircreek') write(name, x - 19 * dpr, y + 16 * dpr, active ? '#ffffff' : '#ffc4c4', 12.5, 700, 'right');
+      else write(name, x + 19 * dpr, y + dy * dpr, active ? '#ffffff' : '#ffc4c4', 12.5, 700);
+      this.spots.push({ id, x, y, r: 19 * dpr });
+    }
+  }
+}

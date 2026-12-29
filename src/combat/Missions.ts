@@ -1,4 +1,5 @@
 import { MissionScenario } from '../types/sim';
+import { INDO_PAK_MISSIONS } from './IndoPakMissions';
 
 /** Missions work for any side against any other: the forces come from the two blocs. */
 export const MISSION_SCENARIOS: MissionScenario[] = [
@@ -650,4 +651,8 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
     friendlyCapCount: 1,
     respawnWaves: true,
   },
+  ...INDO_PAK_MISSIONS,
 ];
+
+/** Missions of the world war, which any of its four sides can fly. */
+export const WORLD_MISSIONS = MISSION_SCENARIOS.filter((m) => !m.war);

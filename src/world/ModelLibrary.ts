@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { findMarkings } from '../aircraft/Markings';
 
 const library = new Map<string, Promise<THREE.Group>>();
 
@@ -12,6 +13,7 @@ export function createModelInstance(name: string, standIn?: THREE.Object3D, prep
   if (!model) {
     model = new GLTFLoader().loadAsync(`/models/${name}.glb`).then((gltf) => {
       prepare?.(gltf.scene);
+      findMarkings(gltf.scene);
       return gltf.scene;
     });
     library.set(name, model);

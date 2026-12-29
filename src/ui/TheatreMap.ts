@@ -3,7 +3,8 @@ import { STRIKES } from '../combat/StrikeCommand';
 import type { TacticalDirector } from '../combat/TacticalDirector';
 import { hiddenUnderwater } from '../combat/WarForces';
 import { FlightState, StructureType, TheaterId, VectorEntity } from '../types/sim';
-import type { BattleLayout } from '../world/BattleLayout';
+import { FRONT_LINE } from '../data/southAsia';
+import { isWarTheater, type BattleLayout } from '../world/BattleLayout';
 import { getRealTerrain } from '../world/RealTerrain';
 import { REAL_TERRAIN_SIZE_M } from '../world/TerrainGrid';
 import { sampleTheaterTerrainHeight, THEATERS } from '../world/TheaterWorld';
@@ -136,7 +137,7 @@ export class TheatreMap {
     ctx.rect(v.x, v.y, v.w, v.h);
     ctx.clip();
     const chart = this.chart(id);
-    ctx.fillStyle = id === 'pacific' ? this.edgeColour(chart) : '#0b1216';
+    ctx.fillStyle = id === 'pacific' || id === 'sircreek' ? this.edgeColour(chart) : '#0b1216';
     ctx.fillRect(v.x, v.y, v.w, v.h);
     const corner = this.toMap(v, -REAL_TERRAIN_SIZE_M / 2, -REAL_TERRAIN_SIZE_M / 2);
     ctx.imageSmoothingQuality = 'high';
@@ -156,6 +157,24 @@ export class TheatreMap {
     ctx.stroke();
 
     const at = (o: { x: number; z: number }) => this.toMap(v, o.x, o.z);
+    if (isWarTheater(id)) {
+      // The border, or the Line of Control where there is no agreed one.
+      ctx.setLineDash([2, 5]);
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = 'rgba(255, 240, 214, 0.8)';
+      ctx.beginPath();
+      for (const line of FRONT_LINE[id])
+        for (let i = 0; i < line.length; i += 2) {
+          const p = this.toMap(v, line[i], line[i + 1]);
+          if (i) ctx.lineTo(p.x, p.y);
+          else ctx.moveTo(p.x, p.y);
+        }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineCap = 'butt';
+      ctx.lineWidth = 1;
+    }
     const home = at(layout.home);
     const foe = at(layout.enemyBase);
     // The line between the two sides carries the distance.
@@ -235,7 +254,7 @@ export class TheatreMap {
     const target = combat.strikes.target;
     for (const s of layout.sites) {
       const p = at(s);
-      const lost = combat.structures.isLost(s.type);
+      const lost = combat.structures.isDestroyed(s.type);
       const unit = combat.vectors.find((u) => u.structure === s.type && u.alive);
       if (!unit && !lost && !opts.plan) continue;
       ctx.strokeStyle = lost ? 'rgba(200, 210, 215, 0.6)' : FOE;

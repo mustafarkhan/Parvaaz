@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
-import { MISSION_SCENARIOS } from '../src/combat/Missions';
+import { WORLD_MISSIONS as MISSION_SCENARIOS } from '../src/combat/Missions';
 import { TacticalDirector } from '../src/combat/TacticalDirector';
 import { F22FlightModel } from '../src/physics/F22FlightModel';
 import { TheaterId, VectorEntity } from '../src/types/sim';
@@ -17,12 +17,12 @@ const check = (ok: boolean, label: string, detail: string | number) => {
   if (ok) passed++;
   else failed++;
 };
-const WATER: Record<TheaterId, number> = { alpine: 220, canyon: 95, pacific: 120 };
+const WATER: Partial<Record<TheaterId, number>> = { alpine: 220, canyon: 95, pacific: 120 };
 const DT = 1 / 20;
 const flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
 for (const id of ['alpine', 'canyon', 'pacific'] as const) {
-  const water = WATER[id];
+  const water = WATER[id]!;
   const { heights, layout } = prepareHeights(id, new Uint8Array(gunzipSync(readFileSync(`public/terrain/${id}.height`))), water);
   const ground = (x: number, z: number) => sampleHeights(heights, x, z);
   console.log(`${id}: ${layout.homeName} to ${layout.enemyName}, ${(layout.distanceM / 1000).toFixed(1)} km`);

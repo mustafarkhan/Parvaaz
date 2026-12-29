@@ -5,7 +5,9 @@ import type { ShipClass } from '../combat/ShipModels';
 export type FccMode = 'FBW' | 'PSM';
 export type MouseControlMode = 'director' | 'stick' | 'off';
 export type CameraMode = 'chase' | 'wing' | 'cockpit' | 'hood' | 'flyby' | 'missile' | 'hangar' | 'strike';
-export type TheaterId = 'alpine' | 'canyon' | 'pacific';
+export type TheaterId = 'alpine' | 'canyon' | 'pacific' | WarTheaterId;
+/** The four fronts of the India v Pakistan war, each a real 64 km square on their border or coast. */
+export type WarTheaterId = 'poonch' | 'sialkot' | 'thar' | 'sircreek';
 
 export type AircraftId =
   | 'f22'
@@ -51,8 +53,11 @@ export type AircraftId =
   | 'h20';
 
 export type CoalitionId = 'us_nato' | 'eastern_dragon' | 'euro_canard' | 'russian_vks';
-/** The four sides of the war. */
-export type BlocId = 'china_pak' | 'nato' | 'russia' | 'world';
+/** The two countries of the war of their own. */
+export type WarSide = 'india' | 'pakistan';
+/** The four sides of the world war, and those two. */
+export type BlocId = 'china_pak' | 'nato' | 'russia' | 'world' | WarSide;
+export type WarDomain = 'army' | 'air' | 'navy' | 'space' | 'cyber';
 export type StartId = 'air' | 'base';
 export type TimeId = 'dawn' | 'day' | 'golden' | 'dusk' | 'night';
 export type SeasonId = 'spring' | 'summer' | 'autumn' | 'winter';
@@ -470,6 +475,12 @@ export interface MissionScenario {
   strikes?: Partial<Record<StrikeId, number>>;
   /** The enemy fires this many seconds in, unless the building named here has fallen. That loses the mission. */
   countdown?: { sec: number; stop: StructureType; text: string };
+  /** Belongs to the India v Pakistan war, and is offered only there. */
+  war?: 'indopak';
+  /** The front of that war the mission is fought on. The last battle is on all of them. */
+  domain?: WarDomain | 'all';
+  /** The cyber cell takes part. `sabotage` lets it wreck the buildings named, while the jet carries its signal. */
+  cyber?: { points?: number; sabotage?: StructureType[] };
   /** The written briefing in the hangar. */
   briefing?: MissionBriefing;
 }
