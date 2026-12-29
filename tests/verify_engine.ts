@@ -132,7 +132,7 @@ const allGlbsValid = aircraftIds.every((id) => {
 });
 assert(allGlbsValid, 'All 29 aircraft .glb files exist in public/models/ with valid binary glTF 2.0 headers');
 
-const unitGlbKeys = ['awacs', 'reaper', 'sam_radar', 'sam_launcher', 'truck', 'shorad', 'tank_m1', 'tank_t90', 'carrier_us', 'carrier_cn', 'hq9', 'hq11', 's400_tel', 's400_radar', 'thaad', 'iron_dome', 'iron_dome_truck', 'e3a', 'e767', 'e2d', 'p3', 'kc135', 'a330mrtt', 'c17', 'c141', 'type055', 'type054a', 'type071', 'carrier_707', 'zumwalt', 'hunter', 'degaulle', 'seawolf', 'virginia', 'leo2a4', 'leo2a4m', 'leo2a6m', 'leo2rev', 'tank_m1a1'];
+const unitGlbKeys = ['awacs', 'reaper', 'sam_radar', 'sam_launcher', 'truck', 'shorad', 'tank_m1', 'tank_t90', 'ztz99a', 'carrier_us', 'carrier_cn', 'hq9', 'hq11', 's400_tel', 's400_radar', 'thaad', 'iron_dome', 'iron_dome_truck', 'e3a', 'e767', 'e2d', 'p3', 'kc135', 'a330mrtt', 'c17', 'c141', 'type055', 'type054a', 'type071', 'carrier_707', 'zumwalt', 'hunter', 'degaulle', 'seawolf', 'virginia', 'leo2a4', 'leo2a4m', 'leo2a6m', 'leo2rev', 'tank_m1a1'];
 const allUnitGlbsValid = unitGlbKeys.every((k) => {
   const full = path.join(publicDir, 'models', 'units', `${k}.glb`);
   if (!fs.existsSync(full)) return false;
@@ -142,7 +142,7 @@ const allUnitGlbsValid = unitGlbKeys.every((k) => {
   fs.closeSync(fd);
   return hdr.toString('ascii') === 'glTF';
 });
-assert(allUnitGlbsValid, 'All 39 real 3D ground, sea and support aircraft .glb files exist in public/models/units/');
+assert(allUnitGlbsValid, 'All 40 real 3D ground, sea and support aircraft .glb files exist in public/models/units/');
 
 const allGlbsUnder10Mb = [
   ...aircraftIds.map((id) => path.join(publicDir, PLAYABLE_AIRCRAFT[id].glbUrl.split('?')[0].replace(/^\//, ''))),

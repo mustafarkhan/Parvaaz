@@ -6,10 +6,10 @@
 > shipping a commercial build.
 
 > [!CAUTION]
-> **Do not distribute `j-20.glb`, `j-35.glb`, `jf-17.glb` or `units/sovremenny.glb`.** Their Sketchfab pages carry Creative Commons licences,
+> **Do not distribute `j-20.glb`, `j-35.glb`, `jf-17.glb`, `units/sovremenny.glb` or `units/ztz99a.glb`.** Their Sketchfab pages carry Creative Commons licences,
 > but the uploaders say the models come from other games: Modern Warships (`j-20.glb`) and War Thunder (`j-35.glb`,
 > `jf-17.glb`). An uploader cannot license another company's work, so these must be replaced before the game is shared.
-> The page of `units/sovremenny.glb` is likewise flagged as taken from another game.
+> The page of `units/ztz99a.glb` says it is War Thunder's model. The page of `units/sovremenny.glb` is likewise flagged as taken from another game.
 
 ## 1. Sketchfab PBR aircraft by `bohmerang` — CC BY-NC-SA 4.0 (non-commercial)
 Created by **[bohmerang](https://sketchfab.com/bohmerang)** under
@@ -139,6 +139,7 @@ parts merged.
 | `units/leo2a4m.glb` | [Leopard 2A4M Main Battle Tank](https://sketchfab.com/3d-models/leopard-2a4m-main-battle-tank-80b589fc9c0b4720888b40d01d6e5153) | [Muhamad Mirza Arrafi](https://sketchfab.com/nazidefenseforceofficial) |
 | `units/leo2a6m.glb` | [Leopard 2A6M Main Battle Tank](https://sketchfab.com/3d-models/leopard-2a6m-main-battle-tank-5129ec92ef914b3ea98abcee57e40562) | [Muhamad Mirza Arrafi](https://sketchfab.com/nazidefenseforceofficial) |
 | `units/leo2rev.glb` | [Leopard 2 MBT Revolution](https://sketchfab.com/3d-models/leopard-2-mbt-revolution-45311f1c3626462784cd84ec40a82f4b) | [Muhamad Mirza Arrafi](https://sketchfab.com/nazidefenseforceofficial) |
+| `units/ztz99a.glb` | [Chinese ZTZ-99A](https://sketchfab.com/3d-models/chinese-ztz-99a-4599114a3a8946fa9e7c3ab8386739de), taken from War Thunder: do not distribute | [42manako](https://sketchfab.com/42manako) |
 | `units/tank_m1a1.glb` | [M1A1 Abrams Main Battle Tank](https://sketchfab.com/3d-models/m1a1-abrams-main-battle-tank-1529f5d842cb4f578aa8cb672524f044) | [Muhamad Mirza Arrafi](https://sketchfab.com/nazidefenseforceofficial) |
 
 The ribs and lining inside `tu-95.glb` are removed, along with its propeller blades, which the game draws itself.

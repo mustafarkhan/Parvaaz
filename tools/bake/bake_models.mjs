@@ -66,6 +66,7 @@ export const MODELS = {
   'units/leo2a4m': { src: 'leo2a4m', nose: [1, 0], exact: true, ground: true, length: 10, tex: 2048, rough: 0.8, metal: 0.1 },
   'units/leo2a6m': { src: 'leo2a6m', nose: [1, 0], exact: true, ground: true, length: 10.97, tex: 2048, thin: [0.6, 0.001], rough: 0.8, metal: 0.1 },
   'units/leo2rev': { src: 'leo2rev', nose: [1, 0], exact: true, ground: true, length: 10, tex: 2048, thin: [0.7, 0.001], rough: 0.8, metal: 0.1 },
+  'units/ztz99a': { src: 'ztz99a', nose: [0, 1], exact: true, ground: true, length: 10.92, tex: 2048, thin: [0.3, 0.004], rough: 0.8, metal: 0.1 },
   'units/tank_m1a1': { src: 'm1a1', nose: [0, 1], exact: true, ground: true, length: 9.83, tex: 1024, thin: [0.5, 0.001], dropMat: 'screens', rough: 0.8, metal: 0.1 },
   'units/hawaii': { src: 'hawaii', nose: [-1, 0], exact: true, length: 216, ground: true, lower: 8, thin: [0.2, 0.0008], rough: 0.65, metal: 0.12, grade: { sat: 0.7, gain: 0.7 } },
   'units/carrier_us': { src: 'cvn79', nose: [0, -1], exact: true, length: 337, keepY: true, tex: 4096, rough: 0.8, metal: 0.1 },

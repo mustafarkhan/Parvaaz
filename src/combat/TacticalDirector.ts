@@ -96,7 +96,7 @@ const FIGHTER_RCS: Partial<Record<AircraftId, number>> = {
 };
 
 /** Longer names first: the first one found in the label wins. */
-const TANK_MODELS: Array<[string, string]> = [['LEOPARD 2A6M', 'leo2a6m'], ['LEOPARD 2A4M', 'leo2a4m'], ['LEOPARD 2A4', 'leo2a4'], ['LEOPARD 2 REV', 'leo2rev'], ['M1A1', 'tank_m1a1'], ['M1A2', 'tank_m1']];
+const TANK_MODELS: Array<[string, string]> = [['LEOPARD 2A6M', 'leo2a6m'], ['LEOPARD 2A4M', 'leo2a4m'], ['LEOPARD 2A4', 'leo2a4'], ['LEOPARD 2 REV', 'leo2rev'], ['M1A1', 'tank_m1a1'], ['M1A2', 'tank_m1'], ['ZTZ-99A', 'ztz99a']];
 
 const PROXIMITY_FUZE_M = 18;
 const PLAYER_RCS_STEALTH = 88;
