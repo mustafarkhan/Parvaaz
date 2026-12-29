@@ -1,8 +1,8 @@
 /** Ground war, flak and shoulder missiles, sea and undersea units, sonar, torpedoes, drone wingmen and missions in phases. */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
-import { BLOC_IDS } from '../src/combat/Blocs';
+import { BLOCS, BLOC_IDS, shipOf } from '../src/combat/Blocs';
 import { DifficultyId } from '../src/combat/Difficulty';
 import { MISSION_SCENARIOS } from '../src/combat/Missions';
 import { TacticalDirector } from '../src/combat/TacticalDirector';
@@ -332,6 +332,15 @@ const flat = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z -
   f.d.damageVector(f.d.vectors.find((v) => v.callsign === 'RESOLUTE')!, 9999, f.p.position, 'TEST', false);
   f.run(0.2);
   check(f.d.missionLost, 'Losing the destroyer loses the submarine hunt', f.d.lossCause);
+}
+{
+  const missing = BLOC_IDS.flatMap((id) => [
+    ...Object.values(BLOCS[id].ships).flat().flatMap((t) => (t.model ? [`units/${t.model}`] : [])),
+    ...BLOCS[id].parked.map((name) => `units/${name}`),
+    BLOCS[id].deckJet,
+  ]).filter((name) => !existsSync(`public/models/${name}.glb`));
+  check(missing.length === 0, 'Every ship class, parked plane and deck jet has its model file', missing.join(', ') || 'all present');
+  check(shipOf('nato', 'destroyer', 1).label !== shipOf('nato', 'destroyer', 0).label && shipOf('world', 'carrier').label === BLOCS.world.ships.landing[0].label, 'Ship classes take turns, and a navy without a carrier sends its landing ship', shipOf('nato', 'destroyer', 1).label);
 }
 console.log(`\nFORCES SUMMARY: ${passed} PASSED, ${failed} FAILED`);
 process.exit(failed ? 1 : 0);

@@ -74,6 +74,25 @@ function cullPrimer(g, map, boxes) {
   }
   return out;
 }
+/** Removes loose pieces: groups of joined triangles that reach below `low`, or that lie wholly inside one of `boxes`. */
+function dropPieces(g, low, boxes, tiny = 0, list = null) {
+  const p = g.attributes.position, ids = new Map(), at = new Uint32Array(p.count), up = [];
+  const root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  const step = new THREE.Box3().setFromBufferAttribute(p).getSize(new THREE.Vector3()).length() / 2e5;
+  for (let i = 0; i < p.count; i++) {
+    const k = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v / step)).join();
+    if (!ids.has(k)) { ids.set(k, up.length); up.push(up.length); }
+    at[i] = ids.get(k);
+  }
+  for (let i = 0; i < p.count; i += 3) { up[root(at[i + 1])] = root(at[i]); up[root(at[i + 2])] = root(at[i]); }
+  const box = new Map(), v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { const k = root(at[i]); if (!box.has(k)) box.set(k, new THREE.Box3()); box.get(k).expandByPoint(v.fromBufferAttribute(p, i)); }
+  if (list) for (const b of box.values()) list.push([...b.min.toArray(), ...b.max.toArray()].map((v) => +v.toFixed(2)));
+  const gone = new Set([...box].filter(([, b]) => b.min.y < low || (tiny && b.min.distanceTo(b.max) < tiny) || boxes.some((c) => b.min.toArray().every((m, k) => m >= c[k]) && b.max.toArray().every((m, k) => m <= c[k + 3]))).map(([k]) => k));
+  if (!gone.size) return g;
+  const keep = []; for (let i = 0; i < p.count; i += 3) if (!gone.has(root(at[i]))) keep.push(i, i + 1, i + 2);
+  g.setIndex(keep); return g.toNonIndexed();
+}
 function cull(g, boxes) {
   const p = g.attributes.position, keep = [];
   const inside = (i, b) => [p.getX(i), p.getY(i), p.getZ(i)].every((v, k) => v >= b[k] && v <= b[k + 3]);
@@ -174,6 +193,7 @@ window.bake = async (url, cfg) => {
     const { name, g, m } = k;
     const b = g.boundingBox, c = m.color, plain = !m.map;
     const why = drop && drop.test(name) ? 'name'
+      : (cfg.dropMat && new RegExp(cfg.dropMat).test(m.name)) || (cfg.keepMat && !new RegExp(cfg.keepMat).test(m.name)) ? 'material'
       : cfg.cutY !== undefined && b.min.y < cfg.cutY ? 'gear'
       : cfg.dropRed && plain && c.r > 0.3 && c.g < 0.12 && c.b < 0.12 && b.max.y < cfg.dropRed ? 'cover' : '';
     if (!why && cfg.redStores !== undefined && c.r > 0.12 && c.g < c.r * 0.4 && c.b < c.r * 0.4 && b.max.y < cfg.redStores) k.m = Object.assign(m.clone(), { color: new THREE.Color(0.55, 0.56, 0.58), map: null });
@@ -186,6 +206,11 @@ window.bake = async (url, cfg) => {
     const g = k.g.index ? k.g.toNonIndexed() : k.g;
     k.g = cull(g, [[-1e3, -1e3, -1e3, cfg.clipX[0], 1e3, 1e3], [cfg.clipX[1], -1e3, -1e3, 1e3, 1e3, 1e3]]); k.g.computeBoundingBox();
   }
+  // Landing gear in files without part names. In source units with the nose to -Z.
+  // `tiny` also drops specks shorter than that share of the model's length.
+  const long = new THREE.Box3(); for (const { g } of meshes) long.union(g.boundingBox);
+  if (cfg.cutLow !== undefined || cfg.pieces || cfg.tiny || cfg.list) for (const k of meshes) { k.g = dropPieces(k.g.index ? k.g.toNonIndexed() : k.g, cfg.cutLow ?? -Infinity, cfg.pieces ?? [], (cfg.tiny ?? 0) * (long.max.z - long.min.z), cfg.list ? (cfg.list[k.m.name] ??= []) : null); k.g.computeBoundingBox(); }
+  meshes = meshes.filter((k) => k.g.attributes.position.count);
   const box = new THREE.Box3(); for (const { g } of meshes) box.union(g.boundingBox);
   // Centre line comes from the median span midpoint so that asymmetric probes do not shift the jet.
   const size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
@@ -221,7 +246,7 @@ window.bake = async (url, cfg) => {
     if (g.index) n.setIndex(g.index);
     const flat = n.index ? n.toNonIndexed() : n, cut = cfg.cull ? cull(flat, cfg.cull) : flat, kept = cfg.primer ? cullPrimer(cut, m.map, cfg.primer) : cut;
     if (cfg.warp) warp(kept, cfg.warp);
-    if (cfg.raise) raise(kept, cfg.raise);
+    for (const part of [cfg.raise ?? []].flat()) raise(kept, part);
     if (kept.attributes.position.count) groups.get(key).geos.push(kept);
   }
   // Extra smooth shapes: { at, size, color } ellipsoids.
@@ -249,7 +274,7 @@ window.bake = async (url, cfg) => {
   const u8 = new Uint8Array(buf); let s = '';
   for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode(...u8.subarray(i, i + 32768));
   const f = new THREE.Box3().setFromObject(out);
-  return { b64: btoa(s), info: { err: +err.toFixed(3), heading: +((a * 180) / Math.PI).toFixed(2), tris, parts: groups.size, removed: removed.length,
+  return { list: cfg.list, b64: btoa(s), info: { err: +err.toFixed(3), heading: +((a * 180) / Math.PI).toFixed(2), tris, parts: groups.size, removed: removed.length,
     min: f.min.toArray().map((v) => +v.toFixed(2)), max: f.max.toArray().map((v) => +v.toFixed(2)) } };
 };
 window.ready = true;

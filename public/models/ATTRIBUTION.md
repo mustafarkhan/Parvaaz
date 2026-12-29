@@ -97,9 +97,6 @@ parts merged.
 | `su-25.glb` | [SU-25](https://sketchfab.com/3d-models/su-25-9ef5e164315b4375b207b0102b0cc288) | [manilov.ap](https://sketchfab.com/manilov.ap) |
 | `mig-29.glb` | [Mig29](https://sketchfab.com/3d-models/mig29-824b341826474fa483dcbc0fa3b15fb0) | [manilov.ap](https://sketchfab.com/manilov.ap) |
 | `mig-31.glb` | [Mig31](https://sketchfab.com/3d-models/mig31-61911bc14a1445359e2f1847717b4bb6) | [manilov.ap](https://sketchfab.com/manilov.ap) |
-| `gripen.glb` | [Jas39](https://sketchfab.com/3d-models/jas39-6a6bbbdd608b4980950835d2c72e3858) | [manilov.ap](https://sketchfab.com/manilov.ap) |
-| `mirage-2000.glb` | [Mirage2000](https://sketchfab.com/3d-models/mirage2000-3efefc5b6230418eb5d39a4afcb95657) | [manilov.ap](https://sketchfab.com/manilov.ap) |
-| `b-2.glb` | [B2](https://sketchfab.com/3d-models/b2-a9be2ca923aa44809194613209810d06) | [manilov.ap](https://sketchfab.com/manilov.ap) |
 | `units/burke.glb` | [1:1 Low poly US NAVY DDG-51 USS Arleigh Burke.](https://sketchfab.com/3d-models/11-low-poly-us-navy-ddg-51-uss-arleigh-burke-17be09c31c6047e4a5969b68c29eba03) | [Yi Tsung Lee](https://sketchfab.com/WTigerTw) |
 | `weapons/*.glb` | [Missiles](https://sketchfab.com/3d-models/missiles-37899978144a45d0bd03c3538957b145) | [Civorsky](https://sketchfab.com/civorsky) |
 | `j-35.glb` | [J-35 Blue Shark with PL-12A](https://sketchfab.com/3d-models/j-35-blue-shark-with-pl-12a-b0bd012bc5f2433da52aa0ee8069ab64) | [Jeyhun1985](https://sketchfab.com/Jeyhun1985) |
@@ -116,6 +113,33 @@ parts merged.
 | `units/washington.glb` | [SSBN 598 George Washington](https://sketchfab.com/3d-models/ssbn-598-george-washington-ea9853857fbe4ccfb2d5c0786ae51130) | [Jeyhun1985](https://sketchfab.com/Jeyhun1985) |
 | `units/hq19.glb` | [hq 19 air defence system](https://sketchfab.com/3d-models/hq-19-air-defence-system-a1e765bed9814e7cafda462e9dfd8c68) | [Chenzoss](https://sketchfab.com/Chenzoss) |
 | `units/arrow3.glb` | [Israels Arrow-3 Missile Defense System](https://sketchfab.com/3d-models/israels-arrow-3-missile-defense-system-8da85bde4ad34980befc9f8dbd148b08) | [Chenzoss](https://sketchfab.com/Chenzoss) |
+| `j-15.glb` | [PLA Navy Shenyang J-15](https://sketchfab.com/3d-models/pla-navy-shenyang-j-15-f2bf5c1e2e654ee6819b696b6095a552) | [42manako](https://sketchfab.com/42manako) |
+| `mirage-2000.glb` | [Mirage 2000-5F with SAMP type 25](https://sketchfab.com/3d-models/mirage-2000-5f-with-samp-type-25-02586a14267a4ddb9bf3e16cb5a7239c) | [Jeyhun1985](https://sketchfab.com/Jeyhun1985) |
+| `mirage-4.glb` | [Mirage IV](https://sketchfab.com/3d-models/mirage-iv-a7cc1b4d6be342268d622ba8d9a1116f) | [helijah](https://sketchfab.com/helijah) |
+| `b-1b.glb` | [Rockwell B-1B Lancer](https://sketchfab.com/3d-models/rockwell-b-1b-lancer-d32a5cbbd16f4521bdd37e8b4b1c79bc) | [Muhamad Mirza Arrafi](https://sketchfab.com/nazidefenseforceofficial) |
+| `gripen.glb` | [JAS39  Gripen](https://sketchfab.com/3d-models/jas39-gripen-a2b70c2f92af45d18d95f02b60621dbf) | [helijah](https://sketchfab.com/helijah) |
+| `units/e3a.glb` | [Boeing E-3A Sentry AWACS](https://sketchfab.com/3d-models/boeing-e-3a-sentry-awacs-ea83f2a9677d42dab9b3f53eddd3562e) | [Muhamad Mirza Arrafi](https://sketchfab.com/nazidefenseforceofficial) |
+| `units/e767.glb` | [Boeing E-767 AWACS U.S Air Force](https://sketchfab.com/3d-models/boeing-e-767-awacs-us-air-force-d42fbeda1ab343239958694e69633ca2) | [Muhamad Mirza Arrafi](https://sketchfab.com/nazidefenseforceofficial) |
+| `units/e2d.glb` | [Grumman E-2D Advanced Hawkeye](https://sketchfab.com/3d-models/grumman-e-2d-advanced-hawkeye-0082cf8f15044cfd80ebd4e11b96789d) | [Muhamad Mirza Arrafi](https://sketchfab.com/nazidefenseforceofficial) |
+| `units/p3.glb` | [Lockheed P-3 Orion VP-11](https://sketchfab.com/3d-models/lockheed-p-3-orion-vp-11-66f5f500267e43cbaee979abe76b1407) | [Muhamad Mirza Arrafi](https://sketchfab.com/nazidefenseforceofficial) |
+| `units/kc135.glb` | [Boeing KC-135R Stratotanker](https://sketchfab.com/3d-models/boeing-kc-135r-stratotanker-86f1e11310e546db9bf323fa1a62f069) | [Muhamad Mirza Arrafi](https://sketchfab.com/nazidefenseforceofficial) |
+| `units/a330mrtt.glb` | [Airbus A330 MRTT (Multi Role Tanker Transport)](https://sketchfab.com/3d-models/airbus-a330-mrtt-multi-role-tanker-transport-7c9813a7ba594fc8b466b5d1d65c06e4) | [Muhamad Mirza Arrafi](https://sketchfab.com/MirzaArrafiERV_45) |
+| `units/c17.glb` | [Boeing C-17B Globemaster III](https://sketchfab.com/3d-models/boeing-c-17b-globemaster-iii-2f58a20aa82f404889ff8870f14ddd67) | [Muhamad Mirza Arrafi](https://sketchfab.com/MirzaArrafiERV_45) |
+| `units/c141.glb` | [Lockheed C-141 Starlifter](https://sketchfab.com/3d-models/lockheed-c-141-starlifter-26e2f284ce584d65aebc1e77722af458) | [Muhamad Mirza Arrafi](https://sketchfab.com/nazidefenseforceofficial) |
+| `units/type055.glb` | [Type-055 Destroyer](https://sketchfab.com/3d-models/type-055-destroyer-f0a96b2475da407eb6ea2b430ba9ea85) | [SB-129](https://sketchfab.com/hrd4588) |
+| `units/type054a.glb` | [Type-054A Class Frigate](https://sketchfab.com/3d-models/type-054a-class-frigate-948cca64a5274644a35e4600e023d61d) | [Muhamad Mirza Arrafi](https://sketchfab.com/nazidefenseforceofficial) |
+| `units/type071.glb` | [Yuzhao-class landing ship Kunlun Shan](https://sketchfab.com/3d-models/yuzhao-class-landing-ship-kunlun-shan-a8cff1cad4604e32849f7ffe453866ea) | [42manako](https://sketchfab.com/42manako) |
+| `units/carrier_707.glb` | [Chinese PLAN Project.707 Aircraft Carrier](https://sketchfab.com/3d-models/chinese-plan-project707-aircraft-carrier-820264d6859141339bdb216606b7791f) | [全斗焕](https://sketchfab.com/lxyun_2) |
+| `units/zumwalt.glb` | [USS Zumwalt (DDG-1000)](https://sketchfab.com/3d-models/uss-zumwalt-ddg-1000-f521d9c702284768adeeddef199389a0) | [yakudami](https://sketchfab.com/yakudami) |
+| `units/hunter.glb` | [Komodo class Frigate](https://sketchfab.com/3d-models/komodo-class-frigate-8b0eb13533cb489a9eb5e359a001a52c) | [Muhamad Mirza Arrafi](https://sketchfab.com/MirzaArrafiERV_45) |
+| `units/degaulle.glb` | [Charles De Gaulle Aircraft Carrier](https://sketchfab.com/3d-models/charles-de-gaulle-aircraft-carrier-4ed9674d1adf406bb1b358dd4a8c93a1) | [Muhamad Mirza Arrafi](https://sketchfab.com/nazidefenseforceofficial) |
+| `units/seawolf.glb` | [USS Seawolf (SSN-21)](https://sketchfab.com/3d-models/uss-seawolf-ssn-21-90ebfc165a6148e38cb2d7245dc2cd48) | [SB-129](https://sketchfab.com/hrd4588) |
+| `units/virginia.glb` | [USS Virginia SSN-774](https://sketchfab.com/3d-models/uss-virginia-ssn-774-339f9731013e4b41b87557f261a9892f) | [KoreanNavy](https://sketchfab.com/KoreanNavy) |
+| `units/leo2a4.glb` | [Leopard 2A4 Main Battle Tank](https://sketchfab.com/3d-models/leopard-2a4-main-battle-tank-99122ebcf2154a74ad6556b6f20ccb9c) | [Muhamad Mirza Arrafi](https://sketchfab.com/nazidefenseforceofficial) |
+| `units/leo2a4m.glb` | [Leopard 2A4M Main Battle Tank](https://sketchfab.com/3d-models/leopard-2a4m-main-battle-tank-80b589fc9c0b4720888b40d01d6e5153) | [Muhamad Mirza Arrafi](https://sketchfab.com/nazidefenseforceofficial) |
+| `units/leo2a6m.glb` | [Leopard 2A6M Main Battle Tank](https://sketchfab.com/3d-models/leopard-2a6m-main-battle-tank-5129ec92ef914b3ea98abcee57e40562) | [Muhamad Mirza Arrafi](https://sketchfab.com/nazidefenseforceofficial) |
+| `units/leo2rev.glb` | [Leopard 2 MBT Revolution](https://sketchfab.com/3d-models/leopard-2-mbt-revolution-45311f1c3626462784cd84ec40a82f4b) | [Muhamad Mirza Arrafi](https://sketchfab.com/nazidefenseforceofficial) |
+| `units/tank_m1a1.glb` | [M1A1 Abrams Main Battle Tank](https://sketchfab.com/3d-models/m1a1-abrams-main-battle-tank-1529f5d842cb4f578aa8cb672524f044) | [Muhamad Mirza Arrafi](https://sketchfab.com/nazidefenseforceofficial) |
 
 The ribs and lining inside `tu-95.glb` are removed, along with its propeller blades, which the game draws itself.
 
@@ -123,7 +147,7 @@ The ribs and lining inside `tu-95.glb` are removed, along with its propeller bla
 J-10C: pitot boom and splitter plate removed, bump intake and infrared sensor added.
 
 ### Under the Sketchfab Standard licence
-These two are not Creative Commons. The [Sketchfab Standard licence](https://sketchfab.com/licenses) allows use inside a
+These three are not Creative Commons. The [Sketchfab Standard licence](https://sketchfab.com/licenses) allows use inside a
 game, but not passing on the model files themselves. The titles name the game WARNO, so check where they come from
 before any release.
 
@@ -131,6 +155,7 @@ before any release.
 |---|---|---|
 | `su-30.glb` | [Su-30SM Air-to-Air, Russian Air Force (WARNO)](https://sketchfab.com/3d-models/su-30sm-air-to-air-russian-air-force-warno-a4add4bd6da340d19ff5f2bd34a64f45) | [rran81](https://sketchfab.com/rran81) |
 | `tu-22m.glb` | [Tu-22M3 Backfire, Russian Air Force (WARNO)](https://sketchfab.com/3d-models/tu-22m3-backfire-russian-air-force-warno-64df56ecff0945a9b6419083c4ee48fb) | [rran81](https://sketchfab.com/rran81) |
+| `b-2.glb` | [B-2 Spirit Bomber – USAF (WARNO mod)](https://sketchfab.com/3d-models/b-2-spirit-bomber-usaf-warno-mod-43ecd061a9384ba5ab46f8228e98e2f3) | [rran81](https://sketchfab.com/rran81) |
 
 Ground, sea and drone units added on the `DEVELOPMENT` branch, all CC BY 4.0 through Objaverse:
 

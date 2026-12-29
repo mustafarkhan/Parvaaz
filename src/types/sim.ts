@@ -33,6 +33,9 @@ export type AircraftId =
   | 'tu95'
   | 'gripen'
   | 'mirage2000'
+  | 'mirage4'
+  | 'j15'
+  | 'b1b'
   | 'b2';
 
 export type CoalitionId = 'us_nato' | 'eastern_dragon' | 'euro_canard' | 'russian_vks';

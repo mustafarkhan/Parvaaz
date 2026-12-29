@@ -38,7 +38,7 @@ import { RadarEnvironment, RadarMode, RadarSystem, RadarTrack } from './RadarSys
 import { createShipModel, ShipClass, ShipModelId } from './ShipModels';
 import { createMissileModel, missileModelFor } from './MissileModels';
 import { SpaceLayer } from './SpaceLayer';
-import { BLOCS, rivalOf } from './Blocs';
+import { BLOCS, shipOf, rivalOf } from './Blocs';
 import { MISSION_SCENARIOS } from './Missions';
 import { WarForces } from './WarForces';
 import { createLoyalWingman, createMissileTeam, createRocketPack } from './UnitModels';
@@ -90,7 +90,13 @@ const FIGHTER_RCS: Partial<Record<AircraftId, number>> = {
   fa18: 1.8,
   tu148: 14,
   tu95: 40,
+  j15: 7,
+  b1b: 9,
+  mirage4: 14,
 };
+
+/** Longer names first: the first one found in the label wins. */
+const TANK_MODELS: Array<[string, string]> = [['LEOPARD 2A6M', 'leo2a6m'], ['LEOPARD 2A4M', 'leo2a4m'], ['LEOPARD 2A4', 'leo2a4'], ['LEOPARD 2 REV', 'leo2rev'], ['M1A1', 'tank_m1a1'], ['M1A2', 'tank_m1']];
 
 const PROXIMITY_FUZE_M = 18;
 const PLAYER_RCS_STEALTH = 88;
@@ -694,7 +700,7 @@ export class TacticalDirector {
     );
     this.spawnVector({
       callsign: 'HAMMER 2-1',
-      typeLabel: own.tankLabel,
+      typeLabel: own.tanks[0],
       rwrCode: 'FR',
       faction: 'friendly',
       kind: 'tank',
@@ -1034,15 +1040,18 @@ export class TacticalDirector {
       { cls: 'frigate', x: 1150, z: 200 },
       { cls: pkg.ships.carrier ? 'carrier' : 'landing', x: 0, z: 500 },
     ];
+    // Every other fleet escorts a landing ship where the navy has a real one, and the carriers take turns.
+    if (this.waveNumber % 2 === 0 && shipOf(this.enemy, 'landing').model) slots[3].cls = 'landing';
     slots.slice(0, count).forEach((slot, i) => {
+      const type = shipOf(this.enemy, slot.cls, slot.cls === 'destroyer' ? this.waveNumber + 1 : slot.cls === 'carrier' ? this.waveNumber >> 1 : i);
       this.spawnVector({
         callsign: `SURFACE ${this.waveNumber}-${i + 1}`,
-        typeLabel: pkg.ships[slot.cls]!,
+        typeLabel: type.label,
         rwrCode: slot.cls === 'carrier' ? 'CV' : slot.cls === 'landing' ? 'LS' : 'DD',
         faction: 'hostile',
         kind: 'ship',
         shipClass: slot.cls,
-        shipModel: slot.cls === 'destroyer' ? pkg.destroyerModel : slot.cls === 'frigate' ? pkg.frigateModel : slot.cls === 'carrier' ? pkg.carrierModel : undefined,
+        shipModel: type.model,
         adsBaseRangeM: slot.cls === 'destroyer' ? 17500 : slot.cls === 'frigate' ? 12000 : 5000,
         position: centre!.clone().add(new THREE.Vector3(slot.x, 0, slot.z)),
         headingDeg: 0,
@@ -1073,12 +1082,12 @@ export class TacticalDirector {
       if (!isOpenWater(x, z)) continue;
       this.spawnVector({
         callsign: 'RESOLUTE',
-        typeLabel: BLOCS[this.side].ships.destroyer,
+        typeLabel: shipOf(this.side, 'destroyer').label,
         rwrCode: 'AD',
         faction: 'friendly',
         kind: 'ship',
         shipClass: 'destroyer',
-        shipModel: BLOCS[this.side].destroyerModel,
+        shipModel: shipOf(this.side, 'destroyer').model,
         adsBaseRangeM: 15000,
         position: new THREE.Vector3(x, waterLevelM, z),
         headingDeg,
@@ -1333,7 +1342,7 @@ export class TacticalDirector {
       } else {
         this.spawnVector({
           callsign: `SPEARHEAD ${i}`,
-          typeLabel: pkg.tankLabel,
+          typeLabel: pkg.tanks[i % pkg.tanks.length],
           rwrCode: 'TK',
           faction: 'hostile',
           kind: 'tank',
@@ -1408,9 +1417,9 @@ export class TacticalDirector {
       case 'shorad':
         return [{ key: 'shorad', pos: [0, -2.5, 0], tint: friendly ? sandTint : undefined }];
       case 'tank':
-        return [{ key: /M1A2|LEOPARD|K2/.test(typeLabel) ? 'tank_m1' : 'tank_t90', pos: [0, -2.5, 0] }];
+        return [{ key: TANK_MODELS.find(([name]) => typeLabel.includes(name))?.[1] ?? 'tank_t90', pos: [0, -2.5, 0] }];
       case 'awacs':
-        return [{ key: 'awacs', pos: [0, 0, 0] }];
+        return [{ key: typeLabel.includes('E-3') ? 'e3a' : typeLabel.includes('E-767') ? 'e767' : 'awacs', pos: [0, 0, 0] }];
       case 'uav':
         return [{ key: 'reaper', pos: [0, 0, 0] }];
       case 'artillery':
@@ -1498,7 +1507,7 @@ export class TacticalDirector {
             if (mesh.isMesh) mesh.material = this.getUnitTintMaterial(mesh.material as THREE.Material, p.tint!);
           });
         }
-        if (this.terrain && !/awacs|reaper|burke|carrier|tb2/.test(p.key)) {
+        if (this.terrain && !/awacs|e3a|e767|reaper|burke|carrier|tb2/.test(p.key)) {
           clone.updateMatrixWorld(true);
           const model = this.unitGlbCache.get(p.key)!;
           model.updateMatrixWorld(true);
@@ -1769,6 +1778,7 @@ export class TacticalDirector {
     if (t.includes('J-20')) return 'j20';
     if (t.includes('UCAV')) return 'b2';
     if (t.includes('J-35')) return 'j35';
+    if (t.includes('J-15')) return 'j15';
     if (t.includes('J-10')) return 'j10c';
     if (t.includes('JF-17')) return 'jf17';
     if (t.includes('RAFALE')) return 'rafale';

@@ -29,7 +29,7 @@ import { Runway } from './Runway';
 import { findBaseSite } from './BaseSite';
 import { daylight, setDaylight, TIMES, WEATHER, WeatherProfile } from './Conditions';
 import { drawAfterSky } from '../shaders/GlowPass';
-import { BLOCS } from '../combat/Blocs';
+import { BLOCS, shipOf } from '../combat/Blocs';
 import { createShipModel } from '../combat/ShipModels';
 import { createModelInstance } from './ModelLibrary';
 import {
@@ -856,6 +856,12 @@ export class TheaterWorld {
         jet.rotation.y = THREE.MathUtils.degToRad(deg);
         carrier.add(jet);
       }
+      if (american) {
+        const hawkeye = createModelInstance('units/e2d');
+        hawkeye.position.set(23, 22.1, 66);
+        hawkeye.rotation.y = THREE.MathUtils.degToRad(60);
+        carrier.add(hawkeye);
+      }
       const deck = carrierRunway(american, carrier.position);
       const fittings = new THREE.Group();
       fittings.position.copy(deck.spec.origin);
@@ -870,13 +876,20 @@ export class TheaterWorld {
         this.landmarksGroup.add(sub);
       }
 
-      for (const [ox, oz] of [
+      for (const [i, [ox, oz]] of [
         [-950, 400],
         [1650, 350],
-      ]) {
-        const ddg = createShipModel('destroyer', own.destroyerModel);
+      ].entries()) {
+        const ddg = createShipModel('destroyer', shipOf(this.side, 'destroyer', i).model);
         ddg.position.set(ox, wl, oz);
         this.landmarksGroup.add(ddg);
+      }
+      // A third ship further out: a landing ship, an allied carrier or a frigate, whichever has a real model.
+      const third = [shipOf(this.side, 'landing'), shipOf(this.side, 'carrier', 1), shipOf(this.side, 'frigate')].find((t) => t.model && t.model !== 'carrier_us');
+      if (third) {
+        const ship = createShipModel('landing', third.model);
+        ship.position.set(-2300, wl, 1500);
+        this.landmarksGroup.add(ship);
       }
     } else {
       // Allied Forward Operating Airbase blended smoothly onto valley floor!
@@ -932,6 +945,12 @@ export class TheaterWorld {
       jet.rotation.y = Math.PI;
       g.add(jet);
     }
+    BLOCS[this.side].parked.forEach((name, i) => {
+      const plane = createModelInstance(`units/${name}`);
+      plane.position.set(-66, 0.7, 60 + i * 85);
+      plane.rotation.y = THREE.MathUtils.degToRad(-90);
+      g.add(plane);
+    });
     g.add(berm, surface, tower, cab);
     return g;
   }

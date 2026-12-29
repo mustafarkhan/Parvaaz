@@ -8,6 +8,12 @@ export interface BlocFighter {
   hasEscortEw?: boolean;
 }
 
+/** One class of ship a navy sails; without a model it is built from parts. */
+export interface ShipType {
+  label: string;
+  model?: ShipModelId;
+}
+
 /** Names of the units added by WarForces. The label also picks the model. */
 export interface WarLabels {
   rockets: string;
@@ -18,7 +24,6 @@ export interface WarLabels {
   truck: string;
   missileBoat: string;
   seaDrone: string;
-  attackSub: string;
   uuv: string;
   recon: string;
   loyal: string;
@@ -48,17 +53,16 @@ export interface BlocConfig {
   /** Batteries that shoot down missiles: near the ground, and high up. */
   lowShieldLabel: string;
   highShieldLabel: string;
-  tankLabel: string;
-  /** Fleets with a `carrier` sail it as the protected ship instead of `landing`. */
-  ships: Record<'destroyer' | 'frigate' | 'landing', string> & { carrier?: string };
+  /** Tanks take turns along the line. The label also picks the model. */
+  tanks: string[];
+  /** The classes of each kind take turns. Fleets with a `carrier` mostly sail it as the protected ship instead of `landing`. */
+  ships: Record<'destroyer' | 'frigate' | 'landing' | 'attackSub', ShipType[]> & { carrier?: ShipType[] };
   war: WarLabels;
-  /** Real models; a ship without one is built from parts. */
-  carrierModel?: ShipModelId;
-  destroyerModel?: ShipModelId;
-  frigateModel?: ShipModelId;
   submarine: { label: string; model: ShipModelId };
   /** Jet parked on the deck of the home carrier. */
   deckJet: string;
+  /** Transports, tankers and patrol planes parked at the home air base. */
+  parked: string[];
 }
 
 export const BLOCS: Record<BlocId, BlocConfig> = {
@@ -67,11 +71,12 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     name: 'CHINA, PAKISTAN & ALLIES',
     short: 'CHN/PAK',
     members: 'China, Pakistan and their allies',
-    roster: ['j20', 'j35', 'j10c', 'jf17', 'f16', 'su35', 'su30', 'su27'],
+    roster: ['j20', 'j35', 'j15', 'j10c', 'jf17', 'f16', 'su35', 'su30', 'su27'],
     fighters: [
       { glb: 'j20', label: 'J-20A (CHINA)', rwr: '20', hasEscortEw: true },
       { glb: 'j10c', label: 'J-10CE (PAKISTAN)', rwr: '10', hasEscortEw: true },
       { glb: 'j35', label: 'J-35 (CHINA)', rwr: 'J5' },
+      { glb: 'j15', label: 'J-15 (CHINA)', rwr: 'J1', hasEscortEw: true },
       { glb: 'jf17', label: 'JF-17C (PAKISTAN)', rwr: 'JF' },
       { glb: 'su35', label: 'SU-35S (CHINA)', rwr: '35', hasEscortEw: true },
       { glb: 'su30', label: 'SU-30MKK (CHINA)', rwr: '30' },
@@ -90,22 +95,29 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     shoradLabel: 'PGZ-09 / HQ-17A SHORAD',
     lowShieldLabel: 'HQ-11 POINT DEFENCE',
     highShieldLabel: 'HQ-19 BATTERY',
-    tankLabel: 'ZTZ-99A MAIN BATTLE TANK',
-    ships: { destroyer: 'TYPE 052D DESTROYER', frigate: 'TYPE 054A FRIGATE', landing: 'TYPE 075 LANDING SHIP', carrier: 'TYPE 001 CARRIER LIAONING' },
+    tanks: ['ZTZ-99A MAIN BATTLE TANK'],
+    ships: {
+      destroyer: [{ label: 'TYPE 055 DESTROYER', model: 'type055' }],
+      frigate: [{ label: 'TYPE 054A FRIGATE', model: 'type054a' }],
+      landing: [{ label: 'TYPE 071 LANDING SHIP', model: 'type071' }],
+      carrier: [{ label: 'TYPE 001 CARRIER LIAONING' }, { label: 'PROJECT 707 CARRIER', model: 'carrier_707' }],
+      attackSub: [{ label: 'HANGOR-CLASS SUBMARINE', model: 'sinpo' }],
+    },
     war: {
       rockets: 'PHL-11 ROCKET LAUNCHER', ballistic: 'DF-15B MISSILE LAUNCHER', manpad: 'QW-2 MISSILE TEAM', flak: 'TYPE 59 FLAK GUN',
       ifv: 'ZBD-04 FIGHTING VEHICLE', truck: 'DONGFENG SUPPLY TRUCK', missileBoat: 'TYPE 022 MISSILE BOAT', seaDrone: 'JARI SEA DRONE',
-      attackSub: 'HANGOR-CLASS SUBMARINE', uuv: 'HSU-001 UNDERWATER DRONE', recon: 'BZK-005 SPOTTER DRONE', loyal: 'FH-97A',
+      uuv: 'HSU-001 UNDERWATER DRONE', recon: 'BZK-005 SPOTTER DRONE', loyal: 'FH-97A',
     },
     submarine: { label: 'TYPE 094 SUBMARINE', model: 'borei' },
-    deckJet: 'j-35',
+    deckJet: 'j-15',
+    parked: [],
   },
   nato: {
     id: 'nato',
     name: 'NATO',
     short: 'NATO',
     members: 'USA, UK, France, Germany, Italy, Türkiye, Sweden and the rest of NATO',
-    roster: ['f22', 'f35', 'f15', 'f16', 'fa18', 'a10', 'b2', 'eurofighter', 'rafale', 'gripen', 'mirage2000'],
+    roster: ['f22', 'f35', 'f15', 'f16', 'fa18', 'a10', 'b1b', 'b2', 'eurofighter', 'rafale', 'gripen', 'mirage2000', 'mirage4'],
     fighters: [
       { glb: 'eurofighter', label: 'TYPHOON (UK)', rwr: 'EF', hasEscortEw: true },
       { glb: 'f35', label: 'F-35A (USA)', rwr: '35' },
@@ -129,17 +141,22 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     shoradLabel: 'SKYRANGER 30 SHORAD',
     lowShieldLabel: 'NASAMS-3 POINT DEFENCE',
     highShieldLabel: 'THAAD BATTERY',
-    tankLabel: 'M1A2 SEPv3 / LEOPARD 2A8',
-    ships: { destroyer: 'ARLEIGH BURKE DESTROYER', frigate: 'FREMM FRIGATE', landing: 'MISTRAL LANDING SHIP', carrier: 'NIMITZ-CLASS CARRIER' },
-    carrierModel: 'carrier_us',
-    destroyerModel: 'burke',
+    tanks: ['LEOPARD 2A6M TANK', 'M1A2 ABRAMS TANK', 'LEOPARD 2A4M TANK', 'LEOPARD 2A4 TANK'],
+    ships: {
+      destroyer: [{ label: 'ARLEIGH BURKE DESTROYER', model: 'burke' }, { label: 'ZUMWALT-CLASS DESTROYER', model: 'zumwalt' }],
+      frigate: [{ label: 'FREMM FRIGATE' }],
+      landing: [{ label: 'MISTRAL LANDING SHIP' }],
+      carrier: [{ label: 'GERALD R. FORD-CLASS CARRIER', model: 'carrier_us' }, { label: 'CHARLES DE GAULLE CARRIER', model: 'degaulle' }],
+      attackSub: [{ label: 'VIRGINIA-CLASS SUBMARINE', model: 'virginia' }, { label: 'SEAWOLF-CLASS SUBMARINE', model: 'seawolf' }],
+    },
     war: {
       rockets: 'M142 HIMARS', ballistic: 'HIMARS ATACMS LAUNCHER', manpad: 'STINGER MISSILE TEAM', flak: 'CENTURION PHALANX GUN',
       ifv: 'BOXER FIGHTING VEHICLE', truck: 'M1165 HUMVEE', missileBoat: 'SKJOLD MISSILE BOAT', seaDrone: 'GARC SEA DRONE',
-      attackSub: 'TYPE 212 SUBMARINE', uuv: 'ORCA UNDERWATER DRONE', recon: 'BAYRAKTAR TB2 SPOTTER DRONE', loyal: 'YFQ-42A',
+      uuv: 'ORCA UNDERWATER DRONE', recon: 'BAYRAKTAR TB2 SPOTTER DRONE', loyal: 'YFQ-42A',
     },
     submarine: { label: 'COLUMBIA-CLASS SUBMARINE', model: 'columbia' },
     deckJet: 'fa-18',
+    parked: ['c17', 'kc135', 'p3', 'c141'],
   },
   russia: {
     id: 'russia',
@@ -171,17 +188,22 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     shoradLabel: 'PANTSIR-S1 (SA-22)',
     lowShieldLabel: 'PANTSIR-SM POINT DEFENCE',
     highShieldLabel: 'S-400 / 40N6 BATTERY',
-    tankLabel: 'T-90M PRORYV MBT',
-    ships: { destroyer: 'LIDER-CLASS DESTROYER', frigate: 'SOVREMENNY-CLASS DESTROYER', landing: 'IVAN GREN LANDING SHIP', carrier: 'KUZNETSOV-CLASS CARRIER' },
-    destroyerModel: 'lider',
-    frigateModel: 'sovremenny',
+    tanks: ['T-90M PRORYV MBT'],
+    ships: {
+      destroyer: [{ label: 'LIDER-CLASS DESTROYER', model: 'lider' }],
+      frigate: [{ label: 'SOVREMENNY-CLASS DESTROYER', model: 'sovremenny' }],
+      landing: [{ label: 'IVAN GREN LANDING SHIP' }],
+      carrier: [{ label: 'KUZNETSOV-CLASS CARRIER' }],
+      attackSub: [{ label: 'KILO-CLASS SUBMARINE', model: 'sinpo' }],
+    },
     war: {
       rockets: 'BM-21 GRAD ROCKET LAUNCHER', ballistic: 'HWASONG MISSILE LAUNCHER', manpad: 'IGLA-S MISSILE TEAM', flak: 'S-60 FLAK GUN',
       ifv: 'BMP-2 FIGHTING VEHICLE', truck: 'URAL SUPPLY TRUCK', missileBoat: 'KARAKURT MISSILE BOAT', seaDrone: 'IRANIAN SEA DRONE',
-      attackSub: 'KILO-CLASS SUBMARINE', uuv: 'POSEIDON UNDERWATER DRONE', recon: 'MOHAJER-6 SPOTTER DRONE', loyal: 'CATS WARRIOR',
+      uuv: 'POSEIDON UNDERWATER DRONE', recon: 'MOHAJER-6 SPOTTER DRONE', loyal: 'CATS WARRIOR',
     },
     submarine: { label: 'BOREI-CLASS SUBMARINE', model: 'borei' },
     deckJet: 'su-27',
+    parked: [],
   },
   world: {
     id: 'world',
@@ -212,18 +234,29 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     shoradLabel: 'K30 BIHO SHORAD',
     lowShieldLabel: 'IRON DOME BATTERY',
     highShieldLabel: 'ARROW-3 BATTERY',
-    tankLabel: 'K2 BLACK PANTHER MBT',
-    ships: { destroyer: 'SEJONG THE GREAT DESTROYER', frigate: 'MOGAMI-CLASS FRIGATE', landing: 'IZUMO-CLASS HELICOPTER CARRIER' },
-    destroyerModel: 'sejong',
+    tanks: ['M1A1 ABRAMS TANK', 'LEOPARD 2 REVOLUTION TANK'],
+    ships: {
+      destroyer: [{ label: 'SEJONG THE GREAT DESTROYER', model: 'sejong' }],
+      frigate: [{ label: 'HUNTER-CLASS FRIGATE', model: 'hunter' }],
+      landing: [{ label: 'IZUMO-CLASS HELICOPTER CARRIER' }],
+      attackSub: [{ label: 'SOSEONGNI-CLASS SUBMARINE', model: 'sinpo' }],
+    },
     war: {
       rockets: 'HIMARS ROCKET LAUNCHER', ballistic: 'HYUNMOO MISSILE LAUNCHER', manpad: 'CHIRON MISSILE TEAM', flak: 'BOFORS FLAK GUN',
       ifv: 'BOXER CRV FIGHTING VEHICLE', truck: 'HUMVEE SUPPLY CAR', missileBoat: 'GUMDOKSURI MISSILE BOAT', seaDrone: 'MAGURA V5 SEA DRONE',
-      attackSub: 'SOSEONGNI-CLASS SUBMARINE', uuv: 'GHOST SHARK UNDERWATER DRONE', recon: 'BAYRAKTAR TB2 SPOTTER DRONE', loyal: 'MQ-28 GHOST BAT',
+      uuv: 'GHOST SHARK UNDERWATER DRONE', recon: 'BAYRAKTAR TB2 SPOTTER DRONE', loyal: 'MQ-28 GHOST BAT',
     },
     submarine: { label: 'TAIGEI-CLASS SUBMARINE', model: 'washington' },
-    deckJet: 'f-35',
+    deckJet: 'fa-18',
+    parked: ['a330mrtt', 'c17', 'p3'],
   },
 };
+
+/** The class of ship for the n-th vessel of its kind. */
+export function shipOf(side: BlocId, kind: keyof BlocConfig['ships'], n = 0): ShipType {
+  const list = BLOCS[side].ships[kind] ?? BLOCS[side].ships.landing;
+  return list[n % list.length];
+}
 
 export const BLOC_IDS = Object.keys(BLOCS) as BlocId[];
 

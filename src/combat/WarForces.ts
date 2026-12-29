@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { TacticalDirector } from './TacticalDirector';
 import { FlightState, MunitionEntity, VectorEntity, WarForceCounts } from '../types/sim';
-import { BLOCS } from './Blocs';
+import { BLOCS, shipOf } from './Blocs';
 import { createMissileModel } from './MissileModels';
 import { createSonobuoy, createTorpedoModel } from './UnitModels';
 
@@ -129,7 +129,7 @@ export class WarForces {
     });
 
     each(n.friendlyArmor, (i) =>
-      this.d.spawnVector({ callsign: `HAMMER 2-${i + 2}`, typeLabel: BLOCS[this.d.side].tankLabel, rwrCode: 'FR', faction: 'friendly', kind: 'tank', position: land(3800 + (i % 2) * 120, fan(i, 160) - 600, false), headingDeg, speedMps: 9 })
+      this.d.spawnVector({ callsign: `HAMMER 2-${i + 2}`, typeLabel: BLOCS[this.d.side].tanks[(i + 1) % BLOCS[this.d.side].tanks.length], rwrCode: 'FR', faction: 'friendly', kind: 'tank', position: land(3800 + (i % 2) * 120, fan(i, 160) - 600, false), headingDeg, speedMps: 9 })
     );
     each(n.friendlyRockets, (i) =>
       this.d.spawnVector({ callsign: `THUNDER ${i + 1}`, typeLabel: own.rockets, rwrCode: 'FA', faction: 'friendly', kind: 'artillery', position: land(1200, 2200 + i * 300, true), headingDeg, speedMps: 0 })
@@ -156,7 +156,8 @@ export class WarForces {
     each(n.attackSubs, (i) => {
       const p = sea(9800 + (i % 2) * 2600, fan(i, 3800));
       if (!p) return;
-      const s = this.d.spawnVector({ callsign: `SHARK ${wave}-${i + 1}`, typeLabel: foe.attackSub, rwrCode: 'SS', faction: 'hostile', kind: 'ship', shipClass: 'submarine', shipModel: 'sinpo', adsBaseRangeM: 0, depthM: DEEP_M, position: p, headingDeg: back, speedMps: 7 });
+      const boat = shipOf(this.d.enemy, 'attackSub', wave + i);
+      const s = this.d.spawnVector({ callsign: `SHARK ${wave}-${i + 1}`, typeLabel: boat.label, rwrCode: 'SS', faction: 'hostile', kind: 'ship', shipClass: 'submarine', shipModel: boat.model, adsBaseRangeM: 0, depthM: DEEP_M, position: p, headingDeg: back, speedMps: 7 });
       s.phaseSec = 70 + i * 40;
       s.strikeTimer = (75 + i * 45) * this.d.difficulty.enemyPause;
     });
@@ -183,18 +184,18 @@ export class WarForces {
   /** The ships the player protects: a destroyer, then frigates on her quarters. */
   private spawnAlliedShips(count: number, origin: THREE.Vector3, headingDeg: number): void {
     const have = this.d.vectors.filter((v) => v.alive && v.isNaval && v.faction === 'friendly').length;
-    const own = BLOCS[this.d.side];
     const hdg = THREE.MathUtils.degToRad(headingDeg);
     for (let i = have; i < count; i++) {
       const ahead = i === 0 ? 3500 : 2700;
       const right = i === 0 ? 0 : i % 2 ? 1300 : -1300;
       const spot = this.openWater(new THREE.Vector3(origin.x + Math.sin(hdg) * ahead + Math.cos(hdg) * right, 0, origin.z - Math.cos(hdg) * ahead + Math.sin(hdg) * right), 900);
       if (!spot) return;
+      const type = shipOf(this.d.side, i === 0 ? 'destroyer' : 'frigate', i === 0 ? 0 : i - 1);
       this.d.spawnVector({
         callsign: ['RESOLUTE', 'VIGILANT', 'STEADFAST'][i] ?? `ESCORT ${i}`,
-        typeLabel: i === 0 ? own.ships.destroyer : own.ships.frigate,
+        typeLabel: type.label,
         rwrCode: 'AD', faction: 'friendly', kind: 'ship', shipClass: i === 0 ? 'destroyer' : 'frigate',
-        shipModel: i === 0 ? own.destroyerModel : own.frigateModel, adsBaseRangeM: i === 0 ? 15000 : 9000, position: spot, headingDeg, speedMps: 8,
+        shipModel: type.model, adsBaseRangeM: i === 0 ? 15000 : 9000, position: spot, headingDeg, speedMps: 8,
       });
     }
   }

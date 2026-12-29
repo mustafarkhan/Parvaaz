@@ -3,7 +3,7 @@ import { createModelInstance } from '../world/ModelLibrary';
 import { daylight } from '../world/Conditions';
 
 /** Real ship models in public/models/units, origin at the waterline. */
-export type ShipModelId = 'carrier_us' | 'burke' | 'lider' | 'sejong' | 'hawaii' | 'sovremenny' | 'borei' | 'columbia' | 'washington' | 'sinpo' | 'corvette';
+export type ShipModelId = 'carrier_us' | 'burke' | 'lider' | 'sejong' | 'zumwalt' | 'type055' | 'type054a' | 'type071' | 'hunter' | 'carrier_707' | 'degaulle' | 'virginia' | 'seawolf' | 'hawaii' | 'sovremenny' | 'borei' | 'columbia' | 'washington' | 'sinpo' | 'corvette';
 
 export type ShipClass = 'destroyer' | 'frigate' | 'landing' | 'carrier' | 'submarine' | 'missile_boat' | 'sea_drone' | 'uuv';
 
@@ -95,6 +95,15 @@ const NOISE = /* glsl */ `
 const SHIP_MODELS: Record<ShipModelId, { length: number; beam: number }> = {
   carrier_us: { length: 317, beam: 41 },
   burke: { length: 155, beam: 20 },
+  zumwalt: { length: 186, beam: 24 },
+  type055: { length: 180, beam: 21 },
+  type054a: { length: 134, beam: 16 },
+  type071: { length: 210, beam: 28 },
+  hunter: { length: 150, beam: 20 },
+  carrier_707: { length: 270, beam: 36 },
+  degaulle: { length: 261, beam: 32 },
+  virginia: { length: 115, beam: 9 },
+  seawolf: { length: 108, beam: 9 },
   lider: { length: 190, beam: 24 },
   sejong: { length: 166, beam: 21 },
   hawaii: { length: 216, beam: 30 },

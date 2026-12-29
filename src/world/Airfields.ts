@@ -139,6 +139,7 @@ export function createRunwaySurface(headingDeg: number): THREE.Group {
   };
   slab(w * 2, l * 2, 0, 0, 0x3a3e43);
   slab(92 - w, 640, (92 + w) / 2, -80, 0x6f7070);
+  slab(94 - w, 370, -(94 + w) / 2, 187, 0x6f7070); // Room for transports and tankers.
 
   const tyre = new Paint();
   for (let i = 0; i < 90; i++) {
