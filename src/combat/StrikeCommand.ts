@@ -50,10 +50,13 @@ const NAMES: Record<BlocId, Record<StrikeId, string>> = {
   china_pak: { cruise: 'BABUR', ballistic: 'FATAH-II', buster: 'H-20 WITH LS-6', antiship: 'YJ-18', longsam: 'HQ-9B', asat: 'DN-3', tactical: 'NASR', strategic: 'DF-41' },
   russia: { cruise: 'KALIBR', ballistic: 'ISKANDER-M', buster: 'TU-160 WITH FAB-3000', antiship: 'P-800 ONIKS', longsam: '40N6', asat: 'NUDOL', tactical: 'ISKANDER-M NUCLEAR', strategic: 'RS-28 SARMAT' },
   world: { cruise: 'HYUNMOO-3', ballistic: 'HYUNMOO-5', buster: 'F-15K WITH GBU-28', antiship: 'NEPTUNE', longsam: 'PATRIOT GEM-T', asat: 'ARROW-3', tactical: 'ALLIED NUCLEAR MISSILE', strategic: 'ALLIED THERMONUCLEAR MISSILE' },
+  india: { cruise: 'BRAHMOS', ballistic: 'PRALAY', buster: 'SU-30MKI WITH RAMPAGE', antiship: 'BRAHMOS', longsam: 'S-400 40N6', asat: 'SHAKTI PDV MK II', tactical: 'PRITHVI-II NUCLEAR', strategic: 'AGNI-V' },
+  // Pakistan has shown no weapon against satellites. The game gives it one, so that both sides can fight in space.
+  pakistan: { cruise: 'BABUR', ballistic: 'FATAH-II', buster: 'JF-17 WITH REK', antiship: 'HARBAH', longsam: 'HQ-9BE', asat: 'SPACE INTERCEPTOR', tactical: 'NASR', strategic: 'SHAHEEN-III' },
 };
-const BOMBERS: Record<BlocId, AircraftId> = { nato: 'b2', china_pak: 'h20', russia: 'tu160', world: 'f15' };
+const BOMBERS: Record<BlocId, AircraftId> = { nato: 'b2', china_pak: 'h20', russia: 'tu160', world: 'f15', india: 'su30', pakistan: 'jf17' };
 /** The bodies used for ballistic missiles in flight, by a word their model list knows. */
-const BODY: Record<BlocId, string> = { nato: 'ATACMS', china_pak: 'ZOLFAGHAR', russia: 'ZOLFAGHAR', world: 'SAPSAN' };
+const BODY: Record<BlocId, string> = { nato: 'ATACMS', china_pak: 'ZOLFAGHAR', russia: 'ZOLFAGHAR', world: 'SAPSAN', india: 'SAPSAN', pakistan: 'ZOLFAGHAR' };
 
 /** Cruise and anti-ship bodies. The Oniks and the BrahMos are the same missile under two names. */
 const FLYER: Record<BlocId, Partial<Record<StrikeId, MissileShape>>> = {
@@ -61,6 +64,8 @@ const FLYER: Record<BlocId, Partial<Record<StrikeId, MissileShape>>> = {
   china_pak: {},
   russia: { antiship: 'brahmos' },
   world: { cruise: 'tomahawk' },
+  india: { cruise: 'brahmos', antiship: 'brahmos' },
+  pakistan: {},
 };
 
 /** Seconds until a cruise missile has its full speed. */
@@ -72,6 +77,8 @@ const LAUNCHERS: Record<BlocId, Partial<Record<StrikeId, string>>> = {
   china_pak: { cruise: 'fatah', antiship: 'fatah', ballistic: 'fatah', tactical: 'fatah', asat: 'hq19', longsam: 'hq9' },
   russia: { cruise: 'iskander', antiship: 'iskander', ballistic: 'iskander', tactical: 'iskander', asat: 's500', longsam: 's400_tel' },
   world: { cruise: 'sapsan', antiship: 'sapsan', ballistic: 'sapsan', tactical: 'sapsan', asat: 'arrow3', longsam: 'patriot' },
+  india: { cruise: 'sapsan', antiship: 'sapsan', ballistic: 'sapsan', tactical: 'sapsan', asat: 's400_tel', longsam: 's400_tel' },
+  pakistan: { cruise: 'fatah', antiship: 'fatah', ballistic: 'fatah', tactical: 'fatah', asat: 'hq9', longsam: 'hq9' },
 };
 
 export interface StrikeTarget {

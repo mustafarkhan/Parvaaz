@@ -1,0 +1,167 @@
+import { MissionScenario, WarDomain, WarSide } from '../types/sim';
+import { INDO_PAK_MISSIONS } from './IndoPakMissions';
+import { MISSION_SCENARIOS } from './Missions';
+import type { SatelliteRole } from './SpaceLayer';
+import type { TacticalDirector } from './TacticalDirector';
+
+export const DOMAINS: WarDomain[] = ['army', 'air', 'navy', 'space', 'cyber'];
+
+/** What holding each front is worth in the missions that follow. */
+export const DOMAIN_INFO: Record<WarDomain, { name: string; reward: string }> = {
+  army: { name: 'ARMY', reward: 'Two more tanks and a rocket battery fight for you, and one more ballistic missile' },
+  air: { name: 'AIR FORCE', reward: 'The enemy sends one fighter fewer, and two more drone wingmen fly with you' },
+  navy: { name: 'NAVY', reward: 'One more allied warship at sea, and one more salvo of cruise and anti-ship missiles' },
+  space: { name: 'SPACE', reward: 'Their satellite starts each mission blind for two minutes, and you get a second anti-satellite missile' },
+  cyber: { name: 'CYBER', reward: 'Your cyber cell starts with two more points, and their command network is down for the first minute' },
+};
+
+/** Fronts that must be won before the last battle opens. */
+export const FRONTS_FOR_FINALE = 3;
+export const FINALE_ID = 'ip_final';
+
+export interface WarRecord {
+  /** Mission ids won so far. */
+  won: string[];
+  /** Sorties lost since the last victory. The enemy grows bolder, up to a point. */
+  setbacks: number;
+  sorties: number;
+}
+
+const fresh = (): WarRecord => ({ won: [], setbacks: 0, sorties: 0 });
+const STORE = 'parvaaz.indopak';
+
+/** The war between India and Pakistan as it stands, kept apart for each side the player may lead. */
+export class IndoPakWar {
+  private records: Record<WarSide, WarRecord> = { india: fresh(), pakistan: fresh() };
+
+  constructor(private readonly store: Pick<Storage, 'getItem' | 'setItem'> | null = null) {
+    try {
+      const saved = JSON.parse(store?.getItem(STORE) ?? '{}') as Partial<Record<WarSide, Partial<WarRecord>>>;
+      for (const side of ['india', 'pakistan'] as const) {
+        const r = saved?.[side];
+        if (!r || !Array.isArray(r.won)) continue;
+        this.records[side] = {
+          won: INDO_PAK_MISSIONS.map((m) => m.id).filter((id) => r.won!.includes(id)),
+          setbacks: Math.min(2, Math.max(0, Number(r.setbacks) || 0)),
+          sorties: Math.max(0, Number(r.sorties) || 0),
+        };
+      }
+    } catch {
+      // A damaged or blocked store starts a new war.
+    }
+  }
+
+  public of(side: WarSide): Readonly<WarRecord> {
+    return this.records[side];
+  }
+
+  public restart(side: WarSide): void {
+    this.records[side] = fresh();
+    this.save();
+  }
+
+  public record(side: WarSide, missionId: string, won: boolean): void {
+    if (!INDO_PAK_MISSIONS.some((m) => m.id === missionId)) return;
+    const r = this.records[side];
+    r.sorties++;
+    if (won) {
+      r.setbacks = 0;
+      if (!r.won.includes(missionId)) r.won.push(missionId);
+    } else r.setbacks = Math.min(2, r.setbacks + 1);
+    this.save();
+  }
+
+  /** Share of a front's missions that have been won, 0 to 1. */
+  public held(side: WarSide, domain: WarDomain): number {
+    const all = INDO_PAK_MISSIONS.filter((m) => m.domain === domain);
+    return all.filter((m) => this.records[side].won.includes(m.id)).length / all.length;
+  }
+
+  public holds(side: WarSide, domain: WarDomain): boolean {
+    return this.held(side, domain) >= 1;
+  }
+
+  public frontsHeld(side: WarSide): number {
+    return DOMAINS.filter((d) => this.holds(side, d)).length;
+  }
+
+  public isOpen(side: WarSide, missionId: string): boolean {
+    return missionId !== FINALE_ID || this.frontsHeld(side) >= FRONTS_FOR_FINALE;
+  }
+
+  public isOver(side: WarSide): boolean {
+    return this.records[side].won.includes(FINALE_ID);
+  }
+
+  /** The first open mission that has not been won yet. */
+  public next(side: WarSide): string {
+    return INDO_PAK_MISSIONS.find((m) => this.isOpen(side, m.id) && !this.records[side].won.includes(m.id))?.id ?? INDO_PAK_MISSIONS[0].id;
+  }
+
+  /** Points the cyber cell brings from earlier victories. */
+  public cyberBonus(side: WarSide): number {
+    return this.holds(side, 'cyber') ? 2 : 0;
+  }
+
+  /** The mission as the war so far has made it. What is won on one front counts on all the others. */
+  public adjusted(side: WarSide, m: MissionScenario): MissionScenario {
+    const has = (d: WarDomain): boolean => this.holds(side, d);
+    const fighters = m.initialHostileFighters - (has('air') ? 1 : 0) + this.records[side].setbacks;
+    const forces = { ...m.forces };
+    const strikes = { ...m.strikes };
+    // Left out, a strike keeps its usual number, so more than usual has to be said in full.
+    const give = (kind: 'cruise' | 'antiship' | 'ballistic' | 'asat', usual: number): void => {
+      strikes[kind] = (strikes[kind] ?? usual) + 1;
+    };
+    if (has('army')) {
+      forces.friendlyArmor = (forces.friendlyArmor ?? 0) + 2;
+      forces.friendlyRockets = (forces.friendlyRockets ?? 0) + 1;
+      give('ballistic', 1);
+    }
+    if (has('air')) forces.loyalWingmen = (forces.loyalWingmen ?? 0) + 2;
+    if (has('navy')) {
+      // Ships only help where there is a sea.
+      if (m.theater === 'sircreek') forces.alliedShips = (forces.alliedShips ?? 0) + 1;
+      give('cruise', 2);
+      give('antiship', 2);
+    }
+    if (has('space')) give('asat', 1);
+    // Where fighters are the target, there have to be some.
+    const least = m.goal?.targets.includes('fighter') ? 1 : 0;
+    return { ...m, initialHostileFighters: Math.max(least, fighters), forces, strikes: Object.keys(strikes).length ? strikes : undefined };
+  }
+
+  /** Puts the adjusted mission where the battle looks missions up. */
+  public deploy(side: WarSide, missionId: string): void {
+    const written = INDO_PAK_MISSIONS.find((m) => m.id === missionId);
+    const at = MISSION_SCENARIOS.findIndex((m) => m.id === missionId);
+    if (written && at >= 0) MISSION_SCENARIOS[at] = this.adjusted(side, written);
+  }
+
+  private save(): void {
+    try {
+      this.store?.setItem(STORE, JSON.stringify(this.records));
+    } catch {
+      // Private browsing: the war lasts for this visit only.
+    }
+  }
+}
+
+/** Satellites each country can call on. Pakistan uses BeiDou for navigation, India its own NavIC. */
+const SATELLITES: Record<WarSide, Record<SatelliteRole, string>> = {
+  india: { ISR: 'CARTOSAT-3', SBIRS: 'LAUNCH WARNING', GNSS: 'NAVIC', SATCOM: 'GSAT-7A' },
+  pakistan: { ISR: 'PRSC-EO2', SBIRS: 'LAUNCH WARNING', GNSS: 'BEIDOU', SATCOM: 'PAKSAT-MM1' },
+};
+
+/** Just after a mission of this war has been set up: its own satellites, and the head start earlier victories give. */
+export function openBattle(d: Pick<TacticalDirector, 'space' | 'structures' | 'pushRadio'>, war: IndoPakWar, side: WarSide): void {
+  const enemy: WarSide = side === 'india' ? 'pakistan' : 'india';
+  for (const s of d.space.satellites) {
+    s.name = SATELLITES[s.side === 'friendly' ? side : enemy][s.role];
+    if (s.side === 'hostile' && war.holds(side, 'space')) s.deniedSec = Math.max(s.deniedSec, 120);
+  }
+  if (war.holds(side, 'cyber')) {
+    d.structures.cutOff('command', 60);
+    d.pushRadio('CYBER CELL', '<< We are still inside their network. Their command is down for the first minute. >>', 'info', 'CYBER');
+  }
+}

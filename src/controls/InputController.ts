@@ -55,6 +55,9 @@ export class InputController {
   public onCameraWheel?: (steps: number) => void;
   public onMapWheel?: (steps: number) => void;
   public onCycleMfd?: (tile: 0 | 1 | 2) => void;
+  /** Next attack of the cyber cell, and start it or throw an intruder out. */
+  public onCyberChoose?: () => void;
+  public onCyberAct?: () => void;
   public onAwacsCommand?: (cmd?: 'bogey_dope' | 'wingman_engage' | 'ew_sead_fix' | 'sitrep') => void;
   public onToggleFcc?: () => void;
   public onToggleMap?: () => void;
@@ -113,6 +116,8 @@ export class InputController {
           'KeyI',
           'KeyO',
           'KeyP',
+          'Minus',
+          'Equal',
           'BracketLeft',
           'BracketRight',
           'Backslash',
@@ -189,6 +194,12 @@ export class InputController {
           break;
         case 'KeyP':
           this.onCounterspace?.();
+          break;
+        case 'Minus':
+          this.onCyberChoose?.();
+          break;
+        case 'Equal':
+          this.onCyberAct?.();
           break;
         case 'BracketLeft':
           this.onCycleMfd?.(0);

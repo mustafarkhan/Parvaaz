@@ -12,10 +12,11 @@ import {
   TimeId,
   SeasonId,
   WeatherId, StartId } from '../types/sim';
-import { BLOC_IDS, BLOCS } from '../combat/Blocs';
+import { BLOC_IDS, BLOCS, isWarSide, WAR_SIDES } from '../combat/Blocs';
+import { IndoPakWar } from '../combat/IndoPakWar';
 import { SEASONS, TIMES, WEATHER, weatherFor } from '../world/Conditions';
 import { MUNITION_REGISTRY } from '../weapons/WeaponRegistry';
-import type { BattleLayout } from '../world/BattleLayout';
+import { isWarTheater, type BattleLayout } from '../world/BattleLayout';
 import { THEATERS } from '../world/TheaterWorld';
 import { showBriefing } from './Briefing';
 import { MapView, TheatreMap } from './TheatreMap';
@@ -40,6 +41,10 @@ export class TacticalMapModal {
   public onApplyLoadoutPreset?: (selection: CustomLoadoutSelection) => void;
   public onSelectTheater?: (id: TheaterId) => void;
   public onSelectScenario?: (scenarioId: string) => void;
+  public onSelectWar?: (indoPak: boolean) => void;
+  public onOpenWarRoom?: () => void;
+  /** Decides which missions of the India v Pakistan war are won, and which are open. */
+  public war?: IndoPakWar;
   public onSelectSides?: (side: BlocId, enemy: BlocId) => void;
   public onToggleVoiceRadio?: (enabled: boolean) => void;
   public onSelectConditions?: (time: TimeId, weather: WeatherId, season: SeasonId) => void;
@@ -67,10 +72,14 @@ export class TacticalMapModal {
   public showSides(side: BlocId, enemy: BlocId): void {
     this.side = side;
     this.enemy = enemy;
-    this.fillPills('coalition-tabs', 'coalition-tab', BLOC_IDS.map((id) => [id, BLOCS[id].short, BLOCS[id].members]), side, (id) =>
+    const own = isWarSide(side);
+    const sides = own ? WAR_SIDES : BLOC_IDS;
+    this.fillPills('war-pills', 'coalition-tab', [['world', 'WORLD WAR', 'Four blocs against each other'], ['indopak', 'INDIA v PAKISTAN', 'A war of its own: four real fronts, five domains']], own ? 'indopak' : 'world', (id) => this.onSelectWar?.(id === 'indopak'));
+    document.getElementById('btn-war-room')!.classList.toggle('hidden', !own);
+    this.fillPills('coalition-tabs', 'coalition-tab', sides.map((id) => [id, BLOCS[id].short, BLOCS[id].members]), side, (id) =>
       this.onSelectSides?.(id as BlocId, this.enemy)
     );
-    this.fillPills('enemy-tabs', 'coalition-tab enemy', BLOC_IDS.filter((id) => id !== side).map((id) => [id, BLOCS[id].short, BLOCS[id].members]), enemy, (id) =>
+    this.fillPills('enemy-tabs', 'coalition-tab enemy', sides.filter((id) => id !== side).map((id) => [id, BLOCS[id].short, BLOCS[id].members]), enemy, (id) =>
       this.onSelectSides?.(this.side, id as BlocId)
     );
     document.getElementById('side-members')!.textContent = BLOCS[side].members;
@@ -238,11 +247,17 @@ export class TacticalMapModal {
       alpine: 'ALPINE ALPS',
       canyon: 'ZION CANYON',
       pacific: 'MARIANA SEA',
+      poonch: 'LINE OF CONTROL',
+      sialkot: 'SIALKOT',
+      thar: 'THAR',
+      sircreek: 'SIR CREEK',
     };
-    for (const id of Object.keys(THEATERS) as TheaterId[]) {
+    const own = isWarSide(this.side) ? this.side : null;
+    for (const id of (Object.keys(THEATERS) as TheaterId[]).filter((t) => isWarTheater(t) === Boolean(own))) {
       const btn = document.createElement('button');
       btn.className = `theater-pill ${id === activeTheater ? 'active' : ''}`;
       btn.textContent = shortLabels[id];
+      if (own) btn.title = 'Fly over it freely';
       btn.addEventListener('click', () => {
         this.onSelectTheater?.(id);
       });
@@ -252,17 +267,20 @@ export class TacticalMapModal {
     // 6. NCW & EW Mission Cards
     const missionList = document.getElementById('mission-list')!;
     missionList.innerHTML = '';
-    for (const m of MISSION_SCENARIOS) {
+    for (const m of MISSION_SCENARIOS.filter((s) => Boolean(s.war) === Boolean(own) || s.id === 'free_mach_run')) {
+      const open = !own || !this.war || this.war.isOpen(own, m.id);
+      const won = Boolean(own && this.war?.of(own).won.includes(m.id));
       const card = document.createElement('div');
       card.className = `select-card ${m.id === activeScenarioId ? 'active' : ''}`;
       card.innerHTML = `
         <div class="card-title-row">
           <span class="card-title">${m.title}</span>
-          <span class="card-tag">${m.tag}</span>
+          <span class="card-tag">${won ? 'WON' : open ? m.tag : 'LOCKED'}</span>
         </div>
         <div class="card-desc">${m.description}</div>
       `;
-      card.addEventListener('click', () => {
+      card.classList.toggle('locked', !open);
+      if (open) card.addEventListener('click', () => {
         this.onSelectScenario?.(m.id);
       });
       missionList.appendChild(card);
@@ -277,6 +295,7 @@ export class TacticalMapModal {
       this.coordsEl.textContent = `${(-at.z / 1000).toFixed(1)} N  ${(at.x / 1000).toFixed(1)} E`;
     });
 
+    document.getElementById('btn-war-room')?.addEventListener('click', () => this.onOpenWarRoom?.());
     document.getElementById('btn-resume')?.addEventListener('click', () => {
       this.onResumeSortie?.();
     });

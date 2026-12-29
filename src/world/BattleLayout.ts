@@ -1,4 +1,4 @@
-import { StructureType, TheaterId } from '../types/sim';
+import { StructureType, TheaterId, WarTheaterId } from '../types/sim';
 import { BaseSite, findBaseSite } from './BaseSite';
 import { REAL_TERRAIN_SAMPLES, REAL_TERRAIN_SIZE_M } from './TerrainGrid';
 
@@ -13,7 +13,7 @@ export interface TargetSite {
 
 /** Where the two sides live. Each theatre is wide enough that a jet needs minutes, not seconds, to cross it. */
 export interface BattleLayout {
-  /** Where the player's side starts from: the air base, or the carrier when there is one. */
+  /** Where the player's side starts from: the air base, the carrier when there is one, or a station over their own fleet. */
   home: { x: number; z: number };
   homeBase: BaseSite;
   homeName: string;
@@ -38,6 +38,9 @@ interface Region {
   enemyName: string;
   carrier: [number, number] | null;
   enemyDepthM: number;
+  /** Where sorties from the other side start, over their own fleet, and how far out the enemy meets them there. */
+  otherStation?: { at: [number, number]; enemyDepthM: number };
+  station?: [number, number];
 }
 
 const REGIONS: Record<TheaterId, Region> = {
@@ -45,7 +48,19 @@ const REGIONS: Record<TheaterId, Region> = {
   canyon: { home: [27000, 16500], homeName: 'MESA BASE', enemy: [-21000, -5500], enemyName: 'RED DUST FIELD', carrier: null, enemyDepthM: 15000 },
   // Tinian is the home island, Saipan the enemy's. The carrier keeps well out to the south-east.
   pacific: { home: [-20500, 17000], homeName: 'TINIAN BASE', enemy: [-9000, -13000], enemyName: 'SAIPAN FIELD', carrier: [12000, 27500], enemyDepthM: 23000 },
+  // As India flies them. Pakistan starts from the other end.
+  poonch: { home: [21500, 20000], homeName: 'RAJOURI FIELD', enemy: [-21000, -18500], enemyName: 'RAWALAKOT FIELD', carrier: null, enemyDepthM: 15000 },
+  sialkot: { home: [22300, -8570], homeName: 'JAMMU FIELD', enemy: [-22100, 8500], enemyName: 'SIALKOT FIELD', carrier: null, enemyDepthM: 15000 },
+  thar: { home: [20000, 15000], homeName: 'LONGEWALA FIELD', enemy: [-24000, -21500], enemyName: 'RETI FIELD', carrier: null, enemyDepthM: 15000 },
+  sircreek: { home: [25500, 8000], homeName: 'KORI CREEK BASE', enemy: [-21000, -26500], enemyName: 'INDUS DELTA BASE', carrier: [2000, 26000], enemyDepthM: 23000, otherStation: { at: [-21000, -2000], enemyDepthM: 35000 } },
 };
+const WAR_THEATERS: WarTheaterId[] = ['poonch', 'sialkot', 'thar', 'sircreek'];
+export const isWarTheater = (id: TheaterId): id is WarTheaterId => (WAR_THEATERS as TheaterId[]).includes(id);
+
+/** The same land with the bases swapped. The carrier is India's: Pakistan has none and flies from the shore. */
+function fromOtherSide(r: Region): Region {
+  return { ...r, home: r.enemy, homeName: r.enemyName, enemy: r.home, enemyName: r.homeName, carrier: null, station: r.otherStation?.at, enemyDepthM: r.otherStation?.enemyDepthM ?? r.enemyDepthM };
+}
 const SEARCH_M = 2500;
 const DEG = Math.PI / 180;
 
@@ -54,12 +69,12 @@ export const BASE_PAD = { halfX: 245, halfZ: 1080, runOutM: 420 };
 const SITE_PAD = { half: 130, runOutM: 200 };
 const SITE_TYPES: StructureType[] = ['command', 'power', 'refinery', 'silo', 'uplink', 'underground'];
 
-export function battleLayout(id: TheaterId, height: Height, waterLevelM: number): BattleLayout {
-  const r = REGIONS[id];
+export function battleLayout(id: TheaterId, height: Height, waterLevelM: number, swapped = false): BattleLayout {
+  const r = swapped ? fromOtherSide(REGIONS[id]) : REGIONS[id];
   const homeBase = findBaseSite(height, waterLevelM, r.home, SEARCH_M);
   const enemyBase = findBaseSite(height, waterLevelM, r.enemy, SEARCH_M);
   const carrier = r.carrier ? { x: r.carrier[0], z: r.carrier[1] } : null;
-  const home = carrier ?? { x: homeBase.x, z: homeBase.z };
+  const home = carrier ?? (r.station ? { x: r.station[0], z: r.station[1] } : null) ?? { x: homeBase.x, z: homeBase.z };
   const dx = enemyBase.x - home.x;
   const dz = enemyBase.z - home.z;
   const distanceM = Math.hypot(dx, dz);

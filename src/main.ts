@@ -26,9 +26,14 @@ import { InputController } from './controls/InputController';
 import { F22FlightModel } from './physics/F22FlightModel';
 import { CANOPY_POST_FRAGMENT_SHADER, GRADE_FRAGMENT_SHADER, SANITIZE_FRAGMENT_SHADER } from './shaders/SimShaders';
 import { DistantDetail } from './world/DistantDetail';
-import { AircraftId, BlocId, CameraMode, MouseControlMode, QualityTier, SeasonId, TheaterId, TimeId, WeatherId, StartId } from './types/sim';
+import { AircraftId, BlocId, CameraMode, MouseControlMode, QualityTier, SeasonId, TheaterId, TimeId, WeatherId, StartId, WarDomain } from './types/sim';
 import { BaseOps } from './combat/BaseOps';
-import { BLOCS, rivalOf } from './combat/Blocs';
+import { BLOCS, isWarSide, rivalOf } from './combat/Blocs';
+import { CyberOps } from './combat/CyberOps';
+import { DOMAIN_INFO, FINALE_ID, IndoPakWar, openBattle } from './combat/IndoPakWar';
+import { CyberPanel } from './ui/CyberPanel';
+import { WarRoom } from './ui/WarRoom';
+import { isWarTheater } from './world/BattleLayout';
 import { daylight, sunward } from './world/Conditions';
 import { TheatreMap } from './ui/TheatreMap';
 import { HudRenderer } from './ui/HudRenderer';
@@ -75,6 +80,15 @@ class SanitizeEffect extends Effect {
   }
 }
 
+/** Private browsing may refuse to keep anything. */
+function browserStore(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 class AlpineRaptorEngine {
   private readonly simCanvas: HTMLCanvasElement;
   private readonly renderer: THREE.WebGLRenderer;
@@ -97,6 +111,10 @@ class AlpineRaptorEngine {
   private readonly combat: TacticalDirector;
   private readonly hud: HudRenderer;
   private readonly tacticalModal: TacticalMapModal;
+  private readonly war: IndoPakWar;
+  private readonly warRoom: WarRoom;
+  private readonly cyber: CyberOps;
+  private readonly cyberPanel = new CyberPanel();
 
   private activeAircraftId: AircraftId = 'f22';
   private nightVision = false;
@@ -151,6 +169,9 @@ class AlpineRaptorEngine {
     const map = new TheatreMap();
     this.hud = new HudRenderer(hudCanvas, map);
     this.tacticalModal = new TacticalMapModal(map);
+    this.cyber = new CyberOps(this.combat);
+    this.war = new IndoPakWar(browserStore());
+    this.warRoom = new WarRoom(this.war);
 
     // Merged 3-Pass High-FPS HDR Pipeline
     this.composer = new EffectComposer(this.renderer, {
@@ -219,7 +240,7 @@ class AlpineRaptorEngine {
     }
     const [side, enemy] = this.savedSides();
     this.chooseSides(side, enemy);
-    this.loadTheaterAndSortie('alpine', 'alpine_cap');
+    this.pickMission(isWarSide(side) ? this.war.next(side) : 'alpine_cap');
 
     window.addEventListener('resize', () => this.onResize());
     window.addEventListener('keydown', (e) => {
@@ -348,8 +369,31 @@ class AlpineRaptorEngine {
     }
   }
 
+  /** Goes over to the India v Pakistan war, or back to the world war. */
+  private chooseWar(indoPak: boolean): void {
+    if (isWarSide(this.combat.side) === indoPak) return;
+    this.chooseSides(indoPak ? 'india' : 'nato', indoPak ? 'pakistan' : 'russia');
+    if (indoPak) this.pickMission(this.war.next('india'));
+    else this.pickMission('alpine_cap');
+  }
+
+  private pickMission(id: string): void {
+    const m = MISSION_SCENARIOS.find((s) => s.id === id);
+    const here = this.world.currentTheater.id;
+    const fits = isWarTheater(here) === isWarSide(this.combat.side);
+    const place = m?.theater ?? (fits ? here : isWarSide(this.combat.side) ? 'sialkot' : 'alpine');
+    this.setConditions(m?.time ?? 'day', m?.weather ?? 'fair', m?.season ?? this.world.season);
+    this.loadTheaterAndSortie(place, id);
+  }
+
+  private openWarRoom(): void {
+    if (isWarSide(this.combat.side)) this.warRoom.show(this.combat.side);
+  }
+
   private loadTheaterAndSortie(theaterId: TheaterId, scenarioId: string): void {
     this.sortieSeq++;
+    const country = isWarSide(this.combat.side) ? this.combat.side : null;
+    if (country) this.war.deploy(country, scenarioId);
     const scenario = MISSION_SCENARIOS.find((m) => m.id === scenarioId);
     if (scenario?.theater) theaterId = scenario.theater;
     const cfg = this.world.applyTheater(theaterId);
@@ -378,6 +422,8 @@ class AlpineRaptorEngine {
       cfg.waterLevelM,
       this.world.layout
     );
+    if (country) openBattle(this.combat, this.war, country);
+    this.cyber.reset(country ? this.war.cyberBonus(country) : 0);
     this.parkIfWanted();
     this.warp = 1;
     this.hud.theatre = { id: theaterId, layout: this.world.layout };
@@ -468,7 +514,18 @@ class AlpineRaptorEngine {
       this.nightVision = !this.nightVision;
       this.sound.playAvionicsBeep(this.nightVision ? 820 : 500, 0.05, 0.03);
     };
-    this.combat.onMissionWon = () => this.sound.playAvionicsBeep(880, 0.4, 0.05);
+    this.combat.onMissionWon = () => {
+      this.sound.playAvionicsBeep(880, 0.4, 0.05);
+      const { side, activeScenario } = this.combat;
+      if (!isWarSide(side) || !activeScenario.war) return;
+      const before = this.war.frontsHeld(side);
+      this.war.record(side, activeScenario.id, true);
+      if (this.war.frontsHeld(side) > before) this.combat.pushRadio('COMMAND', `<< The ${DOMAIN_INFO[activeScenario.domain as WarDomain].name.toLowerCase()} front is ours. Open the war room in the hangar [M] to see what it brings. >>`, 'kill');
+      else if (activeScenario.id === FINALE_ID) this.combat.pushRadio('COMMAND', '<< Cease fire, cease fire. Both sides have agreed to talk. Come home. >>', 'kill');
+    };
+    this.cyber.onBeep = (good) => this.sound.playAvionicsBeep(good ? 760 : 320, 0.1, 0.045);
+    this.inputs.onCyberChoose = () => this.cyber.cycle();
+    this.inputs.onCyberAct = () => void this.cyber.act();
     this.world.onLightning = (d) => setTimeout(() => this.sound.triggerExplosion(d), Math.min(6000, d / 0.34));
 
     this.inputs.onCycleEwMode = () => {
@@ -550,6 +607,8 @@ class AlpineRaptorEngine {
     // Shot down: hold on the wreck for a moment, then take the spare jet from the start point.
     this.combat.onPlayerDestroyed = this.combat.onMissionFailed = () => {
       const sortie = ++this.sortieSeq;
+      const { side, activeScenario, missionLost } = this.combat;
+      if (missionLost && isWarSide(side)) this.war.record(side, activeScenario.id, false);
       setTimeout(() => {
         if (sortie !== this.sortieSeq) return;
         if (this.combat.missionLost) this.loadTheaterAndSortie(this.world.currentTheater.id, this.combat.activeScenario.id);
@@ -641,9 +700,31 @@ class AlpineRaptorEngine {
       this.sound.playAvionicsBeep(760, 0.06, 0.035);
     };
 
+    this.tacticalModal.war = this.war;
+    this.tacticalModal.onSelectWar = (indoPak) => {
+      this.chooseWar(indoPak);
+      if (indoPak) this.openWarRoom();
+    };
+    this.tacticalModal.onOpenWarRoom = () => this.openWarRoom();
+    this.warRoom.onLeave = () => this.warRoom.close();
+    this.warRoom.onChooseSide = (side) => {
+      if (side !== this.combat.side) {
+        this.chooseSides(side, rivalOf(side));
+        this.pickMission(this.war.next(side));
+      }
+      this.openWarRoom();
+    };
+    this.warRoom.onBrief = (id) => {
+      this.warRoom.close();
+      this.pickMission(id);
+    };
+
     this.tacticalModal.onSelectSides = (side, enemy) => {
       this.chooseSides(side, enemy);
-      this.loadTheaterAndSortie(this.world.currentTheater.id, this.combat.activeScenario.id);
+      const { id } = this.combat.activeScenario;
+      // The other country has a war record of its own, and may not have opened this mission yet.
+      if (isWarSide(side) && !this.war.isOpen(side, id)) this.pickMission(this.war.next(side));
+      else this.loadTheaterAndSortie(this.world.currentTheater.id, id);
       this.sound.playAvionicsBeep(640, 0.05, 0.03);
     };
 
@@ -652,13 +733,12 @@ class AlpineRaptorEngine {
     };
 
     this.tacticalModal.onSelectTheater = (id) => {
-      this.loadTheaterAndSortie(id, this.combat.activeScenario.id);
+      // Each mission of the India v Pakistan war has its place, so choosing a place there means flying over it freely.
+      this.loadTheaterAndSortie(id, isWarTheater(id) ? 'free_mach_run' : this.combat.activeScenario.id);
     };
 
     this.tacticalModal.onSelectScenario = (scenarioId) => {
-      const m = MISSION_SCENARIOS.find((s) => s.id === scenarioId);
-      this.setConditions(m?.time ?? 'day', m?.weather ?? 'fair', m?.season ?? this.world.season);
-      this.loadTheaterAndSortie(this.world.currentTheater.id, scenarioId);
+      this.pickMission(scenarioId);
     };
 
     this.tacticalModal.onSelectStart = (start) => {
@@ -854,8 +934,10 @@ class AlpineRaptorEngine {
           sampleHeight,
           currentTheater.waterLevelM
         );
+        this.cyber.step(dt, s);
       }
     }
+    this.cyberPanel.update(this.cyber, s, !inHangar && !this.inputs.isMapOpen && !this.strikeCam.round);
     this.aircraftMesh.setGear(s.gearDown);
 
     const isCockpit = !inHangar && this.cameraRig.mode === 'cockpit';
