@@ -1,20 +1,110 @@
 import * as THREE from 'three';
-import { TimeId, WeatherId } from '../types/sim';
+import { SeasonId, TheaterId, TimeId, WeatherId } from '../types/sim';
 
 export interface TimeProfile {
   label: string;
-  /** Height of the sun, or of the moon at night. Undefined keeps the theatre's own daytime sun. */
+  /** Height of the sun, or of the moon at night. Undefined takes the height it has at that hour of that season. */
   elevationDeg?: number;
+  /** Before noon the sun stands in the east, after noon in the west. Undefined is up to the theatre. */
+  half?: 'morning' | 'evening';
   night?: boolean;
+  /** Thin mist in the valleys, lost per metre. */
+  mist?: number;
 }
 
 export const TIMES: Record<TimeId, TimeProfile> = {
-  dawn: { label: 'DAWN', elevationDeg: 6 },
+  dawn: { label: 'DAWN', elevationDeg: 5, half: 'morning', mist: 0.00011 },
   day: { label: 'DAY' },
-  golden: { label: 'GOLDEN', elevationDeg: 11 },
-  dusk: { label: 'DUSK', elevationDeg: 3 },
-  night: { label: 'NIGHT', elevationDeg: 34, night: true },
+  golden: { label: 'GOLDEN', elevationDeg: 10, half: 'evening' },
+  dusk: { label: 'DUSK', elevationDeg: 2.8, half: 'evening', mist: 0.00004 },
+  night: { label: 'NIGHT', elevationDeg: 34, half: 'morning', night: true },
 };
+
+export const SEASONS: Record<SeasonId, { label: string; sunTiltDeg: number }> = {
+  spring: { label: 'SPRING', sunTiltDeg: 8 },
+  summer: { label: 'SUMMER', sunTiltDeg: 21 },
+  autumn: { label: 'AUTUMN', sunTiltDeg: -6 },
+  winter: { label: 'WINTER', sunTiltDeg: -22 },
+};
+
+/** How the land looks, shared by the ground, the trees and the sea. */
+export const land = {
+  /** Fresh snow lies above this height, and how much of the ground it covers. */
+  uSnowLine: { value: 9000 },
+  uSnowCover: { value: 0 },
+  /** Shares of autumn colours, of fresh green, and of dry grass. */
+  uSeason: { value: new THREE.Vector3() },
+  uWet: { value: 0 },
+  /** Height of the waves against an ordinary day. */
+  uSea: { value: 1 },
+  /** Street lamps and lit windows, 0 by day. */
+  uLamps: { value: 0 },
+};
+export const LAND_GLSL = /* glsl */ `
+  uniform float uSnowLine;
+  uniform float uSnowCover;
+  uniform vec3 uSeason;
+  uniform float uWet;
+  /** Share of fresh snow at a height; the noise frays its lower edge. */
+  float freshSnow(float heightM, float noise) {
+    return uSnowCover * smoothstep(uSnowLine - 220.0, uSnowLine + 240.0, heightM + noise * 330.0);
+  }
+  /** Leaves by season. r is a random number for the tree, and only some kinds of tree turn. */
+  vec3 seasonLeaf(vec3 leaf, float r, float turning) {
+    vec3 gold = mix(vec3(0.19, 0.122, 0.02), vec3(0.135, 0.052, 0.018), fract(r * 7.3)) * (0.65 + 0.7 * fract(r * 13.7));
+    leaf = mix(leaf, gold, uSeason.x * step(fract(r * 3.1), turning));
+    leaf = mix(leaf, vec3(0.062, 0.108, 0.022) * (0.7 + 0.6 * r), uSeason.y * 0.6);
+    return mix(leaf, vec3(0.092, 0.088, 0.034) * (0.6 + 0.7 * r), uSeason.z * 0.45);
+  }
+`;
+
+const LAND: Record<TheaterId, Record<SeasonId, { snowLineM: number; snow: number; look: [autumn: number, spring: number, dry: number] }>> = {
+  alpine: {
+    spring: { snowLineM: 1950, snow: 0.95, look: [0, 1, 0] },
+    summer: { snowLineM: 9000, snow: 0, look: [0, 0, 0] },
+    autumn: { snowLineM: 2450, snow: 0.9, look: [1, 0, 0.35] },
+    winter: { snowLineM: 60, snow: 1, look: [0, 0, 0] },
+  },
+  canyon: {
+    spring: { snowLineM: 2700, snow: 0.5, look: [0, 1, 0] },
+    summer: { snowLineM: 9000, snow: 0, look: [0, 0, 0.6] },
+    autumn: { snowLineM: 9000, snow: 0, look: [0, 0, 0] },
+    winter: { snowLineM: 560, snow: 0.8, look: [0, 0, 0] },
+  },
+  // Near the equator the year has a wet and a dry half.
+  pacific: {
+    spring: { snowLineM: 9000, snow: 0, look: [0, 0, 1] },
+    summer: { snowLineM: 9000, snow: 0, look: [0, 0.35, 0] },
+    autumn: { snowLineM: 9000, snow: 0, look: [0, 0.6, 0] },
+    winter: { snowLineM: 9000, snow: 0, look: [0, 0, 0.5] },
+  },
+};
+
+export function setLand(id: TheaterId, season: SeasonId, w: WeatherProfile): void {
+  const l = LAND[id][season];
+  land.uSnowLine.value = l.snowLineM;
+  land.uSnowCover.value = l.snow;
+  land.uSeason.value.set(...l.look);
+  land.uWet.value = w.rain * (1 - l.snow);
+  land.uSea.value = w.sea ?? 1;
+}
+
+/** Hours before or after noon at which "day" is set in each theatre, as the turn of the Earth in degrees. */
+const DAY_TURN: Record<TheaterId, number> = { alpine: -46, canyon: 58, pacific: -58 };
+
+/** Where the sun stands: compass direction and height, for a latitude, season and time of day. */
+export function sunPosition(id: TheaterId, latitudeDeg: number, season: SeasonId, time: TimeId): { azimuthDeg: number; elevationDeg: number } {
+  const D = Math.PI / 180;
+  const lat = latitudeDeg * D;
+  const tilt = SEASONS[season].sunTiltDeg * D;
+  const t = TIMES[time];
+  const turn = DAY_TURN[id];
+  const el = t.elevationDeg !== undefined ? t.elevationDeg * D : Math.max(14 * D, Math.asin(Math.sin(lat) * Math.sin(tilt) + Math.cos(lat) * Math.cos(tilt) * Math.cos(turn * D)));
+  const cos = (Math.sin(tilt) - Math.sin(lat) * Math.sin(el)) / (Math.cos(lat) * Math.cos(el));
+  const fromNorth = Math.acos(THREE.MathUtils.clamp(cos, -1, 1)) / D;
+  const morning = t.half ? t.half === 'morning' : turn < 0;
+  return { azimuthDeg: morning ? fromNorth : 360 - fromNorth, elevationDeg: el / D };
+}
 
 export interface WeatherProfile {
   label: string;
@@ -30,6 +120,11 @@ export interface WeatherProfile {
   fogPerM: number;
   fogHeightM: number;
   rain: number;
+  /** Falling snow, and flying sand. */
+  snow?: number;
+  dust?: number;
+  /** Height of the waves against an ordinary day. */
+  sea?: number;
   lightning: boolean;
   /** Strength of the gusts, in metres per second. */
   gustMps: number;
@@ -60,6 +155,27 @@ export const WEATHER: Record<WeatherId, WeatherProfile> = {
     coverage: 0.25, cloudDropM: 0, sun: 0.75, sky: 1, fogPerM: 0.0006, fogHeightM: 260, rain: 0, lightning: false, gustMps: 0, heatRange: 0.8, opticalRange: 0.4,
   },
 };
+
+/** The same button means something else in each land and season. */
+export function weatherFor(weather: WeatherId, id: TheaterId, season: SeasonId): WeatherProfile {
+  const w = WEATHER[weather];
+  if (weather === 'overcast') {
+    if (id === 'alpine' && season === 'winter') return { ...w, label: 'SNOWFALL', summary: 'A closed grey deck and light snow.', snow: 0.4, fogPerM: 0.00006, fogHeightM: 1600 };
+    return { ...w, sea: 1.25 };
+  }
+  if (weather !== 'storm') return w;
+  if (id === 'alpine' && season === 'winter') {
+    return { ...w, label: 'BLIZZARD', summary: 'Driving snow and hard gusts. You see a few kilometres, and heat seekers hardly work.', rain: 0, snow: 1, lightning: false, sun: 0.2, sky: 0.8, fogPerM: 0.00021, fogHeightM: 2600, gustMps: 6.5, heatRange: 0.4, opticalRange: 0.3 };
+  }
+  if (id === 'canyon' && (season === 'spring' || season === 'summer')) {
+    return { ...w, label: 'DUST STORM', summary: 'A wall of sand fills the canyons. Fly above it, or blind through it on radar.', coverage: 0.55, cloudDropM: 200, rain: 0, dust: 1, lightning: season === 'summer', sun: 0.42, sky: 0.8, fogPerM: 0.00019, fogHeightM: 900, gustMps: 6, heatRange: 0.45, opticalRange: 0.25 };
+  }
+  if (id === 'canyon' && season === 'winter') return { ...w, label: 'SNOWSTORM', summary: 'Snow over red rock, with hard gusts.', rain: 0, snow: 0.85, lightning: false, sky: 0.7, fogPerM: 0.00013, fogHeightM: 1800, heatRange: 0.45, opticalRange: 0.4 };
+  if (id === 'pacific' && (season === 'summer' || season === 'autumn')) {
+    return { ...w, label: 'TYPHOON', summary: 'Huge seas, driving rain and violent gusts. The deck will not hold still.', coverage: 0.95, fogPerM: 0.00009, gustMps: 8, sea: 2.3, heatRange: 0.4, opticalRange: 0.4 };
+  }
+  return { ...w, sea: 1.7 };
+}
 
 /** Moonlight against daylight. Far brighter than real, as the eye adapts and the screen does not. */
 const MOONLIGHT = new THREE.Color(0.034, 0.043, 0.062);

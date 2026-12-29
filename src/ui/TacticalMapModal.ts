@@ -10,9 +10,10 @@ import {
   QualityTier,
   TheaterId,
   TimeId,
+  SeasonId,
   WeatherId, StartId } from '../types/sim';
 import { BLOC_IDS, BLOCS } from '../combat/Blocs';
-import { TIMES, WEATHER } from '../world/Conditions';
+import { SEASONS, TIMES, WEATHER, weatherFor } from '../world/Conditions';
 import { MUNITION_REGISTRY } from '../weapons/WeaponRegistry';
 import type { BattleLayout } from '../world/BattleLayout';
 import { THEATERS } from '../world/TheaterWorld';
@@ -31,6 +32,8 @@ export class TacticalMapModal {
   private enemy: BlocId = 'russia';
   private time: TimeId = 'day';
   private weather: WeatherId = 'fair';
+  private season: SeasonId = 'summer';
+  private land: TheaterId = 'alpine';
 
   public onSelectAircraft?: (id: AircraftId) => void;
   public onSelectLoadoutSlot?: (slot: 1 | 2 | 3 | 4, code: MunitionCode) => void;
@@ -39,7 +42,7 @@ export class TacticalMapModal {
   public onSelectScenario?: (scenarioId: string) => void;
   public onSelectSides?: (side: BlocId, enemy: BlocId) => void;
   public onToggleVoiceRadio?: (enabled: boolean) => void;
-  public onSelectConditions?: (time: TimeId, weather: WeatherId) => void;
+  public onSelectConditions?: (time: TimeId, weather: WeatherId, season: SeasonId) => void;
   public onSelectStart?: (start: StartId) => void;
   public onSelectDifficulty?: (id: DifficultyId) => void;
   public onSelectQuality?: (tier: QualityTier) => void;
@@ -53,7 +56,7 @@ export class TacticalMapModal {
 
     this.bindMapAndPills();
     this.showSides(this.side, this.enemy);
-    this.showConditions(this.time, this.weather);
+    this.showConditions(this.time, this.weather, this.season, this.land);
   }
 
   public showDifficulty(id: DifficultyId): void {
@@ -74,15 +77,22 @@ export class TacticalMapModal {
     document.getElementById('enemy-members')!.textContent = BLOCS[enemy].members;
   }
 
-  public showConditions(time: TimeId, weather: WeatherId): void {
+  public showConditions(time: TimeId, weather: WeatherId, season: SeasonId, land: TheaterId): void {
     this.time = time;
     this.weather = weather;
+    this.season = season;
+    this.land = land;
+    this.fillPills('season-pills', 'ac-pill', (Object.keys(SEASONS) as SeasonId[]).map((id) => [id, SEASONS[id].label, '']), season, (id) =>
+      this.onSelectConditions?.(this.time, this.weather, id as SeasonId)
+    );
     this.fillPills('tod-pills', 'ac-pill', (Object.keys(TIMES) as TimeId[]).map((id) => [id, TIMES[id].label, '']), time, (id) =>
-      this.onSelectConditions?.(id as TimeId, this.weather)
+      this.onSelectConditions?.(id as TimeId, this.weather, this.season)
     );
-    this.fillPills('weather-pills', 'ac-pill', (Object.keys(WEATHER) as WeatherId[]).map((id) => [id, WEATHER[id].label, WEATHER[id].summary]), weather, (id) =>
-      this.onSelectConditions?.(this.time, id as WeatherId)
-    );
+    const items = (Object.keys(WEATHER) as WeatherId[]).map((id) => {
+      const w = weatherFor(id, land, season);
+      return [id, w.label, w.summary];
+    });
+    this.fillPills('weather-pills', 'ac-pill', items, weather, (id) => this.onSelectConditions?.(this.time, id as WeatherId, this.season));
   }
 
   /** `forced` when the mission itself begins on the ground. */

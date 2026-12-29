@@ -4,6 +4,7 @@ import { MissionScenario } from '../types/sim';
 export const MISSION_SCENARIOS: MissionScenario[] = [
   {
     id: 'first_solo',
+    season: 'summer',
     title: 'FIRST SOLO // TAKE OFF AND LAND',
     tag: 'AIR BASE OR CARRIER',
     description:
@@ -18,6 +19,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'scramble',
+    season: 'autumn',
     title: 'SCRAMBLE // DEFEND THE BASE',
     tag: 'RUNWAY START',
     description:
@@ -34,6 +36,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'deck_strike',
+    season: 'spring',
     title: 'FLIGHT DECK // LAUNCH, STRIKE, COME HOME',
     tag: 'CARRIER START + LANDING',
     description:
@@ -51,6 +54,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'alpine_cap',
+    season: 'winter',
     title: 'SKY SHIELD // COMBINED ARMS',
     tag: 'AIR + LAND + JAMMING',
     description:
@@ -67,6 +71,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'hawkeye_down',
+    season: 'spring',
     title: 'BLIND THE ENEMY // HUNT THE RADAR PLANE',
     tag: 'LONG-RANGE INTERCEPT',
     description:
@@ -81,6 +86,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'iron_weasel_sead',
+    season: 'autumn',
     title: 'IRON WEASEL // BREAK THE AIR DEFENCES',
     tag: 'SAM BATTERIES + JAMMER',
     description:
@@ -98,6 +104,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'midnight_hammer',
+    season: 'winter',
     title: 'MIDNIGHT HAMMER // STRIKE THE BUNKER',
     tag: 'NIGHT LOW-LEVEL STRIKE',
     description:
@@ -115,6 +122,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'steel_rain',
+    season: 'spring',
     frontKm: 20,
     title: 'STEEL RAIN // STOP THE TANK COLUMN',
     tag: 'CLOSE AIR SUPPORT',
@@ -132,6 +140,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'swarm_night',
+    season: 'autumn',
     title: 'SWARM // DRONE ATTACK AT DAWN',
     tag: 'DEFEND THE BATTERY',
     description:
@@ -147,6 +156,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'blue_spear_maritime',
+    season: 'summer',
     title: 'BLUE SPEAR // SINK THE FLEET',
     tag: 'WARSHIPS + AIR COVER',
     description:
@@ -162,6 +172,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'silent_deep',
+    season: 'summer',
     title: 'SILENT DEEP // CATCH THE SUBMARINE',
     tag: 'SUBMARINE + ESCORTS',
     description:
@@ -178,6 +189,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'all_domains',
+    season: 'summer',
     title: 'WORLD AT WAR // EVERY DOMAIN AT ONCE',
     tag: 'AIR + LAND + SEA + SPACE',
     description:
@@ -199,6 +211,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'wolfpack',
+    season: 'winter',
     frontKm: 12,
     title: 'WOLFPACK // HUNT THE SUBMARINES',
     tag: 'SONOBUOYS + TORPEDOES',
@@ -216,6 +229,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'black_tide',
+    season: 'autumn',
     frontKm: 15,
     title: 'BLACK TIDE // SEA DRONES AT NIGHT',
     tag: 'NIGHT SHIP DEFENCE',
@@ -233,6 +247,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'missile_hunt',
+    season: 'autumn',
     title: 'MISSILE HUNT // BEAT THE COUNTDOWN',
     tag: 'BALLISTIC MISSILE LAUNCHERS',
     description:
@@ -249,6 +264,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'lights_out',
+    season: 'winter',
     title: 'LIGHTS OUT // DEEP STRIKE',
     tag: 'POWER + FUEL INFRASTRUCTURE',
     description: 'Cross the front, cut the enemy power supply and burn their refinery. Call in cruise and ballistic missiles to help.',
@@ -280,6 +296,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'airfield_strike',
+    season: 'spring',
     title: 'GROUNDED // STRIKE THE AIR BASE',
     tag: 'HANGARS + FUEL + AMMUNITION',
     description: 'Hit the enemy air base itself: hangars first, then fuel and ammunition. Every hangar you destroy keeps fighters on the ground.',
@@ -311,6 +328,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'deep_earth',
+    season: 'winter',
     title: 'DEEP EARTH // UNDERGROUND FACILITY',
     tag: 'BUNKER BUSTERS',
     description: 'A command post and weapons plant is dug deep into the rock. Only the heaviest bunker busters reach it, and the bomber needs a clear road.',
@@ -343,6 +361,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'silo_countdown',
+    season: 'winter',
     title: 'SEVEN MINUTES // STOP THE LAUNCH',
     tag: 'BALLISTIC MISSILE SILO',
     description: 'The enemy is preparing an intercontinental missile in its silo. You have seven minutes to reach it and break it open.',
@@ -370,6 +389,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'high_ground',
+    season: 'autumn',
     title: 'HIGH GROUND // BLIND THEM FROM SPACE',
     tag: 'SPACE + RADAR PLANE',
     description: 'A spy satellite, a ground station and a radar plane tell the enemy where you are. Take their eyes away one after the other.',
@@ -404,6 +424,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'broken_arrow',
+    season: 'autumn',
     title: 'RED LINE // TACTICAL NUCLEAR RELEASE',
     tag: 'NUCLEAR, ONE WARHEAD',
     description: 'An armoured spearhead with rocket artillery has broken through and nothing else can stop it in time. One tactical nuclear warhead is released to you.',
@@ -438,6 +459,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'last_resort',
+    season: 'winter',
     title: 'LAST RESORT // THERMONUCLEAR',
     tag: 'STRATEGIC FORCES',
     description: 'The enemy has started its own countdown. Find the silo, survive, and give the order nobody wants to give.',
@@ -470,6 +492,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'pacific_storm',
+    season: 'summer',
     title: 'PACIFIC STORM // ALL DOMAINS',
     tag: 'SEA + SPACE + LAND + AIR',
     description: 'Blind the enemy in space, sink the fleet with missiles from sea and land, then take out the command centre on the island.',
@@ -505,6 +528,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'rotor_storm',
+    season: 'summer',
     frontKm: 16,
     title: 'ROTOR STORM // STOP THE AIR ASSAULT',
     tag: 'HELICOPTER HUNT',
@@ -521,6 +545,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'iron_valley',
+    season: 'winter',
     frontKm: 14,
     title: 'IRON VALLEY // TANK BATTLE',
     tag: 'LAND WAR + ARTILLERY',
@@ -546,6 +571,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'tidebreaker',
+    season: 'spring',
     frontKm: 16,
     title: 'TIDEBREAKER // STOP THE INVASION',
     tag: 'THREE PHASES AT SEA',
@@ -571,6 +597,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'grand_operation',
+    season: 'summer',
     title: 'GRAND OPERATION // THE WHOLE WAR',
     tag: 'FOUR PHASES, EVERY DOMAIN',
     description:

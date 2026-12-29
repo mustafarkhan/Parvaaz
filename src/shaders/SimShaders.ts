@@ -1,3 +1,5 @@
+import { ROADS_GLSL } from '../world/RoadShader';
+import { land, LAND_GLSL } from '../world/Conditions';
 import * as THREE from 'three';
 import { daylight } from '../world/Conditions';
 
@@ -154,6 +156,9 @@ export interface TerrainUniforms {
   uClearBase: { value: THREE.Vector4[] };
   /** Cosine and sine of each base's heading. */
   uClearDir: { value: THREE.Vector2[] };
+  /** Real roads and railways, from Towns.ts. */
+  tRoads?: { value: THREE.Texture | null };
+  uRoads?: { value: boolean };
 }
 
 function makeFallbackDataTexture(r: number, g: number, b: number): THREE.DataTexture {
@@ -282,6 +287,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
     shader.uniforms.uClearDir = uniforms.uClearDir;
     shader.uniforms.tGround = uniforms.tGround;
     shader.uniforms.tGroundRelief = uniforms.tGroundRelief;
+    Object.assign(shader.uniforms, land, { tRoads: uniforms.tRoads ?? { value: null }, uRoads: uniforms.uRoads ?? { value: false } });
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -360,6 +366,10 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
         varying vec3 vTerrainWorldPos;
         varying vec3 vMacroWorldNormal;
         ${FOREST_MASK_GLSL}
+        ${LAND_GLSL}
+        ${ROADS_GLSL}
+        uniform float uLamps;
+        vec3 lampGlow = vec3(0.0);
         const mat2 GROUND_TURN = mat2(0.819, 0.574, -0.574, 0.819);
         /** 1 close to the camera, 0 where the finest grain would be smaller than a pixel. */
         float vNear = 0.0;
@@ -566,6 +576,20 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           green = mix(green, uBiome == 1 ? 0.0 : 1.0, mown);
           snow *= 1.0 - mown;
 
+          // The season: turning woods, fresh meadows, dry grass, and snow that slides off walls and melts on south slopes.
+          float speck = crownHash(floor(tXZ / 14.0)).x;
+          land = mix(land, seasonLeaf(land, speck, uBiome == 0 ? 0.5 : 0.0), woods);
+          float field = green * (1.0 - woods);
+          float grey = dot(land, vec3(0.2126, 0.7152, 0.0722));
+          land = mix(land, grey * vec3(1.3, 0.98, 0.42), field * (0.6 * uSeason.x + 0.5 * uSeason.z));
+          land = mix(land, grey * vec3(0.78, 1.16, 0.36), (uBiome == 1 ? 0.22 * smoothstep(0.86, 0.97, landN.y) : 0.65 * field) * uSeason.y);
+          float bare = 1.0 - smoothstep(0.42, 0.80, length(landN.xz) + 0.16 * nMeso.x);
+          float fresh = freshSnow(tHC, nMacro.x + 0.6 * nMeso.y) * bare * (1.0 - 0.45 * clamp(landN.z * 1.6, 0.0, 1.0) * (1.3 - uSnowCover)) * (1.0 - 0.35 * woods);
+          if (uSnowCover < 0.8) fresh *= smoothstep(-0.25, 0.35, nMeso.x + nMacro.y + (uSnowCover - 0.45));
+          land = mix(land, vec3(0.39, 0.425, 0.48), fresh);
+          snow = max(snow, fresh);
+          green *= 1.0 - fresh;
+
           // Loose slopes and rock faces erode; meadows, glaciers and flat ground stay smooth.
           float px0 = max(length(dFdx(tXZ)), length(dFdy(tXZ)));
           float steep = smoothstep(0.16, 0.5, length(landN.xz)) * (1.0 - 0.6 * woods);
@@ -635,7 +659,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           land.b = mix(min(land.b, land.g * 0.72), land.b, max(snow, uBiome == 1 ? 1.0 : 0.0));
           // Fresh snow reflects about 80%; more than that loses all shape in the sun.
           if (uBiome == 1) land *= min(1.0, 0.40 / max(land.r, 0.01));
-          else land = min(land, vec3(0.56, 0.575, 0.60));
+          else land = min(land, vec3(0.395, 0.425, 0.475));
           land *= clamp(grain, 0.2, 2.6);
           // The forest floor is in the shade of the trees standing on it.
           land *= mix(1.0, uBiome == 2 ? 0.55 : 0.7, woods);
@@ -654,10 +678,26 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           // The images show dark sea right up to the shore; a strip of beach hides the mismatch.
           float shore = uBiome == 2 ? 1.0 - smoothstep(uWaterLevel + 1.0, uWaterLevel + 7.0, tHC) : 0.0;
           land = mix(land, vec3(0.40, 0.35, 0.25) * mix(0.8, 1.15, rockCol.r), shore);
+          if (uRoads && px1 < 40.0 && mown < 0.5) {
+            vec4 road = roadsAt(tXZ, max(px1, 0.05));
+            // Streets of a town are ploughed; elsewhere some of the snow stays on them.
+            vec3 asphalt = (uBiome == 1 ? vec3(0.092, 0.082, 0.074) : vec3(0.062, 0.062, 0.066)) * (0.85 + 0.3 * rockCol.r) * (1.0 - 0.3 * uWet);
+            asphalt = mix(asphalt, vec3(0.3, 0.32, 0.35), fresh * 0.35 * (1.0 - road.w));
+            // Yards and gardens between the houses.
+            land = mix(land, mix(land, vec3(0.11, 0.105, 0.09), 0.5), road.w * 0.6 * (1.0 - fresh));
+            float on = road.x * (1.0 - 0.7 * smoothstep(12.0, 40.0, px1));
+            land = mix(land, asphalt, on);
+            land = mix(land, vec3(0.42), road.y * 0.7);
+            tWorldNormal = normalize(mix(tWorldNormal, landN, on));
+            lampGlow = vec3(0.075, 0.042, 0.013) * uLamps * road.w * (road.z + 0.1 * road.x);
+          }
           baseLit = land * 1.3 * mix(1.0, 0.75, wetRim);
         }
-        diffuseColor.rgb = mix(baseLit, vec3(0.88, 0.94, 0.98), clamp(surfFoam * 0.65, 0.0, 0.7));
+        diffuseColor.rgb = mix(baseLit, vec3(0.88, 0.94, 0.98), uReal && uBiome != 2 ? 0.0 : clamp(surfFoam * 0.65, 0.0, 0.7));
         tRough = mix(tRough, 0.18, wetRim * 0.75);
+        // Rain darkens the ground, and puddles shine on the flat.
+        diffuseColor.rgb *= 1.0 - 0.3 * uWet;
+        tRough = mix(tRough, 0.34, uWet * smoothstep(0.75, 1.0, tWorldNormal.y));
         `
       )
       .replace(
@@ -666,6 +706,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
         float roughnessFactor = tRough;
         `
       )
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n        totalEmissiveRadiance += lampGlow;')
       .replace(
         '#include <normal_fragment_begin>',
         /* glsl */ `
@@ -719,6 +760,7 @@ export function createPbrWaterMaterial(uTime: { value: number }, terrain: Terrai
       tNormal: terrain.tNormal,
       tHeight: terrain.tHeight,
       uReal: terrain.uReal,
+      uSea: land.uSea,
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWaterWorldPos;')
@@ -731,6 +773,7 @@ export function createPbrWaterMaterial(uTime: { value: number }, terrain: Terrai
         #include <common>
         uniform float uTime;
         uniform float uWaterLevel;
+        uniform float uSea;
         uniform int uBiome;
         uniform mat4 uViewMatrix;
         uniform sampler2D tNormal;
@@ -758,7 +801,7 @@ export function createPbrWaterMaterial(uTime: { value: number }, terrain: Terrai
               vec2 g = vec2(i, j), c = mod(id + g, 2048.0);
               float r = hash12(c), t = uTime * 0.16 + r * 7.0, life = fract(t);
               float r2 = hash12(c + floor(t) * 1.7 + 9.1);
-              if (r2 > 0.10 + 0.34 * gust * gust) continue;
+              if (r2 > (0.10 + 0.34 * gust * gust) * uSea * uSea) continue;
               vec2 d = f - g - vec2(hash12(c + 3.3), hash12(c + 5.9));
               d.y += sin(d.x * 9.0 + r * 40.0) * 0.045;
               float len = 0.10 + 0.24 * hash12(c + 7.7), wide = 0.035 + 0.06 * life;
@@ -818,7 +861,7 @@ export function createPbrWaterMaterial(uTime: { value: number }, terrain: Terrai
         // Gusts: patches of rougher and smoother water a few hundred metres across.
         vec2 gustN = texture2D(tNormal, wp * 0.00042 + uTime * 0.0004).xy + texture2D(tNormal, wp.yx * 0.00131 - uTime * 0.0007).xy - 1.0;
         float gust = clamp(0.5 + (gustN.x + gustN.y) * 0.9, 0.0, 1.0);
-        float calm = (uBiome == 2 ? 1.0 : 0.34) * mix(0.72, 1.18, gust);
+        float calm = (uBiome == 2 ? 1.0 : 0.34) * mix(0.72, 1.18, gust) * uSea;
         // Bending the coordinates keeps the crests from lining up in endless straight rows.
         vec2 bend = (texture2D(tNormal, wp * 0.0019).xy - 0.5) * 90.0 + (texture2D(tNormal, wp * 0.011).xy - 0.5) * 5.0;
         vec4 wave = windWaves(wp + bend, wPx, calm);
@@ -963,6 +1006,7 @@ export const CANOPY_POST_FRAGMENT_SHADER = /* glsl */ `
   uniform float uGLoad;
   uniform float uSpeedMach;
   uniform float uRain;
+  uniform float uSnowfall;
   uniform float uNightVision;
   uniform vec2 uHeading;
   uniform float uAspect;
@@ -1015,6 +1059,22 @@ export const CANOPY_POST_FRAGMENT_SHADER = /* glsl */ `
         fall += smoothstep(0.35, 0.0, across) * smoothstep(0.86, 0.99, run) * step(0.62, seed) * smoothstep(0.08, 0.6, away);
       }
       col += (0.16 * col + 0.003 * uDay) * fall * uRain;
+    }
+
+    if (uSnowfall > 0.01) {
+      // Flakes: rounder, slower and brighter than rain, some near and large, most far and small.
+      vec2 from = (uv - uHeading) * vec2(uAspect, 1.0);
+      float away = length(from), turn = atan(from.y, from.x);
+      float fall = 0.0;
+      for (int i = 0; i < 4; i++) {
+        float lanes = 90.0 + 80.0 * float(i);
+        float lane = floor((turn + 3.1416) / 6.2832 * lanes);
+        float seed = canopyHash(vec2(lane, 7.0 + float(i) * 13.0));
+        float across = abs(fract((turn + 3.1416) / 6.2832 * lanes) - 0.5) * 2.0;
+        float run = fract(log(away + 0.03) * 1.6 - uTime * (0.9 + 0.8 * seed) + seed * 9.0);
+        fall += smoothstep(0.8, 0.1, across) * smoothstep(0.0, 0.05, run) * smoothstep(0.13, 0.05, run) * step(0.5, seed) * smoothstep(0.03, 0.4, away);
+      }
+      col += (0.45 * col + 0.012 * uDay) * fall * uSnowfall;
     }
 
     if (uNightVision > 0.5) {
@@ -1109,6 +1169,8 @@ const NIGHT_AND_FOG = /* glsl */ `
 uniform vec3 uDaylight;
 uniform float uNight;
 uniform float uFlash;
+uniform float uSpace;
+uniform float uStorm;
 uniform vec3 uFogColor;
 /** Light lost per metre at the water line, the height over which it thins out, and the water line. */
 uniform vec3 uFog;
@@ -1133,8 +1195,15 @@ vec3 stars(const vec3 ray, const vec3 eye) {
 }
 
 // By moonlight the eye hardly sees colour, and what it sees leans to blue.
+// Street lamps and lit windows are bright enough to keep their own colour.
 vec3 moonTint(const vec3 colour, const float amount) {
-  return mix(colour, dot(colour, vec3(0.3, 0.5, 0.2)) * vec3(0.72, 0.96, 1.5), 0.75 * uNight * amount);
+  float lamp = smoothstep(0.35, 0.6, (colour.r - colour.b) / max(colour.r, 1e-4)) * smoothstep(0.006, 0.02, colour.r);
+  return mix(colour, dot(colour, vec3(0.3, 0.5, 0.2)) * vec3(0.72, 0.96, 1.5), 0.75 * uNight * amount * (1.0 - lamp));
+}
+
+// Under a storm no blue light is left: all is lead grey, and darkest overhead.
+vec3 stormTint(const vec3 colour, const float amount, const float up) {
+  return mix(colour, dot(colour, vec3(0.35, 0.45, 0.2)) * vec3(0.94, 1.0, 1.03) * mix(0.62, 0.3, smoothstep(0.0, 0.55, up)), 0.88 * uStorm * amount);
 }
 
 vec3 groundFog(const vec3 colour, const vec3 path) {
@@ -1173,7 +1242,7 @@ export function keepCloudsOffNearObjects(aerialPerspectiveShader: string): strin
   const last = aerialPerspectiveShader.lastIndexOf('}');
   return `${aerialPerspectiveShader.slice(0, last)}
   vec3 path = worldPosition - inverseViewMatrix[3].xyz;
-  outputColor.rgb = groundFog(moonTint(outputColor.rgb, smoothstep(60.0, 400.0, length(path))), path);
+  outputColor.rgb = groundFog(moonTint(stormTint(outputColor.rgb, smoothstep(400.0, 5000.0, length(path)), 0.0), smoothstep(60.0, 400.0, length(path))), path);
 }
 `
     .replace(declared, `${declared}\n${NIGHT_AND_FOG}`)
@@ -1183,9 +1252,11 @@ export function keepCloudsOffNearObjects(aerialPerspectiveShader: string): strin
     .replace(skyDone, `${skyDone}
     // At night the sun's disc stands in for the moon.
     outputColor.rgb = uNight > 0.5 ? min(moonTint(outputColor.rgb * uDaylight, 1.0), vec3(0.28)) + stars(rayDirection, vCameraPosition) : outputColor.rgb;
+    if (uSpace > 0.0) outputColor.rgb += stars(rayDirection, vCameraPosition) * uSpace * 2.2;
     outputColor.rgb *= 1.0 + 0.6 * uFlash;`)
     .replace(skyEnd, `#endif // HAS_OVERLAY
-    outputColor.rgb = groundFog(outputColor.rgb, transpose(mat3(worldToECEFMatrix)) * rayDirection * 60000.0);
+    vec3 skyWay = transpose(mat3(worldToECEFMatrix)) * rayDirection;
+    outputColor.rgb = groundFog(stormTint(outputColor.rgb, 1.0, skyWay.y), skyWay * 60000.0);
     return;`)
     .replace(shaded, 'shadowLength = min(texture(shadowLengthBuffer, uv).r, 5.0);').replace(
     sky,

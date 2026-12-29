@@ -184,9 +184,10 @@ kbd {
 }
 
 .hangar-brand h1 {
-  font-size: 25px;
+  white-space: nowrap;
+  font-size: 21px;
   font-weight: 800;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   text-shadow: 0 2px 24px rgba(143, 216, 255, 0.35);
 }
@@ -747,3 +748,8 @@ kbd {
 .select-card:not(.active) .card-desc {
   display: none;
 }
+
+/* Through the strike camera only its own picture is shown. */
+body.watching .ghost-trigger,
+body.watching #controls-card { visibility: hidden; }
+body.watching #flight-hint { display: none; }

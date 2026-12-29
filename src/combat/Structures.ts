@@ -123,7 +123,7 @@ export class Structures {
 
   /** Fighters the enemy can still send with each wave. */
   public get groundedFighters(): number {
-    return Number(this.lost.has('fuel')) + Number(this.lost.has('refinery')) + Number(this.lost.has('hangar'));
+    return Number(this.lost.has('fuel')) + Number(this.lost.has('refinery')) + Number(this.lost.has('hangar')) + Number(this.lost.has('tower'));
   }
 
   /** How well enemy radars work: a dead power station leaves them on generators. */

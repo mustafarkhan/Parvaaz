@@ -4,7 +4,7 @@ import type { ShipClass } from '../combat/ShipModels';
 
 export type FccMode = 'FBW' | 'PSM';
 export type MouseControlMode = 'director' | 'stick' | 'off';
-export type CameraMode = 'chase' | 'cockpit' | 'hood' | 'missile' | 'hangar';
+export type CameraMode = 'chase' | 'wing' | 'cockpit' | 'hood' | 'flyby' | 'missile' | 'hangar' | 'strike';
 export type TheaterId = 'alpine' | 'canyon' | 'pacific';
 
 export type AircraftId =
@@ -52,6 +52,7 @@ export type CoalitionId = 'us_nato' | 'eastern_dragon' | 'euro_canard' | 'russia
 export type BlocId = 'china_pak' | 'nato' | 'russia' | 'world';
 export type StartId = 'air' | 'base';
 export type TimeId = 'dawn' | 'day' | 'golden' | 'dusk' | 'night';
+export type SeasonId = 'spring' | 'summer' | 'autumn' | 'winter';
 export type WeatherId = 'clear' | 'fair' | 'overcast' | 'storm' | 'fog';
 /** Strikes called in from the rest of the forces. */
 export type StrikeId = 'cruise' | 'ballistic' | 'buster' | 'antiship' | 'longsam' | 'asat' | 'tactical' | 'strategic';
@@ -440,6 +441,7 @@ export interface MissionScenario {
   /** Conditions the mission is written for. The player can change them afterwards. */
   time?: TimeId;
   weather?: WeatherId;
+  season?: SeasonId;
   /** Without a goal the mission is an endless series of waves. */
   goal?: {
     text: string;

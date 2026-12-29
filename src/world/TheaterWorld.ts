@@ -21,7 +21,7 @@ import {
   STBN_TEXTURE_HEIGHT,
   STBN_TEXTURE_WIDTH,
 } from '@takram/three-geospatial';
-import { BlocId, QualityTier, TheaterConfig, TheaterId, TimeId, WeatherId } from '../types/sim';
+import { BlocId, QualityTier, SeasonId, TheaterConfig, TheaterId, TimeId, WeatherId } from '../types/sim';
 import { castTerrainShadows, getRealTerrain, loadRealTerrain, sampleHeights } from './RealTerrain';
 import { Forest } from './Forest';
 import { baseRunway, carrierRunway, createRunwaySurface, createUsDeckPaint, createWires, RunwayLights } from './Airfields';
@@ -30,7 +30,9 @@ import { BASE_PAD, battleLayout, BattleLayout } from './BattleLayout';
 import { BASE_PLAN, isSceneryAtEnemyBase } from './BasePlan';
 import { createBaseGrounds, createStructure } from './StructureKit';
 import { BaseSite } from './BaseSite';
-import { daylight, setDaylight, TIMES, WEATHER, WeatherProfile } from './Conditions';
+import { daylight, land, setDaylight, setLand, sunPosition, TIMES, weatherFor, WeatherProfile } from './Conditions';
+import { getTowns, loadTowns, Towns } from './Towns';
+import { createBolt, layBolt } from './Lightning';
 import { drawAfterSky } from '../shaders/GlowPass';
 import { BLOCS, shipOf } from '../combat/Blocs';
 import { createShipModel } from '../combat/ShipModels';
@@ -284,6 +286,10 @@ THREE.ShaderChunk.lights_fragment_maps = THREE.ShaderChunk.lights_fragment_maps.
   ''
 );
 
+const RAIN = new THREE.Color(0.6, 0.6, 0.58);
+const DUST = new THREE.Color(1.42, 0.92, 0.52);
+const MORNING_MIST = new THREE.Color(1.25, 1.02, 0.95);
+
 export class TheaterWorld {
   public currentTheater: TheaterConfig = THEATERS.alpine;
   public readonly group = new THREE.Group();
@@ -292,6 +298,7 @@ export class TheaterWorld {
   public cloudCoverage = 0.42;
   public time: TimeId = 'day';
   public weather: WeatherId = 'fair';
+  public season: SeasonId = 'summer';
   /** Whose ships lie at anchor off the home coast. */
   public side: BlocId = 'nato';
   public enemy: BlocId = 'russia';
@@ -303,10 +310,16 @@ export class TheaterWorld {
     uDaylight: daylight as THREE.Uniform<THREE.Color>,
     uNight: new THREE.Uniform(0),
     uFlash: new THREE.Uniform(0),
+    uStorm: new THREE.Uniform(0),
+    uSpace: new THREE.Uniform(0),
     uFogColor: new THREE.Uniform(new THREE.Color()),
     uFog: new THREE.Uniform(new THREE.Vector3(0, 400, 0)),
   };
-  public readonly bolt: THREE.LineSegments;
+  /** Share of the stars that show although it is day, for a camera above the air. */
+  public set starsInSpace(v: number) {
+    this.sky.uSpace.value = v;
+  }
+  public readonly bolt: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly nightScratch = new THREE.Vector3();
   private nextStrikeSec = 6;
   private lastUpdateSec = 0;
@@ -329,6 +342,7 @@ export class TheaterWorld {
   public readonly terrainUniforms: TerrainUniforms;
   private readonly uWaterTime = { value: 0 };
   private readonly forest: Forest;
+  public readonly towns: Towns;
   private terrainMesh: THREE.Mesh;
   private waterMesh: THREE.Mesh;
   private landmarksGroup = new THREE.Group();
@@ -381,12 +395,7 @@ export class TheaterWorld {
     aerial.setFragmentShader(keepCloudsOffNearObjects(aerial.getFragmentShader()));
     for (const [name, uniform] of Object.entries(this.sky)) this.aerialPerspective.uniforms.set(name, uniform as THREE.Uniform);
 
-    const boltGeo = new THREE.BufferGeometry();
-    boltGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(160 * 3), 3));
-    this.bolt = new THREE.LineSegments(
-      boltGeo,
-      new THREE.LineBasicMaterial({ color: new THREE.Color(5, 5.6, 7), transparent: true, depthWrite: false })
-    );
+    this.bolt = createBolt();
     this.bolt.frustumCulled = false;
     this.bolt.visible = false;
     drawAfterSky(this.bolt, 20);
@@ -465,6 +474,8 @@ export class TheaterWorld {
       tGroundRelief: { value: makeGroundArray(1, new Uint8Array(4 * GROUND_LAYERS).fill(128)) },
     };
 
+    this.towns = new Towns(this.terrainUniforms);
+    Object.assign(this.terrainUniforms, this.towns.roads);
     const terrainMat = createPbrTerrainMaterial(this.terrainUniforms);
     if (typeof window !== 'undefined') {
       const tLoader = new THREE.TextureLoader();
@@ -494,6 +505,7 @@ export class TheaterWorld {
     this.group.add(this.terrainMesh);
 
     this.forest = new Forest(this.terrainUniforms);
+    this.group.add(this.towns.mesh);
     this.group.add(this.forest.mesh);
 
     // 5. PBR Gerstner Ocean / Glacial Lake Surface
@@ -550,7 +562,8 @@ export class TheaterWorld {
   public async prepareTheater(id: TheaterId): Promise<boolean> {
     if (typeof window === 'undefined' || getRealTerrain(id)) return false;
     try {
-      await loadRealTerrain(id, THEATERS[id].waterLevelM);
+      // Without its towns the land is still worth flying over.
+      await Promise.all([loadRealTerrain(id, THEATERS[id].waterLevelM), loadTowns(id).catch((err) => console.error('Towns failed to load.', err))]);
       return true;
     } catch (err) {
       console.error('Measured terrain failed to load; using the generated landscape.', err);
@@ -577,7 +590,7 @@ export class TheaterWorld {
 
     // Local sun direction -> ECEF sun direction
     const el = THREE.MathUtils.degToRad(this.sunElevationDeg);
-    const az = THREE.MathUtils.degToRad(cfg.sunAzimuthDeg);
+    const az = THREE.MathUtils.degToRad(sunPosition(cfg.id, cfg.latitudeDeg, this.season, this.time).azimuthDeg);
     this.sunDirection
       .set(Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az))
       .normalize();
@@ -708,7 +721,7 @@ export class TheaterWorld {
   }
 
   public get weatherProfile(): WeatherProfile {
-    return WEATHER[this.weather];
+    return weatherFor(this.weather, this.currentTheater.id, this.season);
   }
 
   public get isNight(): boolean {
@@ -719,7 +732,8 @@ export class TheaterWorld {
     return this.currentTheater.cloudAltitudeM - 300 - this.weatherProfile.cloudDropM;
   }
 
-  public setConditions(time: TimeId, weather: WeatherId): void {
+  public setConditions(time: TimeId, weather: WeatherId, season: SeasonId = this.season): void {
+    this.season = season;
     this.time = time;
     this.weather = weather;
     this.applyConditions();
@@ -736,7 +750,9 @@ export class TheaterWorld {
   private applyConditions(): void {
     const cfg = this.currentTheater;
     const w = this.weatherProfile;
-    this.sunElevationDeg = TIMES[this.time].elevationDeg ?? cfg.sunElevationDeg;
+    this.sunElevationDeg = sunPosition(cfg.id, cfg.latitudeDeg, this.season, this.time).elevationDeg;
+    setLand(cfg.id, this.season, w);
+    land.uLamps.value = this.isNight ? 1 : this.sunElevationDeg < 7 ? 1.3 : w.sun < 0.25 ? 0.7 : 0;
     setDaylight(this.isNight);
     this.sky.uNight.value = this.isNight ? 1 : 0;
 
@@ -745,6 +761,11 @@ export class TheaterWorld {
     this.cloudsEffect.cloudLayers[0].altitude = this.cloudBaseM;
     this.cloudsEffect.cloudLayers[1].altitude = cfg.cloudAltitudeM + 900 - w.cloudDropM;
 
+    // Light from the blue sky and off the ground fills the undersides of the clouds; under a storm they stay dark.
+    const heavy = w.lightning || (w.rain ?? 0) > 0.5;
+    this.cloudsEffect.skyLightScale = heavy ? 0.6 : 1.7;
+    this.cloudsEffect.groundBounceScale = heavy ? 1 : this.season === 'winter' && cfg.id === 'alpine' ? 6 : 4.5;
+
     // Mist is lit by the whole sky: grey by day, warmer and darker with a low sun, blue under the moon.
     const high = THREE.MathUtils.smoothstep(this.sunElevationDeg, 1, 22);
     this.sky.uFogColor.value
@@ -752,16 +773,26 @@ export class TheaterWorld {
       .multiplyScalar(0.45 + 0.55 * w.sky * (0.5 + 0.5 * w.sun))
       .multiply(daylight.value)
       .multiplyScalar(this.isNight ? 2.4 : 1);
-    this.sky.uFog.value.set(w.fogPerM, w.fogHeightM, this.valleyFloorM());
+    this.sky.uStorm.value = heavy && !w.dust && !this.isNight ? 1 : 0;
+    if (w.dust) this.sky.uFogColor.value.multiply(DUST);
+    else if (heavy) this.sky.uFogColor.value.multiply(RAIN);
+    else if (w.snow) this.sky.uFogColor.value.multiplyScalar(1.35);
+    else if (this.time === 'dawn') this.sky.uFogColor.value.multiply(MORNING_MIST);
+    const mist = w.fogPerM > 0 ? 0 : (TIMES[this.time].mist ?? 0);
+    this.sky.uFog.value.set(w.fogPerM + mist, mist ? 210 : w.fogHeightM, this.valleyFloorM());
 
     this.sunLight.intensity = this.isNight ? Math.max(0.5, w.sun) : w.sun;
     this.skyLight.intensity = this.skyShare;
-    this.scene.environmentIntensity = daylight.value.g * this.skyShare;
+    this.scene.environmentIntensity = this.reflections;
     this.updateGeospatialFrameAndSun();
     this.bakeHdrBrunetonEnvironment();
   }
 
   /** Scattered light that gets through. Under a storm at night eyes adapt, so it never goes fully black. */
+  public get reflections(): number {
+    return daylight.value.g * this.skyShare;
+  }
+
   private get skyShare(): number {
     const { sky } = this.weatherProfile;
     return this.isNight ? Math.max(1.5, sky) : sky;
@@ -783,30 +814,27 @@ export class TheaterWorld {
     const dist = 2500 + Math.random() * 7000;
     const p = new THREE.Vector3(around.x + Math.cos(a) * dist, this.cloudBaseM + 150, around.z + Math.sin(a) * dist);
     const ground = Math.max(this.currentTheater.waterLevelM, this.sampleHeight(p.x, p.z));
-    const at = this.bolt.geometry.getAttribute('position') as THREE.BufferAttribute;
     const step = (p.y - ground) / 44;
-    let n = 0;
-    const line = (from: THREE.Vector3, to: THREE.Vector3): void => {
-      if (n + 2 > at.count) return;
-      at.setXYZ(n++, from.x, from.y, from.z);
-      at.setXYZ(n++, to.x, to.y, to.z);
-    };
+    const path: Array<[THREE.Vector3, THREE.Vector3, number]> = [];
+    let wide = 1;
+    const line = (from: THREE.Vector3, to: THREE.Vector3): void => void path.push([from, to, wide]);
     for (let i = 0; i < 44; i++) {
       const q = p.clone().add(new THREE.Vector3((Math.random() - 0.5) * step * 1.7, -step, (Math.random() - 0.5) * step * 1.7));
-      line(p, q);
+      line(p.clone(), q);
       if (i % 11 === 5) {
         let b = q.clone();
+        wide = 0.45;
         const lean = (Math.random() - 0.5) * 2.4;
         for (let k = 0; k < 8; k++) {
           const c = b.clone().add(new THREE.Vector3((lean + Math.random() - 0.5) * step, -step * 0.7, (Math.random() - 0.5) * step * 1.4));
           line(b, c);
           b = c;
         }
+        wide = 1;
       }
       p.copy(q);
     }
-    this.bolt.geometry.setDrawRange(0, n);
-    at.needsUpdate = true;
+    layBolt(this.bolt.geometry, path);
     this.sky.uFlash.value = this.isNight ? 14 : 2.2;
     this.onLightning?.(dist);
   }
@@ -817,6 +845,7 @@ export class TheaterWorld {
   private updateLightning(dt: number, around: THREE.Vector3): void {
     const flash = this.sky.uFlash;
     flash.value = flash.value < 0.02 ? 0 : flash.value * Math.exp(-dt * 7) * (Math.random() < 0.25 ? 0.7 : 1);
+    this.bolt.material.uniforms.uGlow.value = Math.min(1, flash.value / (this.isNight ? 9 : 1.4));
     this.bolt.visible = flash.value > (this.isNight ? 1.2 : 0.25);
     this.skyLight.intensity = this.skyShare * (1 + 0.5 * flash.value + (this.isNight ? 60 : 5) * this.glare);
     if (!this.weatherProfile.lightning) return;
@@ -845,6 +874,7 @@ export class TheaterWorld {
     this.waterMesh.position.y = cfg.waterLevelM;
     this.layout = real?.layout ?? battleLayout(id, this.sampleHeight, cfg.waterLevelM);
 
+    this.towns.setTheater(real ? getTowns(id) : undefined, this.layout, this.sampleHeight, cfg.waterLevelM);
     this.applyConditions();
     this.buildTheaterLandmarks(id);
     this.updateTerrainFollow(new THREE.Vector3(this.layout.home.x, 0, this.layout.home.z));
@@ -1006,6 +1036,7 @@ export class TheaterWorld {
     this.updateTerrainFollow(playerPos);
     for (const d of this.dishes) d.rotation.y = timeSec * 1.1;
     for (const l of this.runwayLights) l.update(playerPos, this.isNight, this.weatherProfile.sun < 0.5 || this.sunElevationDeg < 8);
+    this.towns.update(this.camera.position, this.sampleHeight(this.camera.position.x, this.camera.position.z));
     this.forest.update(
       this.camera,
       playerPos,

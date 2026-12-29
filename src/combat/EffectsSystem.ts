@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { drawAfterSky } from '../shaders/GlowPass';
 import { daylight, sunward } from '../world/Conditions';
 
-const MAX_PARTICLES = 3600;
+const MAX_PARTICLES = 5200;
 
 /** Blend 0 = pure additive light (fire, sparks), 1 = opaque smoke. */
 interface Particle {
@@ -166,6 +166,16 @@ export class EffectsSystem {
     this.add({ pos: to.clone(), life: 0.07, size0: 5 * scale, r: 1.1, g: 0.62, b: 0.25, alpha: 0.9, smoke: 0 });
   }
 
+  /** The tall white column a big rocket leaves standing over its launcher. */
+  public boosterSmoke(from: THREE.Vector3, to: THREE.Vector3, scale: number): void {
+    const len = from.distanceTo(to);
+    const n = Math.min(4, Math.max(1, Math.ceil(len / (26 * scale))));
+    for (let i = 0; i < n; i++) {
+      const t = 0.15 + Math.random() * 0.03;
+      this.add({ pos: from.clone().lerp(to, (i + Math.random()) / n), vel: new THREE.Vector3((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 7), life: 15 + Math.random() * 6, size0: 8 * scale, size1: (52 + Math.random() * 26) * scale + len * 0.4, r: t, g: t, b: t * 1.02, alpha: 0.6, drag: 0.5 });
+    }
+  }
+
   public flareGlow(pos: THREE.Vector3): void {
     this.add({ pos: pos.clone(), life: 0.09, size0: 2.2, r: 2.2, g: 1.7, b: 1.0, alpha: 1, smoke: 0 });
     this.add({ pos: pos.clone(), life: 0.09, size0: 7, r: 0.5, g: 0.26, b: 0.09, alpha: 0.5, smoke: 0 });
@@ -288,13 +298,13 @@ export class EffectsSystem {
   }
 
   /** A warhead coming back from space, wrapped in glowing air. */
-  public reentry(from: THREE.Vector3, to: THREE.Vector3): void {
+  public reentry(from: THREE.Vector3, to: THREE.Vector3, scale = 1): void {
     for (let i = 0; i < 4; i++) {
       const pos = from.clone().lerp(to, (i + Math.random()) / 4);
-      this.add({ pos, life: 1.6, size0: 120, size1: 34, r: 2.2, g: 1.1, b: 0.42, alpha: 0.9, smoke: 0 });
+      this.add({ pos, life: 1.6 * Math.max(0.12, scale), size0: 120 * scale, size1: 34 * scale, r: scale < 1 ? 0.6 : 2.2, g: scale < 1 ? 0.22 : 1.1, b: scale < 1 ? 0.06 : 0.42, alpha: 0.9, smoke: 0 });
       this.add({ pos: pos.clone(), life: 7, size0: 60, size1: 190, r: 0.12, g: 0.115, b: 0.11, alpha: 0.4 });
     }
-    this.add({ pos: to.clone(), life: 0.1, size0: 420, r: 3, g: 2.4, b: 1.7, alpha: 1, smoke: 0 });
+    this.add({ pos: to.clone(), life: 0.1, size0: scale < 1 ? 9 : 420, r: scale < 1 ? 0.9 : 3, g: scale < 1 ? 0.5 : 2.4, b: scale < 1 ? 0.24 : 1.7, alpha: 1, smoke: 0 });
   }
 
   /** A hit in orbit, seen from the ground as a new star that fades. */

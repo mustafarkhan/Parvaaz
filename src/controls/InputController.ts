@@ -41,6 +41,9 @@ export class InputController {
   /** While the theatre map is up the mouse belongs to it. */
   public isMapOpen = false;
   public onMapClick?: (x: number, y: number) => void;
+  public onToggleStrikeCam?: () => void;
+  public onToggleNetwork?: () => void;
+  public onCameraWheel?: (steps: number) => void;
   public onMapWheel?: (steps: number) => void;
   public onCycleMfd?: (tile: 0 | 1 | 2) => void;
   public onAwacsCommand?: (cmd?: 'bogey_dope' | 'wingman_engage' | 'ew_sead_fix' | 'sitrep') => void;
@@ -108,6 +111,7 @@ export class InputController {
           'Digit9',
           'Digit0',
           'Period',
+          'KeyL',
         ].includes(e.code)
       ) {
         return;
@@ -145,6 +149,12 @@ export class InputController {
       switch (e.code) {
         case 'KeyC':
           this.onToggleCamera?.();
+          break;
+        case 'KeyB':
+          if (this.isMapOpen) this.onToggleNetwork?.();
+          break;
+        case 'KeyL':
+          this.onToggleStrikeCam?.();
           break;
         case 'KeyK':
           this.onToggleMissileCam?.();
@@ -286,9 +296,10 @@ export class InputController {
     this.canvas.addEventListener(
       'wheel',
       (e) => {
-        if (!this.isMapOpen) return;
+        if (this.isModalOpen || !e.deltaY) return;
         e.preventDefault();
-        this.onMapWheel?.(Math.sign(e.deltaY));
+        if (this.isMapOpen) this.onMapWheel?.(Math.sign(e.deltaY));
+        else this.onCameraWheel?.(Math.sign(e.deltaY));
       },
       { passive: false }
     );
@@ -330,7 +341,7 @@ export class InputController {
     let yaw = 0;
     let throttleDelta = 0;
     let throttleDirect: number | null = null;
-    let airbrake = this.keys.has('KeyB');
+    let airbrake = this.keys.has('KeyB') && !this.isMapOpen;
     let fireGun = this.lmbDown || this.keys.has('Space');
 
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) pitch += 1;

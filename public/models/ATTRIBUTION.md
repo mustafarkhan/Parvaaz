@@ -329,3 +329,14 @@ Cliff Side (James Ray Cock, Jenelle van Heerden, Dario Barresi).
 ## Fonts
 
 `public/fonts/` holds Saira Semi Condensed under the SIL Open Font Licence 1.1 (`public/fonts/OFL.txt`).
+
+## Towns, roads and railways
+
+`public/towns/` holds building outlines, roads and railways © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
+under the [Open Database Licence 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Packed by `tools/bake/bake_towns.py`:
+each outline is reduced to a box with a heading and a number of storeys.
+
+## The Earth from space
+
+`public/earth/` is cut by `tools/bake/bake_earth.py` from NASA's
+[Blue Marble Next Generation](https://visibleearth.nasa.gov/collection/1484/blue-marble) (R. Stöckli, NASA Earth Observatory), public domain.

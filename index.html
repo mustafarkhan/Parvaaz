@@ -29,7 +29,7 @@
 
       <!-- Pointer-Lock Engagement Toast -->
       <div id="flight-hint" class="flight-hint hidden">
-        CLICK VIEWPORT TO ENGAGE <strong>FLIGHT DIRECTOR</strong> &nbsp;•&nbsp; <kbd>C</kbd> 3D COCKPIT MFDs &nbsp;•&nbsp; <kbd>J</kbd> EW JAM/ECCM &nbsp;•&nbsp; <kbd>T</kbd> AWACS &nbsp;•&nbsp; <kbd>N</kbd> C2 MAP
+        CLICK VIEWPORT TO ENGAGE <strong>FLIGHT DIRECTOR</strong> &nbsp;•&nbsp; <kbd>C</kbd> VIEWS &nbsp;•&nbsp; <kbd>L</kbd> STRIKE CAMERA &nbsp;•&nbsp; <kbd>J</kbd> EW JAM/ECCM &nbsp;•&nbsp; <kbd>T</kbd> AWACS &nbsp;•&nbsp; <kbd>N</kbd> C2 MAP
       </div>
 
       <!-- Translucent Collapsible HOTAS Reference Card [H] -->
@@ -42,13 +42,14 @@
           <div><kbd>F</kbd>/<kbd>RMB</kbd> Launch Missile • <kbd>Space</kbd>/<kbd>LMB</kbd> Cannon</div>
           <div><kbd>J</kbd> Cycle EW Suite (<code>STBY</code> / <code>ECM JAM</code> / <code>ECCM HOJ</code>)</div>
           <div><kbd>T</kbd> AWACS Priority BRAA Order • <kbd>Alt+1..4</kbd> Wingman/ELINT</div>
-          <div><kbd>N</kbd> Theatre Map (the jet flies itself, the mouse picks targets) • <kbd>Z</kbd> Scope Zoom • <kbd>.</kbd> Fast-Forward ×4</div>
+          <div><kbd>N</kbd> Theatre Map (the jet flies itself, the mouse picks targets, <kbd>B</kbd> shows who feeds whom) • <kbd>Z</kbd> Scope Zoom • <kbd>.</kbd> Fast-Forward ×4</div>
           <div><kbd>8</kbd> Choose Strike • <kbd>9</kbd> Next Strike Target • <kbd>0</kbd> Order the Strike</div>
-          <div><kbd>C</kbd> 3D Cockpit MFDs / Chase • <kbd>K</kbd> Seeker Cam • <kbd>V</kbd> PSM • <kbd>G</kbd> Landing Gear (needed to land)</div>
+          <div><kbd>C</kbd> View: Chase / Wing / Cockpit / Nose / Fly-By • <kbd>Wheel</kbd> Closer or Further • <kbd>K</kbd> Seeker Cam • <kbd>V</kbd> PSM • <kbd>G</kbd> Landing Gear (needed to land)</div>
           <div><kbd>I</kbd> Radar Mode • <kbd>O</kbd> Launch Decoy • <kbd>P</kbd> Dazzle Spy Satellite</div>
           <div><kbd>6</kbd> Drop Sonobuoy • <kbd>7</kbd> Drop Torpedo (over the sea)</div>
           <div><kbd>[</kbd><kbd>]</kbd><kbd>\</kbd> Change Left / Centre / Right Cockpit Display</div>
           <div><kbd>Tab</kbd> Next Target • <kbd>X</kbd> Chaff/Flares • <kbd>R</kbd> Rearm</div>
+          <div>Towns and roads © OpenStreetMap contributors • Land: Sentinel-2 cloudless by EOX • Earth: NASA Blue Marble</div>
         </div>
       </div>
 
@@ -65,6 +66,10 @@
             <div class="pill-group" title="Where the sortie begins">
               <span class="group-lbl">START</span>
               <span id="start-pills" class="pill-row"></span>
+            </div>
+            <div class="pill-group" title="Season">
+              <span class="group-lbl">SEASON</span>
+              <span id="season-pills" class="pill-row"></span>
             </div>
             <div class="pill-group" title="Time of day">
               <span class="group-lbl">TIME</span>
@@ -151,9 +156,11 @@
               <option value="off">Keyboard / HOTAS Only</option>
             </select>
             <select id="select-camera-mode" title="Starting View">
-              <option value="chase" selected>Dynamic Chase View</option>
-              <option value="cockpit">3D Interactive Cockpit MFDs</option>
-              <option value="hood">Collimated Full HUD</option>
+              <option value="chase" selected>Chase View</option>
+              <option value="wing">Wing View</option>
+              <option value="cockpit">Cockpit</option>
+              <option value="hood">Nose View</option>
+              <option value="flyby">Fly-By View</option>
             </select>
           </div>
 

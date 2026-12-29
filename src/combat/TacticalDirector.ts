@@ -1,3 +1,4 @@
+import { BattleNetwork } from './Network';
 import * as THREE from 'three';
 import { drawAfterSky } from '../shaders/GlowPass';
 import { hitAirframe, newAirframe } from '../physics/AirframeDamage';
@@ -175,6 +176,7 @@ export class TacticalDirector {
   public friendlyJtacOnline = true;
   public friendlyPatriotOnline = true;
   public hostileIadsLinked = false;
+  public readonly network = new BattleNetwork(this);
   public hostileEwActive = false;
   public awacsAssignedTargetId: string | null = null;
 
@@ -356,12 +358,16 @@ export class TacticalDirector {
   /** Keeps trees off the ground units nearest to the player: wide around sites, a gap in the woods for vehicles. */
   private clearTrees(player: THREE.Vector3): void {
     if (!this.terrain) return;
+    // While a strike is on screen, the woods matter where its camera is.
+    const eye = this.strikes.eye ?? player;
     const near = this.vectors
       .filter((v) => v.isGround && v.mesh)
-      .sort((a, b) => a.position.distanceToSquared(player) - b.position.distanceToSquared(player));
+      .map((v) => ({ at: v.position, r: v.hitRadiusM ? v.hitRadiusM + 90 : v.speedMps > 0 ? 24 : 44 }))
+      .concat(this.strikes.padSpots.map((at) => ({ at, r: 115 })))
+      .sort((p, q) => p.at.distanceToSquared(eye) - q.at.distanceToSquared(eye));
     this.terrain.uClear.value.forEach((c, i) => {
-      const v = near[i];
-      if (v) c.set(v.position.x, v.position.z, v.hitRadiusM ? v.hitRadiusM + 90 : v.speedMps > 0 ? 24 : 44);
+      const n = near[i];
+      if (n) c.set(n.at.x, n.at.z, n.r);
       else c.set(0, 0, 0);
     });
   }
@@ -518,6 +524,7 @@ export class TacticalDirector {
     this.space.reset();
     this.war.reset();
     this.structures.reset();
+    this.network.reset();
     this.strikes.reset();
     this.effects.clear();
     this.ccipPoint = null;
@@ -2333,7 +2340,7 @@ export class TacticalDirector {
     }
 
     this.clearTrees(player.position);
-    this.structures.update(player.position);
+    this.structures.update(this.strikes.eye ?? player.position);
     this.strikes.step(dt, player, sampleTerrain, waterLevelM);
     this.war.step(dt, player, sampleTerrain, waterLevelM);
     this.updateVectors(dt, player, sampleTerrain, waterLevelM);

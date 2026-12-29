@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FOREST_MASK_GLSL, GLSL_TERRAIN_HEIGHT_LIB, MAX_BASES, MAX_CLEARINGS, SHADE_FILL_GLSL, TerrainUniforms } from '../shaders/SimShaders';
-import { daylight } from './Conditions';
+import { daylight, land, LAND_GLSL } from './Conditions';
 
 const CELLS = 240;
 const CELL_M = 10;
@@ -177,11 +177,12 @@ export class Forest {
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
     mat.customProgramCacheKey = () => (near ? 'near-trees' : 'far-trees');
     mat.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, {
+      Object.assign(shader.uniforms, land, {
         uForestCenter: near ? this.nearCenter : this.center,
         uNearCenter: this.nearCenter,
         uBiome: terrain.uBiome,
         uReal: terrain.uReal,
+        uWaterLevel: terrain.uWaterLevel,
         uDaylight: daylight,
         tHeight: terrain.tHeight,
         tLand: terrain.tLand,
@@ -197,6 +198,7 @@ export class Forest {
           #include <common>
           uniform vec2 uForestCenter;
           uniform vec2 uNearCenter;
+          uniform float uWaterLevel;
           ${near ? 'attribute vec3 aFrond;\nvarying vec3 vFrond;\nvarying vec3 vAt;' : ''}
           uniform int uBiome;
           uniform sampler2D tLand;
@@ -208,6 +210,7 @@ export class Forest {
           varying float vSun;
           ${GLSL_TERRAIN_HEIGHT_LIB}
           ${FOREST_MASK_GLSL}
+          ${LAND_GLSL}
           `
         )
         .replace(
@@ -238,10 +241,14 @@ export class Forest {
             vec3 p = position * tall;
             ${near ? 'p.xz *= mix(0.8, 1.3, fract(r1 * 7.0)); vFrond = aFrond + vec3(r1 * 20.0, 0.0, 0.0); vAt = position * 14.0 + r2 * 40.0;' : ''}
             p.xz = mat2(ca, sa, -sa, ca) * p.xz;
-            transformed = p + vec3(at.x, realElevation(at) - 1.5, at.y);
+            float foot = realElevation(at);
+            // Nothing grows in the lakes.
+            if (foot > uWaterLevel + 0.8) transformed = p + vec3(at.x, foot - 1.5, at.y);
           }
-          vLeaf = mix(land * 1.2, uBiome == 0 ? vec3(0.034, 0.058, 0.022) : vec3(0.044, 0.074, 0.020), 0.65)
+          vLeaf = seasonLeaf(mix(land * 1.2, uBiome == 0 ? vec3(0.034, 0.058, 0.022) : vec3(0.044, 0.074, 0.020), 0.65), r2, uBiome == 0 ? 0.5 : 0.0)
             * mix(0.7, 1.35, r1) * mix(${near ? '0.72, 1.25' : '0.5, 1.2'}, position.y);
+          // Snow lies on the upper side of the branches.
+          if (uSnowCover > 0.0 && grow > 0.02) vLeaf = mix(vLeaf, vec3(0.42, 0.45, 0.49), freshSnow(transformed.y, r3 - 0.5) * mix(0.12, 0.62, position.y) * mix(0.6, 1.0, r1));
           vSun = ln.a;
           `
         );

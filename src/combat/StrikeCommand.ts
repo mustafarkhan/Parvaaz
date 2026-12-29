@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { AircraftId, BlocId, FlightState, StrikeId, VectorEntity } from '../types/sim';
+import { createModelInstance } from '../world/ModelLibrary';
+import { createStructure } from '../world/StructureKit';
+import { ASAT_SEC, arcPoint, BURN_SEC, isArc, ORBIT_M, STRATEGIC_SEC } from './FlightProfile';
 import { createBallisticModel, createMissileModel } from './MissileModels';
+import { createKillVehicle, createPlume, createWarheadBus, setPlume } from './SpaceModels';
 import { NuclearCloud } from './NuclearCloud';
 import type { TacticalDirector } from './TacticalDirector';
 
@@ -44,6 +48,17 @@ const BOMBERS: Record<BlocId, AircraftId> = { nato: 'b2', china_pak: 'h6k', russ
 /** The bodies used for ballistic missiles in flight, by a word their model list knows. */
 const BODY: Record<BlocId, string> = { nato: 'ATACMS', china_pak: 'ZOLFAGHAR', russia: 'ZOLFAGHAR', world: 'SAPSAN' };
 
+/** Seconds until a cruise missile has its full speed. */
+const LAUNCH_SEC = 7;
+
+/** What each side fires from when no ship or battery of its own is at hand. */
+const LAUNCHERS: Record<BlocId, Partial<Record<StrikeId, string>>> = {
+  nato: { cruise: 'himars', antiship: 'himars', ballistic: 'himars', tactical: 'himars', asat: 'thaad', longsam: 'patriot' },
+  china_pak: { cruise: 'fatah', antiship: 'fatah', ballistic: 'iskander_cn', tactical: 'fatah', asat: 'hq19', longsam: 'hq9' },
+  russia: { cruise: 'iskander', antiship: 'iskander', ballistic: 'iskander', tactical: 'iskander', asat: 's500', longsam: 's400_tel' },
+  world: { cruise: 'sapsan', antiship: 'sapsan', ballistic: 'sapsan', tactical: 'sapsan', asat: 'arrow3', longsam: 'patriot' },
+};
+
 export interface StrikeTarget {
   id: string;
   label: string;
@@ -51,7 +66,7 @@ export interface StrikeTarget {
   unit?: VectorEntity;
 }
 
-interface Round {
+export interface Round {
   kind: StrikeId;
   name: string;
   hostile: boolean;
@@ -67,6 +82,14 @@ interface Round {
   tried: Set<string>;
   carrier?: { mesh: THREE.Object3D; pos: THREE.Vector3; dir: THREE.Vector3; released: boolean };
   dead: boolean;
+  /** How it ended, for the camera that follows it. */
+  outcome?: 'hit' | 'lost';
+  plume: THREE.Object3D | null;
+  /** The burnt-out stage, drifting away behind the warheads. */
+  stage: THREE.Object3D | null;
+  /** The way it has come, for the flight profile. */
+  track: THREE.Vector3[];
+  speed: number;
 }
 
 /** An enemy missile on its way up to a round. Whether it hits is decided at launch. */
@@ -110,6 +133,10 @@ export class StrikeCommand {
   public confirmSec = 0;
   /** Brightness of a nuclear flash as the player sees it, and the jolt when the shock wave passes. */
   public flash = 0;
+  /** What stands on the ground around a nuclear blast is drawn elsewhere. */
+  /** True where a town leaves no room for a launcher. */
+  public builtUp?: (x: number, z: number) => boolean;
+  public onNuclear?: (at: THREE.Vector3, reachM: number) => void;
   public jolt = 0;
   public readonly clouds: NuclearCloud[] = [];
   private targetId: string | null = null;
@@ -118,12 +145,21 @@ export class StrikeCommand {
   private ground: (x: number, z: number) => number = () => 0;
   private water = 0;
   private playerPos = new THREE.Vector3();
+  /** Launchers and silo doors standing at home. */
+  private pads = new Map<string, THREE.Object3D>();
+  /** Where the strike camera is, while the pilot looks through it. Flashes and noise belong there. */
+  public eye: THREE.Vector3 | null = null;
 
   constructor(private readonly d: TacticalDirector) {}
 
   public reset(): void {
-    for (const r of this.rounds) this.drop(r);
+    for (const r of this.rounds) {
+      this.drop(r);
+      if (r.carrier) this.d.group.remove(r.carrier.mesh);
+    }
     for (const c of this.clouds) this.d.group.remove(c.group);
+    for (const p of this.pads.values()) this.d.group.remove(p);
+    this.pads.clear();
     this.clouds.length = 0;
     this.rounds = [];
     this.defenders = [];
@@ -162,7 +198,7 @@ export class StrikeCommand {
   public targets(kind: StrikeId = this.selected): StrikeTarget[] {
     const aim = STRIKES[kind].aim;
     if (aim === 'space') {
-      return this.d.space.satellites.filter((s) => s.side === 'hostile' && Number.isFinite(s.deniedSec)).map((s) => ({ id: s.id, label: `${s.name} SPY SATELLITE`, position: this.playerPos.clone().setY(45000) }));
+      return this.d.space.satellites.filter((s) => s.side === 'hostile' && Number.isFinite(s.deniedSec)).map((s) => ({ id: s.id, label: `${s.name} SPY SATELLITE`, position: this.overhead() }));
     }
     const units = this.d.vectors.filter((v) => {
       if (!v.alive || v.faction !== 'hostile' || v.kind === 'decoy' || v.submerged) return false;
@@ -180,6 +216,14 @@ export class StrikeCommand {
     return units.sort((a, b) => rank(a) - rank(b)).slice(0, 24).map((v) => ({ id: v.id, label: v.typeLabel, position: v.position, unit: v }));
   }
 
+  /** The point in orbit where a satellite is met: downrange from home, towards the enemy. */
+  private overhead(): THREE.Vector3 {
+    const l = this.d.layout;
+    const a = l ? new THREE.Vector3(l.enemyBase.x - l.homeBase.x, 0, l.enemyBase.z - l.homeBase.z).normalize() : new THREE.Vector3(0, 0, -1);
+    const h = l ? l.homeBase : this.d.homePos;
+    return new THREE.Vector3(h.x, ORBIT_M, h.z).addScaledVector(a, 60000);
+  }
+
   public get target(): StrikeTarget | null {
     const list = this.targets();
     return list.find((t) => t.id === this.targetId) ?? list[0] ?? null;
@@ -192,6 +236,21 @@ export class StrikeCommand {
     this.targetId = next.id;
     this.confirmSec = 0;
     return next;
+  }
+
+  /** From close by, the round's own flame is drawn and the glow meant for distant viewers would hide it. */
+  private watched(r: Round): boolean {
+    return Boolean(this.eye) && (r.age < 9 || this.eye!.distanceTo(r.pos) < 900);
+  }
+
+  /** Points a weapon at one target. */
+  public aimAt(kind: StrikeId, id: string): StrikeTarget | null {
+    const t = this.targets(kind).find((q) => q.id === id) ?? null;
+    if (!t) return null;
+    this.selected = kind;
+    this.targetId = id;
+    this.confirmSec = 0;
+    return t;
   }
 
   /** Chooses the target nearest to a point on the map, if one is close enough. */
@@ -257,6 +316,9 @@ export class StrikeCommand {
     return Math.max(0, r.totalSec - r.age);
   }
 
+  /** Ground or water height, for the camera and the flight profile. */
+  public readonly heightAt = (x: number, z: number): number => Math.max(this.water, this.ground(x, z));
+
   private launchSite(kind: StrikeId): { at: THREE.Vector3; who: string } {
     const l = this.d.layout;
     const base = l ? new THREE.Vector3(l.homeBase.x, l.homeBase.groundM + 4, l.homeBase.z) : this.d.homePos.clone().setY(this.ground(this.d.homePos.x, this.d.homePos.z) + 4);
@@ -266,10 +328,58 @@ export class StrikeCommand {
       const battery = this.d.vectors.find((v) => v.alive && v.ncwNodeRole === 'friendly_sam');
       if (battery) return { at: battery.position.clone().add(new THREE.Vector3(0, 6, 0)), who: battery.callsign };
     }
-    // Launchers stand clear of the runway.
-    base.x += 900;
-    base.y = Math.max(this.water, this.ground(base.x, base.z)) + 4;
+    if (kind !== 'buster') {
+      const spot = this.flatSpot(base.x, base.z, kind);
+      base.x = spot.x;
+      base.z = spot.z;
+    }
+    base.y = Math.max(this.water, this.ground(base.x, base.z)) + (kind === 'strategic' ? -6 : 3.5);
+    this.placePad(kind, base);
     return { at: base, who: kind === 'buster' ? 'BOMBER FORCE' : kind === 'asat' ? 'SPACE COMMAND' : kind === 'strategic' ? 'STRATEGIC FORCE' : 'STRIKE COMMAND' };
+  }
+
+  /** The most level ground near home that is clear of the runway and of the other launchers. */
+  private flatSpot(hx: number, hz: number, kind: StrikeId): { x: number; z: number } {
+    const pad = this.pads.get(kind);
+    if (pad) return { x: pad.position.x, z: pad.position.z };
+    const reach = kind === 'strategic' ? 75 : 28;
+    let best = { x: hx + 1200, z: hz };
+    let least = Infinity;
+    for (let ring = 0; ring < 9; ring++)
+      for (let i = 0; i < 28; i++) {
+        const a = (i / 28) * Math.PI * 2 + ring * 0.11;
+        const d = 1100 + ring * 330;
+        const x = hx + Math.cos(a) * d;
+        const z = hz + Math.sin(a) * d;
+        const y = this.ground(x, z);
+        if (y < this.water + 2) continue;
+        if (this.builtUp?.(x, z)) continue;
+        if ([...this.pads.values()].some((p) => Math.hypot(p.position.x - x, p.position.z - z) < 230)) continue;
+        let step = 0;
+        for (let k = 0; k < 8; k++) step = Math.max(step, Math.abs(this.ground(x + Math.cos(k * 0.785) * reach, z + Math.sin(k * 0.785) * reach) - y));
+        const cost = step + ring * 0.25;
+        if (cost < least) {
+          least = cost;
+          best = { x, z };
+        }
+      }
+    return best;
+  }
+
+  /** Trees are cleared around the launchers. */
+  public get padSpots(): THREE.Vector3[] {
+    return [...this.pads.values()].map((p) => p.position);
+  }
+
+  private placePad(kind: StrikeId, at: THREE.Vector3): void {
+    if (kind === 'buster' || this.pads.has(kind)) return;
+    const y = Math.max(this.water, this.ground(at.x, at.z));
+    const name = LAUNCHERS[this.d.side][kind];
+    const pad = kind === 'strategic' ? createStructure('silo', this.d.terrain?.uSunDir ?? null) : name ? createModelInstance(`units/${name}`) : null;
+    if (!pad) return;
+    pad.position.set(at.x, y, at.z);
+    this.d.group.add(pad);
+    this.pads.set(kind, pad);
   }
 
   private fire(kind: StrikeId, target: StrikeTarget, at: THREE.Vector3, i: number, hostile: boolean): void {
@@ -281,14 +391,14 @@ export class StrikeCommand {
     const r: Round = {
       kind, hostile, target, from, to,
       name: hostile ? 'ENEMY MISSILE' : this.nameOf(kind),
-      pos: from.clone(), prev: from.clone(), mesh: null, age: -i * 2.2, tried: new Set(), dead: false,
+      pos: from.clone(), prev: from.clone(), mesh: null, age: -i * 2.2, tried: new Set(), dead: false, plume: null, stage: null, track: [], speed: 0,
       totalSec: 30,
     };
     if (kind === 'cruise') r.totalSec = Math.max(25, flat / CRUISE_MPS);
     else if (kind === 'antiship') r.totalSec = Math.max(22, flat / (CRUISE_MPS * 1.15));
-    else if (kind === 'ballistic' || kind === 'tactical') r.totalSec = Math.max(38, flat / 680);
-    else if (kind === 'strategic') r.totalSec = 62;
-    else if (kind === 'asat') r.totalSec = 30;
+    else if (kind === 'ballistic' || kind === 'tactical') r.totalSec = Math.max(40, flat / 760);
+    else if (kind === 'strategic') r.totalSec = STRATEGIC_SEC;
+    else if (kind === 'asat') r.totalSec = ASAT_SEC;
     else if (kind === 'longsam') r.totalSec = Math.max(6, from.distanceTo(to) / 1150);
     else if (kind === 'buster') {
       // The bomber is already on patrol behind the front when the call comes.
@@ -311,7 +421,11 @@ export class StrikeCommand {
       if (kind === 'cruise' || kind === 'antiship') r.mesh.scale.multiplyScalar(1.6);
       r.mesh.visible = false;
       r.mesh.position.copy(from);
-      this.d.group.add(r.mesh);
+      // Stands on its tail until it moves.
+      if (isArc(kind)) r.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0));
+      r.plume = createPlume(kind === 'strategic' ? 2.6 : isArc(kind) ? 1.1 : 0.55);
+      r.plume.visible = false;
+      this.d.group.add(r.mesh, r.plume);
     }
     if (kind === 'tactical' || kind === 'strategic') NuclearCloud.prepare();
     this.rounds.push(r);
@@ -324,7 +438,10 @@ export class StrikeCommand {
     this.confirmSec = Math.max(0, this.confirmSec - dt);
     this.flash = this.flash < 0.004 ? 0 : this.flash * Math.exp(-dt * (this.flash > 0.5 ? 0.75 : 1.5));
     this.jolt = Math.max(0, this.jolt - dt * 0.55);
-    for (const r of this.rounds) this.fly(r, dt);
+    for (const r of this.rounds) {
+      this.fly(r, dt);
+      if (!r.dead && dt > 0) r.speed = r.pos.distanceTo(r.prev) / dt;
+    }
     this.rounds = this.rounds.filter((r) => !r.dead || r.carrier);
     this.defend(dt);
     this.spreadShocks(dt, player);
@@ -337,30 +454,29 @@ export class StrikeCommand {
     r.age += dt;
     if (r.carrier) this.flyBomber(r, dt);
     if (r.dead || r.age < 0) return;
-    if (r.mesh) r.mesh.visible = r.kind !== 'strategic' || r.hostile || this.etaOf(r) < 15;
+    if (r.age <= dt && !r.carrier) this.d.effects.launchBlast(r.from);
+    if (r.mesh) r.mesh.visible = true;
     r.prev.copy(r.pos);
     const u = Math.min(1, r.age / r.totalSec);
     // A moving target is followed until the last moment.
     if (r.target.unit?.alive && r.target.unit.speedMps > 1) r.to.copy(r.target.unit.position);
-    if (r.hostile) {
-      // Only its climb is ever seen.
-      r.pos.set(r.from.x, r.from.y + 14 * r.age * r.age, r.from.z).addScaledVector(r.to.clone().sub(r.from).setY(0).normalize(), Math.max(0, r.age - 6) ** 2 * 9);
-      this.d.effects.missileTrail(r.prev, r.pos, 5, true);
-    } else if (r.kind === 'cruise' || r.kind === 'antiship') this.flyLow(r, u, dt);
-    else if (r.kind === 'ballistic' || r.kind === 'tactical') {
-      const flat = Math.hypot(r.to.x - r.from.x, r.to.z - r.from.z);
-      r.pos.lerpVectors(r.from, r.to, u);
-      r.pos.y += 4 * Math.min(26000, flat * 0.4) * u * (1 - u);
-      this.d.effects.missileTrail(r.prev, r.pos, 3, u < 0.28 || u > 0.93);
-    } else if (r.kind === 'strategic') {
-      // It comes back from space along a steep line and glows on the way down.
-      const left = 1 - u;
-      const back = r.from.clone().sub(r.to).setY(0).normalize();
-      r.pos.copy(r.to).addScaledVector(back, left * 105000).setY(r.to.y + left * 175000);
-      if (left * r.totalSec < 12) this.d.effects.reentry(r.prev, r.pos);
-    } else if (r.kind === 'asat') {
-      r.pos.set(r.from.x, r.from.y + 9 * r.age * r.age + 20 * r.age, r.from.z);
-      if (r.pos.y < 26000) this.d.effects.missileTrail(r.prev, r.pos, 3, true);
+    let burning = true;
+    if (r.kind === 'cruise' || r.kind === 'antiship') {
+      // Off the launcher on a booster: it gathers speed for a few seconds, then cruises.
+      const a = LAUNCH_SEC;
+      const gone = r.age < a ? r.age ** 2 / (2 * a) : r.age - a / 2;
+      this.flyLow(r, Math.min(1, gone / (r.totalSec - a / 2)), dt);
+    }
+    else if (isArc(r.kind)) {
+      arcPoint(r.kind, r.from, r.to, r.totalSec, r.age, r.pos);
+      burning = r.age < BURN_SEC[r.kind];
+      const big = r.kind === 'strategic';
+      if (r.pos.y < 34000 && burning) {
+        this.d.effects.boosterSmoke(r.prev, r.pos, big ? 2.2 : 1);
+      }
+      if (big && this.etaOf(r) < 13) this.d.effects.reentry(r.prev, r.pos, this.eye && this.eye.distanceTo(r.pos) < 4000 ? 0.035 : 1);
+      else if (!big && r.kind !== 'asat' && this.etaOf(r) < 4) this.d.effects.missileTrail(r.prev, r.pos, 1.6, !this.watched(r));
+      if (!r.stage && r.age > BURN_SEC[r.kind] && (big || r.kind === 'asat')) this.separate(r);
     } else if (r.kind === 'longsam') {
       if (!r.target.unit?.alive) return this.end(r, true);
       const to = r.target.unit.position.clone().sub(r.pos);
@@ -369,8 +485,10 @@ export class StrikeCommand {
       if (r.age < 1.2) r.pos.y += 260 * dt;
       else if (to.length() <= step + 14) return this.arrive(r);
       else r.pos.addScaledVector(to.normalize(), step);
-      this.d.effects.missileTrail(r.prev, r.pos, 1.8, r.age < 9);
+      this.d.effects.missileTrail(r.prev, r.pos, 1.8, r.age < 9 && !this.watched(r));
       this.point(r);
+      if (r.plume) setPlume(r.plume, r.mesh, r.age < 9, r.age, r.pos.y);
+      if (r.track.length < 400 && r.age > r.track.length * 0.15) r.track.push(r.pos.clone());
       if (r.age > r.totalSec * 2 + 20) this.end(r, true);
       return;
     } else if (r.kind === 'buster') {
@@ -392,7 +510,25 @@ export class StrikeCommand {
       r.pos.y = r.from.y + (r.to.y - r.from.y) * k * k;
     }
     this.point(r);
+    if (r.plume) setPlume(r.plume, r.mesh, burning, r.age, r.pos.y);
+    if (r.stage) {
+      // The empty stage tumbles away slowly.
+      const back = r.pos.clone().sub(r.prev).normalize();
+      const since = r.age - BURN_SEC[r.kind as 'asat'];
+      r.stage.position.copy(r.pos).addScaledVector(back, -6 - since * 9 - since * since * 0.8);
+      r.stage.rotateX(dt * 0.11);
+      r.stage.visible = since < 14;
+    }
+    if (r.track.length < 400 && (r.track.length === 0 || r.age > r.track.length * (r.totalSec / 200))) r.track.push(r.pos.clone());
     if (u >= 1) this.arrive(r);
+  }
+
+  /** Burn-out: the rocket falls away and only the warheads, or the kill vehicle, fly on. */
+  private separate(r: Round): void {
+    r.stage = r.mesh;
+    r.mesh = r.kind === 'asat' ? createKillVehicle() : createWarheadBus();
+    this.d.group.add(r.mesh);
+    this.d.pushRadio(r.kind === 'asat' ? 'SPACE COMMAND' : 'STRATEGIC FORCE', r.hostile ? '<< Their missile is in space. >>' : `<< ${r.name}: burn-out. It is in space${r.kind === 'asat' ? ', kill vehicle is searching' : ', warheads are free'}. >>`, 'info', 'STRIKE');
   }
 
   private flyLow(r: Round, u: number, dt: number): void {
@@ -403,15 +539,16 @@ export class StrikeCommand {
     r.pos.z = THREE.MathUtils.lerp(r.from.z, r.to.z, u);
     const left = flat * (1 - u);
     let want = this.water + 25;
-    for (const s of [0, 350, 800, 1400, 2200]) {
+    for (const s of [0, 350, 800, 1400, 2200, 3200]) {
       if (s < left) want = Math.max(want, this.ground(r.pos.x + dir.x * s, r.pos.z + dir.z * s) + (r.kind === 'antiship' ? 18 : 75));
     }
-    if (r.age < 4) want = r.from.y + 260;
+    if (r.age < 5) want = Math.max(r.from.y, want) + 200;
+    const climb = Math.min(190, 14 + r.age * 34);
     if (left < 1100) want = r.to.y + left * 0.32;
-    r.pos.y += THREE.MathUtils.clamp(want - r.pos.y, -190 * dt, 190 * dt);
-    r.pos.y = Math.max(r.pos.y, Math.min(want, this.ground(r.pos.x, r.pos.z) + 12));
+    r.pos.y += THREE.MathUtils.clamp(want - r.pos.y, -190 * dt, climb * dt);
+    r.pos.y = Math.max(r.pos.y, Math.min(want, this.ground(r.pos.x, r.pos.z) + (r.age < LAUNCH_SEC ? 12 + r.age * 6 : 54)));
     if (left < 1100) r.pos.y = Math.min(r.pos.y, want + 40);
-    this.d.effects.missileTrail(r.prev, r.pos, r.age < 5 ? 2.4 : 0.8, true);
+    this.d.effects.missileTrail(r.prev, r.pos, r.age < 5 ? 2.4 : 0.8, !this.watched(r));
   }
 
   private flyBomber(r: Round, dt: number): void {
@@ -432,12 +569,17 @@ export class StrikeCommand {
     if (!r.mesh) return;
     r.mesh.position.copy(r.pos);
     const way = r.pos.clone().sub(r.prev);
+    if (r.stage && r.pos.y > 60000) {
+      // Without air it holds its attitude: level, or up towards the satellite.
+      way.copy(r.to).sub(r.from).setY(0).normalize().setY(r.kind === 'asat' ? 1.1 : 0.12);
+    }
     if (way.lengthSq() > 1e-4) r.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), way.normalize());
   }
 
   private arrive(r: Round): void {
     const spec = STRIKES[r.kind];
     const unit = r.target.unit;
+    r.outcome = 'hit';
     this.end(r, false);
     if (r.hostile) return;
     if (r.kind === 'asat') {
@@ -451,7 +593,7 @@ export class StrikeCommand {
     if (r.kind === 'longsam') {
       if (unit?.alive && Math.random() < 0.74) this.d.damageVector(unit, spec.damage, this.playerPos, r.name, true);
       else if (unit?.alive) this.d.pushRadio('AWACS SKY EYE', `<< ${r.name} missed ${unit.callsign}. >>`, 'info');
-      this.d.spawnExplosion(r.pos, 14, this.playerPos);
+      this.d.spawnExplosion(r.pos, 14, this.eye ?? this.playerPos);
       return;
     }
     const label = spec.nuclear ? `${r.name} NUCLEAR WARHEAD` : r.kind === 'buster' ? `${r.name} PENETRATOR` : r.name;
@@ -459,7 +601,7 @@ export class StrikeCommand {
       this.detonate(r.pos, spec.blastM, spec.damage, label, false);
       return;
     }
-    this.d.spawnExplosion(r.pos, r.kind === 'buster' ? 90 : r.kind === 'ballistic' ? 70 : 42, this.playerPos);
+    this.d.spawnExplosion(r.pos, r.kind === 'buster' ? 90 : r.kind === 'ballistic' ? 70 : 42, this.eye ?? this.playerPos);
     if (r.pos.y <= this.water + 3) this.d.effects.waterSplash(r.pos, 24);
     else {
       this.d.effects.groundBurst(r.pos, r.kind === 'buster' ? 75 : r.kind === 'ballistic' ? 56 : 34);
@@ -480,9 +622,10 @@ export class StrikeCommand {
     this.clouds.push(cloud);
     this.d.group.add(cloud.group);
     this.shocks.push({ pos, radius: 0, reach, damage, label, hostile, met: new Set(), metPlayer: false });
-    const m = pos.distanceTo(this.playerPos);
+    const m = pos.distanceTo(this.eye ?? this.playerPos);
     this.flash = Math.max(this.flash, THREE.MathUtils.clamp((reach * 14) / Math.max(m, reach), 0.35, 1));
     this.d.effects.groundZero(pos, reach);
+    this.onNuclear?.(pos, reach);
     this.d.onExplosion?.(m * 0.12);
     this.d.pushRadio('NATIONAL COMMAND', `<< Detonation confirmed. ${reach > 3000 ? 'Thermonuclear' : 'Nuclear'} strike on target. The blast wave is still moving. >>`, 'alert', 'NUCLEAR');
   }
@@ -554,13 +697,15 @@ export class StrikeCommand {
 
   private end(r: Round, silent: boolean): void {
     r.dead = true;
-    if (r.mesh) this.d.group.remove(r.mesh);
-    r.mesh = null;
+    r.outcome ??= 'lost';
+    this.drop(r);
+    r.mesh = r.plume = r.stage = null;
     if (silent && r.kind === 'longsam') this.d.effects.flakBurst(r.pos);
   }
 
   private drop(r: Round): void {
-    if (r.mesh) this.d.group.remove(r.mesh);
-    if (r.carrier) this.d.group.remove(r.carrier.mesh);
+    for (const o of [r.mesh, r.plume, r.stage]) if (o) this.d.group.remove(o);
+    // A bomber flies home after its bomb has gone.
+    if (r.carrier && !(r.dead && r.carrier.released)) this.d.group.remove(r.carrier.mesh);
   }
 }

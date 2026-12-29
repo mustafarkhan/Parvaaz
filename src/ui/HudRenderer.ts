@@ -1,3 +1,7 @@
+import { NetworkView } from './NetworkView';
+import type { NetNode } from '../combat/Network';
+import type { StrikeCamera } from '../camera/StrikeCamera';
+import { kmText, ProfilePlot, speedMps } from './ProfilePlot';
 import { hiddenUnderwater } from '../combat/WarForces';
 import { STRIKE_IDS, STRIKES } from '../combat/StrikeCommand';
 import type { BattleLayout } from '../world/BattleLayout';
@@ -27,13 +31,18 @@ export class HudRenderer {
   private radarRangesM = [16000, 32000, 56000, 84000];
   private radarZoomIdx = 1;
   private fpsSmoothed = 60;
+  public strikeCam: StrikeCamera | null = null;
+  private readonly profile = new ProfilePlot();
+  private readonly net = new NetworkView();
+  /** The command map shows the networks instead of the ground. */
+  public showNetwork = false;
   /** Where the battle is, for the theatre map. Set by the game. */
   public theatre: { id: TheaterId; layout: BattleLayout } | null = null;
   /** How many times faster than life the game is running. */
   public warp = 1;
   private mapView: MapView | null = null;
   private mapZoom = 1;
-  private mapButtons: Array<{ x: number; y: number; w: number; h: number; id: StrikeId | 'launch' }> = [];
+  private mapButtons: Array<{ x: number; y: number; w: number; h: number; id: StrikeId | 'launch' | 'map' | 'network' }> = [];
 
   private readonly _proj = new THREE.Vector3();
   private readonly eyeAt = new THREE.Vector3();
@@ -120,6 +129,13 @@ export class HudRenderer {
     ctx.fillStyle = acGreen;
     ctx.lineWidth = 1.25;
 
+    if (cameraMode === 'strike' && this.strikeCam?.round) {
+      this.drawStrikeView(ctx, cx, combat, acCyan, acAmber, acRed);
+      this.drawAceCombatRadioBanner(ctx, cx, combat, acCyan, acGreen, acAmber, acRed);
+      ctx.restore();
+      return;
+    }
+
     if (cameraMode === 'missile') {
       this.drawMissileCamHud(ctx, cx, combat, acCyan, acRed);
       ctx.restore();
@@ -149,6 +165,9 @@ export class HudRenderer {
     // 2. Top-Center Ace Combat 7 Radio Transmission Banner (AWACS BRAA Orders & Comms)
     this.drawAceCombatRadioBanner(ctx, cx, combat, acCyan, acGreen, acAmber, acRed);
 
+    // Seen from the side, a symbol for the nose or a pitch ladder would point nowhere.
+    const outside = cameraMode === 'wing' || cameraMode === 'flyby';
+
     // In 3D Cockpit mode, keep center collimated symbology constrained slightly tighter to fit inside the 3D HUD Combiner Glass!
     const hudCenterY = cameraMode === 'cockpit' ? cy - 22 : cy;
 
@@ -157,7 +176,7 @@ export class HudRenderer {
       .clone()
       .add(new THREE.Vector3(0, 0, -1500).applyQuaternion(state.quaternion));
     const bore = this.projectWorld(noseWorld, camera);
-    if (bore.inFront) {
+    if (bore.inFront && !outside) {
       this.drawWaterline(ctx, bore.x, bore.y, acGreen);
     }
 
@@ -166,7 +185,7 @@ export class HudRenderer {
         .clone()
         .addScaledVector(state.velocity.clone().normalize(), 1500);
       const fpm = this.projectWorld(velWorld, camera);
-      if (fpm.inFront) {
+      if (fpm.inFront && !outside) {
         this.drawFpm(ctx, fpm.x, fpm.y, state, state.fccMode === 'PSM' ? acAmber : acGreen);
       }
     }
@@ -188,7 +207,7 @@ export class HudRenderer {
     }
 
     // 5. Collimated Pitch Ladder + Scrolling Tapes
-    this.drawPitchLadder(ctx, cx, hudCenterY, state, camera, cameraMode === 'cockpit');
+    if (!outside) this.drawPitchLadder(ctx, cx, hudCenterY, state, camera, cameraMode === 'cockpit');
 
     // 6. 3D Target Reticles (Air, Ground ADS, EW Jammers, AWACS Tasking, Dynamic DLZ & EEGS Gun Funnel)
     const locked = combat.getLockedTarget();
@@ -210,7 +229,8 @@ export class HudRenderer {
       cameraMode === 'cockpit'
     );
     // Drawn after the targets so a symbol never hides a flight number.
-    this.drawCenterTapes(ctx, cx, hudCenterY, state, cameraMode === 'cockpit', acGreen, acAmber, acRed);
+    if (outside) this.drawFlightLine(ctx, cx, state, acGreen, acRed);
+    else this.drawCenterTapes(ctx, cx, hudCenterY, state, cameraMode === 'cockpit', acGreen, acAmber, acRed, cameraMode === 'chase');
 
     const inCockpit = cameraMode === 'cockpit';
     // The cockpit displays carry the radar and stores pages themselves.
@@ -617,6 +637,17 @@ export class HudRenderer {
     ctx.restore();
   }
 
+  /** Speed, height and heading in one line, for the views from outside. */
+  private drawFlightLine(ctx: CanvasRenderingContext2D, cx: number, state: FlightState, green: string, red: string): void {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.font = `600 15px ${FONT}`;
+    ctx.fillStyle = state.overGWarning ? red : green;
+    const heading = String(Math.round(state.headingDeg) % 360).padStart(3, '0');
+    this.text(ctx, `${Math.round(state.speedIas)} kt    M ${state.mach.toFixed(2)}    ${Math.round(state.altitudeM * 3.28084).toLocaleString('en-US')} ft    ${state.gLoad.toFixed(1)} G    HDG ${heading}`, cx, this.height - 38);
+    ctx.restore();
+  }
+
   private drawCenterTapes(
     ctx: CanvasRenderingContext2D,
     cx: number,
@@ -625,9 +656,11 @@ export class HudRenderer {
     compactCockpit: boolean,
     green: string,
     amber: string,
-    red: string
+    red: string,
+    wide = false
   ): void {
-    const spread = compactCockpit ? 136 : 195;
+    // Behind the jet the scales stand clear of its wings.
+    const spread = compactCockpit ? 136 : wide ? Math.max(230, this.width * 0.27) : 195;
     const lx = cx - spread;
     const rx = cx + spread;
     const halfH = compactCockpit ? 68 : 88;
@@ -1268,11 +1301,64 @@ export class HudRenderer {
     const km = target && spec.aim !== 'space' ? `   ${Math.round(target.position.distanceTo(this.eyeAt) / 1000)} km` : '';
     this.text(ctx, target ? `${target.label}${km}` : left > 0 ? 'No target' : 'None left', x, (y += 17));
     ctx.fillStyle = s.confirmSec > 0 ? red : cyan;
-    this.text(ctx, s.confirmSec > 0 ? `Press 0 again to confirm   ${Math.ceil(s.confirmSec)}` : '8 strike   9 target   0 order', x, (y += 16));
+    this.text(ctx, s.confirmSec > 0 ? `Press 0 again to confirm   ${Math.ceil(s.confirmSec)}` : flying.length ? '8 strike   9 target   0 order   L watch' : '8 strike   9 target   0 order', x, (y += 16));
     ctx.fillStyle = amber;
     for (const r of flying.slice(0, 5)) this.text(ctx, `${r.name} on ${r.target.label.slice(0, 24)}   ${Math.ceil(s.etaOf(r))} s`, x, (y += 16));
+    // The newest one with its way from the side.
+    if (flying.length) this.profile.draw(ctx, x - 230, y + 10, 230, 74, flying[flying.length - 1], combat, false);
     ctx.restore();
   }
+
+  /** The picture from the strike camera: black bars, what is flying, and its flight profile. */
+  private drawStrikeView(ctx: CanvasRenderingContext2D, cx: number, combat: TacticalDirector, cyan: string, amber: string, red: string): void {
+    const r = this.strikeCam!.round!;
+    const w = this.width;
+    const h = this.height;
+    const foot = 176;
+    ctx.save();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#04080c';
+    ctx.fillRect(0, 0, w, 44);
+    ctx.fillRect(0, h - foot, w, foot);
+    const phase = this.profile.phase(r);
+    const lost = r.outcome === 'lost';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = r.hostile || lost ? red : STRIKES[r.kind].nuclear ? '#ffb04a' : '#ffffff';
+    ctx.font = `700 26px ${FONT}`;
+    ctx.fillText(r.name, 28, h - foot + 42);
+    ctx.font = `500 13px ${FONT}`;
+    ctx.fillStyle = 'rgba(234, 243, 248, 0.8)';
+    ctx.fillText(`${STRIKES[r.kind].what} on ${r.target.label.toLowerCase()}`, 28, h - foot + 62, 300);
+    ctx.font = `700 17px ${FONT}`;
+    ctx.fillStyle = lost ? red : r.dead ? amber : cyan;
+    ctx.fillText(phase, 28, h - foot + 94, 300);
+    const eta = combat.strikes.etaOf(r);
+    const kmh = Math.round((speedMps(r) * 3.6) / 100) * 100;
+    const up = Math.max(0, r.pos.y - combat.strikes.heightAt(r.pos.x, r.pos.z));
+    const cells: Array<[string, string]> = [
+      ['ALTITUDE', up < 1000 ? `${Math.round(up / 10) * 10} m` : `${kmText(up)} km`],
+      ['SPEED', `${kmh.toLocaleString('en-US')} km/h`],
+      [r.dead ? 'RESULT' : 'IMPACT IN', r.dead ? (lost ? 'LOST' : 'HIT') : `${Math.ceil(eta)} s`],
+    ];
+    cells.forEach(([name, value], i) => {
+      const x = 28 + i * 104;
+      ctx.font = `500 10.5px ${FONT}`;
+      ctx.fillStyle = 'rgba(234, 243, 248, 0.6)';
+      ctx.fillText(name, x, h - foot + 122);
+      ctx.font = `600 17px ${FONT}`;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(value, x, h - foot + 142, 98);
+    });
+    this.profile.draw(ctx, 356, h - foot + 16, w - 384, foot - 32, r, combat, true);
+    ctx.font = `500 12px ${FONT}`;
+    ctx.fillStyle = 'rgba(234, 243, 248, 0.75)';
+    ctx.textAlign = 'right';
+    ctx.fillText('L  back to your jet, which flies itself      .  faster', w - 28, 27);
+    ctx.textAlign = 'left';
+    ctx.fillText('STRIKE CAMERA', 28, 27);
+    ctx.restore();
+  }
+
 
   /** The theatre map. The jet holds its course while it is up, and the mouse picks targets. */
   private drawTheatreMap(ctx: CanvasRenderingContext2D, state: FlightState, combat: TacticalDirector, green: string, cyan: string, amber: string, red: string): void {
@@ -1294,11 +1380,27 @@ export class HudRenderer {
       v.cz = state.position.z;
     }
     this.mapView = v;
-    this.map.draw(ctx, v, id, layout, combat, state, { text: 11 });
+    const net = this.showNetwork ? combat.network.picture() : null;
+    if (net) this.net.draw(ctx, x, y + 34, w - side, h - 34, net, combat, performance.now() / 1000);
+    else this.map.draw(ctx, v, id, layout, combat, state, { text: 11 });
     ctx.strokeStyle = 'rgba(143, 216, 255, 0.35)';
     ctx.lineWidth = 1;
     ctx.strokeRect(x, y, w, h);
 
+    this.mapButtons = [];
+    // The two sides of the command map.
+    const tabs: Array<['map' | 'network', string]> = [['map', 'MAP'], ['network', 'NETWORK']];
+    tabs.forEach(([tab, name], i) => {
+      const on = (tab === 'network') === this.showNetwork;
+      const bx = x + 10 + i * 104;
+      ctx.fillStyle = on ? 'rgba(143, 216, 255, 0.92)' : 'rgba(4, 11, 18, 0.82)';
+      ctx.fillRect(bx, y + 8, 98, 25);
+      ctx.fillStyle = on ? '#04121c' : '#dce9f0';
+      ctx.font = `700 12.5px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(on ? name : `${name}  [B]`, bx + 49, y + 25);
+      this.mapButtons.push({ x: bx, y: y + 8, w: 98, h: 25, id: tab });
+    });
     const lx = x + w - side + 18;
     const wide = side - 34;
     let ly = y + 28;
@@ -1321,28 +1423,52 @@ export class HudRenderer {
     if (eye) line(Number.isFinite(eye.deniedSec) ? (combat.space.isOverhead(eye) ? `${eye.name} is watching you from orbit` : `${eye.name} is back in ${Math.round(combat.space.secondsToPass(eye))} s`) : 'Their spy satellite is destroyed', Number.isFinite(eye.deniedSec) && combat.space.isOverhead(eye) ? amber : green);
 
     ly += 12;
-    line('STRIKES', cyan, 12, 700);
-    this.mapButtons = [];
     const s = combat.strikes;
+    if (net) {
+      const n = net.nodes.find((q) => q.id === this.net.chosen);
+      const say = (text: string, col: string): void => {
+        ctx.font = `500 12px ${FONT}`;
+        ctx.fillStyle = col;
+        let row = '';
+        for (const word of text.split(' ')) {
+          if (row && ctx.measureText(`${row} ${word}`).width > wide) {
+            ctx.fillText(row, lx, ly);
+            ly += 16;
+            row = word;
+          } else row = row ? `${row} ${word}` : word;
+        }
+        ctx.fillText(row, lx, ly);
+        ly += 21;
+      };
+      if (n) {
+        line(n.name, '#ffffff', 14, 700);
+        say(n.does, '#dce9f0');
+        if (n.loss) say(n.state === 'down' ? n.loss : `${n.side === 'foe' ? 'If you destroy it' : 'If you lose it'}: ${n.loss[0].toLowerCase()}${n.loss.slice(1)}`, n.side === 'foe' ? green : amber);
+        const k = combat.network.weaponFor(n);
+        if (n.side === 'foe' && n.state !== 'down') say(k ? `Best strike: ${s.nameOf(k)}.` : 'No strike left that can hit it. Use your own weapons.', k ? '#fff2b0' : '#9fb0b8');
+      } else say('Click a part of the network to see what it does and what breaks without it. An enemy part becomes the target of your strike.', '#dce9f0');
+      ly += 4;
+    }
+    line('STRIKES', cyan, 12, 700);
     for (const k of STRIKE_IDS) {
       const n = s.stock[k];
       if (n <= 0 && k !== s.selected) continue;
       const on = k === s.selected;
       const spec = STRIKES[k];
       ctx.fillStyle = on ? 'rgba(143, 216, 255, 0.2)' : 'rgba(255, 255, 255, 0.045)';
-      ctx.fillRect(lx - 6, ly - 13, wide + 12, 32);
+      ctx.fillRect(lx - 6, ly - 13, wide + 12, net ? 21 : 32);
       if (on) {
         ctx.fillStyle = spec.nuclear ? '#ffb04a' : cyan;
-        ctx.fillRect(lx - 6, ly - 13, 2.5, 32);
+        ctx.fillRect(lx - 6, ly - 13, 2.5, net ? 21 : 32);
       }
-      this.mapButtons.push({ x: lx - 6, y: ly - 13, w: wide + 12, h: 32, id: k });
+      this.mapButtons.push({ x: lx - 6, y: ly - 13, w: wide + 12, h: net ? 21 : 32, id: k });
       ctx.fillStyle = n <= 0 ? red : spec.nuclear ? '#ffcf8f' : '#ffffff';
       ctx.font = `600 13px ${FONT}`;
       ctx.fillText(`${n}  ${s.nameOf(k)}`, lx + 2, ly, wide);
       ctx.fillStyle = 'rgba(220, 233, 240, 0.78)';
       ctx.font = `500 10.5px ${FONT}`;
-      ctx.fillText(spec.what, lx + 2, ly + 13, wide);
-      ly += 36;
+      if (!net) ctx.fillText(spec.what, lx + 2, ly + 13, wide);
+      ly += net ? 25 : 36;
     }
     const target = s.stock[s.selected] > 0 ? s.target : null;
     ly += 6;
@@ -1358,17 +1484,22 @@ export class HudRenderer {
       this.mapButtons.push({ x: lx - 6, y: ly - 8, w: wide + 12, h: 30, id: 'launch' });
     }
     ly = y + h - 44;
-    line('Click a target. Wheel to zoom.', 'rgba(220, 233, 240, 0.78)', 11);
+    line(net ? 'White dots are messages. A cross is a cut line.' : 'Click a target. Wheel to zoom.', 'rgba(220, 233, 240, 0.78)', 11);
     line('[N] back to flying   [.] faster', 'rgba(220, 233, 240, 0.78)', 11);
     ctx.restore();
   }
 
   /** What a click on the theatre map means. */
-  public mapClick(clientX: number, clientY: number): { button: StrikeId | 'launch' } | { x: number; z: number; withinM: number } | null {
+  public mapClick(clientX: number, clientY: number): { button: StrikeId | 'launch' | 'map' | 'network' } | { node: NetNode } | { x: number; z: number; withinM: number } | null {
     const x = clientX / this.ui;
     const y = clientY / this.ui;
     const b = this.mapButtons.find((q) => x > q.x && x < q.x + q.w && y > q.y && y < q.y + q.h);
     if (b) return { button: b.id };
+    if (this.showNetwork) {
+      const node = this.net.hit(x, y);
+      this.net.chosen = node?.id ?? null;
+      return node ? { node } : null;
+    }
     const v = this.mapView;
     if (!v || x < v.x || x > v.x + v.w || y < v.y || y > v.y + v.h) return null;
     return { ...this.map.toWorld(v, x, y), withinM: (v.spanM / v.w) * 26 };
