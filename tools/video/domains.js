@@ -74,7 +74,7 @@
       const cam = s.strikeCam;
       if (!x.near && (cam.shot === 'impact' || cam.shot === 'meet') && !x.r.dead) { x.near = true; const h = s.world.sampleHeight.bind(s.world); while (x.r.totalSec - x.r.age > (o.wait ?? 0.9) && !x.r.dead) c.strikes.step(0.02, p, h, sea()); }
     },
-    log: (x) => [x.r.kind, x.r.outcome ?? 'flying', Math.round(x.r.pos.y), c.strikes.rounds.length],
+    log: (x) => [x.where, x.r.kind, x.r.outcome ?? 'flying', Math.round(x.r.pos.y), c.strikes.rounds.length],
   });
   const warship = (label, model, faction, x, z, extra = {}) => unit('ship', label, faction, x, z, { shipClass: 'destroyer', shipModel: model, adsBaseRangeM: 0, ...extra });
 
@@ -94,7 +94,11 @@
   });
 
   // --- air --------------------------------------------------------------------
-  again('p_a2a', 'd_fox', 4.8, ['AIR TO AIR', 'RADAR MISSILES', 'Fired from beyond sight']);
+  again('p_a2a', 'd_fox', 4.8, ['AIR TO AIR', 'RADAR MISSILES', 'Fired from beyond sight'], {
+    // From behind the wing and slowed down, so that the missiles can be seen all the way out.
+    side: 'china_pak', enemy: 'nato', jet: 'jf17', az: 330, sun: 20, slow: 0.4,
+    cam(t) { aimCam(F.rel(p, mix(11, 7, t / 5.2), mix(1.5, 3.5, t / 5.2), mix(-17, -22, t / 5.2)), F.rel(p, 0, 0.5, 40), 56, 5, 0.002); },
+  });
   again('p_dodge', 'd_dodge', 3.6, ['AIR TO AIR', 'BREAK THE LOCK', 'Flares, chaff and hard turns']);
   again('p_a2g', 'f_hog', 3.6, ['AIR TO GROUND', 'CLOSE SUPPORT', 'Stop the column']);
   scene('p_bust', strike('buster', { left: 6.5 }, { dur: 8, grade: 'cold' }), ['AIR TO GROUND', 'BUNKER BUSTER', 'An H-20 bomber on call']);
@@ -153,8 +157,11 @@
   again('p_s2s', 'g_boats', 4.8, ['SEA TO SEA', 'MISSILE BOATS', 'Fast, small and dangerous']);
   const fleet = { theater: 'pacific', side: 'nato', enemy: 'russia', sun: 24, az: 35, grade: 'sea' };
   scene('p_nsm', strike('antiship', { left: 4.2 }, {
-    ...fleet, dur: 7,
-    targets(x) { x.own = warship('ARLEIGH BURKE DESTROYER', 'burke', 'friendly', SEA[0], SEA[1]); x.foe = warship('SOVREMENNY DESTROYER', 'sovremenny', 'hostile', SEA[0] + 2500, SEA[1] - 21000); },
+    ...fleet, az: 125, dur: 7,
+    targets(x) { x.own = warship('ARLEIGH BURKE DESTROYER', 'burke', 'friendly', SEA[0], SEA[1]); // The camera stands on the far side of the arrival, so the direction of the attack decides where the sun is.
+      const wet = (a, b) => [-1500, -700, 0, 700, 1500].every((d) => s.world.sampleHeight(a + d, b) < sea() && s.world.sampleHeight(a, b + d) < sea());
+      const [fx, fz] = [[0, 21000], [-21000, 0], [21000, 0], [15000, 15000], [-15000, 15000]].map(([a, b]) => [SEA[0] + a, SEA[1] + b]).find(([a, b]) => wet(a, b)) ?? [SEA[0] + 2500, SEA[1] - 21000];
+      x.where = [fx, fz]; x.foe = warship('SOVREMENNY DESTROYER', 'sovremenny', 'hostile', fx, fz); },
   }), ['SEA TO SEA', 'SHIP KILLERS', 'Two missiles, one warship']);
   scene('p_s2a', strike('longsam', { skip: 0 }, {
     ...fleet, dur: 6.4,

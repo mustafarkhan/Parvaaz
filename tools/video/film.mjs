@@ -7,6 +7,7 @@
  *   node tools/video/film.mjs cut                  join shots and music.wav into parvaaz-demo.mp4
  *
  * CUT='{"height":720,"skip":2,"bitrate":1800000,"file":"small.mp4"}' makes a small copy to send.
+ * If the cut stops with "stuck at frame", the Mac's encoder has stalled: add "encoder":"prefer-software" to CUT.
  * FILM=trailer does the same with trailer.js, trailer.json and trailer_music.py, FILM=showcase with the long demo and FILM=intro with the two-minute intro.
  *
  * Needs the dev server on port 5173, Google Chrome, and `playwright-core` and `mp4-muxer` in NODE_LIBS.

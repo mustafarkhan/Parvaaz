@@ -21,7 +21,7 @@ window.cutFilm = async (timeline) => {
   let failed = null;
   const fail = (e) => (failed = e);
   const enc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: fail });
-  enc.configure({ codec: 'avc1.64002a', width, height, bitrate, framerate: fps / skip, hardwareAcceleration: 'prefer-hardware', latencyMode: 'quality' });
+  enc.configure({ codec: 'avc1.64002a', width, height, bitrate, framerate: fps / skip, hardwareAcceleration: timeline.encoder ?? 'prefer-hardware', latencyMode: 'quality' });
   let written = 0;
   const giveUp = setInterval(() => { if (written === seenBefore) failed ??= new Error(`stuck at frame ${written}, ${enc.state}, ${enc.encodeQueueSize} waiting`); seenBefore = written; }, 15000);
   let seenBefore = -1;
@@ -40,8 +40,9 @@ window.cutFilm = async (timeline) => {
         if (k >= 0 && k < count) {
           const n = start + k;
           if (n % skip === 0) {
-            if (height !== H) pen.drawImage(f, 0, 0, width, height);
-            const v = new VideoFrame(height === H ? f : small, { timestamp: Math.round((n * 1e6) / fps), duration: Math.round((skip * 1e6) / fps) });
+            // Always a copy: the encoder must not sit on the few pictures the decoder can hold, or both wait for ever.
+            pen.drawImage(f, 0, 0, width, height);
+            const v = new VideoFrame(small, { timestamp: Math.round((n * 1e6) / fps), duration: Math.round((skip * 1e6) / fps) });
             enc.encode(v, { keyFrame: k === 0 || n % 120 === 0 });
             v.close();
           }
