@@ -94,19 +94,29 @@ const FIGHTER_RCS: Partial<Record<AircraftId, number>> = {
   b1b: 9,
   mirage4: 14,
   su30mkm: 7,
+  j16: 7,
   f16a: 2.6,
   f16i: 2.6,
   tu160: 15,
 };
 
 /** Longer names first: the first one found in the label wins. */
-const TANK_MODELS: Array<[string, string]> = [['LEOPARD 2A6M', 'leo2a6m'], ['LEOPARD 2A4M', 'leo2a4m'], ['LEOPARD 2A4', 'leo2a4'], ['LEOPARD 2 REV', 'leo2rev'], ['M1A1', 'tank_m1a1'], ['M1A2', 'tank_m1'], ['ZTZ-99A2', 'ztz99a2'], ['ZTZ-99A', 'ztz99a'], ['CHALLENGER 2', 'chall2'], ['CHALLENGER 3', 'chall3'], ['ALTAY', 'altay'], ['MERKAVA MK.1', 'merkava1b'], ['MERKAVA MK.2', 'merkava2d'], ['T-80BVM', 't80bvm'], ['T-90A', 't90a']];
+const TANK_MODELS: Array<[string, string]> = [['LEOPARD 2A6M', 'leo2a6m'], ['LEOPARD 2A4M', 'leo2a4m'], ['LEOPARD 2A4', 'leo2a4'], ['LEOPARD 2 REV', 'leo2rev'], ['M1A1', 'tank_m1a1'], ['M1A2 SEP', 'm1a2sep'], ['M1A2', 'tank_m1'], ['AL-KHALID', 'alkhalid'], ['OPLOT', 'oplot'], ['T-84', 't84'], ['T-72B3', 't72b3'], ['ZTZ-99A2', 'ztz99a2'], ['ZTZ-99A', 'ztz99a'], ['CHALLENGER 2', 'chall2'], ['CHALLENGER 3', 'chall3'], ['ALTAY', 'altay'], ['MERKAVA MK.1', 'merkava1b'], ['MERKAVA MK.2', 'merkava2d'], ['T-80BVM', 't80bvm'], ['T-90A', 't90a']];
 /** The troop carrier flies without missiles, so it comes before the armed Mi-35M. */
-const HELO_MODELS: Array<[string, string]> = [['AH-64', 'ah64e'], ['Z-10', 'z10'], ['MI-28NM', 'mi28nm'], ['MI-28N', 'mi28n'], ['TROOP CARRIER', 'mi35d'], ['MI-35', 'mi35'], ['MI-', 'mi8']];
-const DRONE_MODELS: Array<[string, string]> = [['SHAHED-107', 'shahed107'], ['SHAHED', 'shahed136'], ['LUCAS', 'shahed136'], ['ASN-301', 'shahed136'], ['SUPERCAM', 'supercam'], ['MQ-1', 'mq1'], ['WING LOONG', 'wingloong'], ['SPOTTER', 'tb2']];
+const HELO_MODELS: Array<[string, string]> = [['AH-64', 'ah64e'], ['Z-10', 'z10'], ['MI-28NM', 'mi28nm'], ['MI-28N', 'mi28n'], ['TROOP CARRIER', 'mi35d'], ['MI-35', 'mi35'], ['MI-8MTV', 'mi8mtv'], ['MI-', 'mi8']];
+const DRONE_MODELS: Array<[string, string]> = [['GERAN-5', 'geran5'], ['FLAMINGO', 'flamingo'], ['FPV', 'fpv'], ['SHAHED-107', 'shahed107'], ['SHAHED', 'shahed136'], ['LUCAS', 'shahed136'], ['ASN-301', 'shahed136'], ['SUPERCAM', 'supercam'], ['MQ-1', 'mq1'], ['WING LOONG', 'wingloong'], ['SPOTTER', 'tb2']];
+/** Without a model here, a gun and missile turret is built on a wheeled carrier. */
+const SHORAD_MODELS: Array<[string, string]> = [['TOR', 'tor'], ['PANTSIR', 'pantsir'], ['HQ-17', 'hq17'], ['FK-2000', 'fk2000']];
+/** These have no guns. They send one radar-guided missile at a time. */
+const MISSILE_ONLY_SHORAD = /TOR|HQ-17/;
+/** Without a model here, rocket tubes are built on a truck. */
+const ARTILLERY_MODELS: Array<[string, string]> = [['HIMARS ROCKET LAUNCHER (UKRAINE)', 'himars_ua'], ['HIMARS', 'himars'], ['PLZ-05', 'plz05']];
+const BALLISTIC_MODELS: Array<[string, string]> = [['ATACMS', 'himars'], ['ISKANDER', 'iskander'], ['HWASONG', 'hwasong'], ['ZOLFAGHAR', 'zolfaghar'], ['FATAH', 'fatah']];
+const IFV_MODELS: Array<[string, string]> = [['BMP-3', 'bmp3'], ['BMP', 'bmp2'], ['ZBD', 'bmp2'], ['BTR-70', 'btr70'], ['BTR-3', 'btr3'], ['M1128', 'm1128'], ['M728', 'm728'], ['ZLT-11', 'zlt11']];
+const TRUCK_MODELS: Array<[string, string]> = [['HUMVEE SUPPLY CAR (UKRAINE)', 'humvee_ua'], ['HUMVEE', 'humvee'], ['MAXXPRO', 'maxxpro'], ['KOZAK', 'kozak'], ['TITAN', 'titan'], ['ARMOURED', 'mrap']];
 const modelIn = (table: Array<[string, string]>, label: string): string | undefined => table.find(([name]) => label.includes(name))?.[1];
 /** Models that are never near the ground in one piece, so they need no painted shadow. */
-const AIRBORNE_MODELS = /awacs|e3a|e767|kj2000|reaper|burke|carrier|tb2|ah64e|z10|mi28|mi35|mi8|shahed|supercam|mq1|wingloong|orion/;
+const AIRBORNE_MODELS = /awacs|e3a|e767|kj2000|reaper|burke|carrier|tb2|ah64e|z10|mi28|mi35|mi8|shahed|supercam|mq1|wingloong|orion|geran|flamingo|fpv/;
 
 const PROXIMITY_FUZE_M = 18;
 const PLAYER_RCS_STEALTH = 88;
@@ -226,7 +236,6 @@ export class TacticalDirector {
     'awacs',
     'reaper',
     'sam_radar',
-    'sam_launcher',
     'truck',
     'shorad',
     'tank_m1',
@@ -1307,7 +1316,7 @@ export class TacticalDirector {
       );
       this.spawnVector({
         callsign: isLongRange ? `ADS-LR ${i + 1}` : `ADS-MR ${i + 1}`,
-        typeLabel: isLongRange ? pkg.longSamLabel : pkg.medSamLabel,
+        typeLabel: isLongRange ? pkg.longSamLabel : pkg.medSamLabels[(i + this.waveNumber - 2) % pkg.medSamLabels.length],
         rwrCode: isLongRange ? 'S4' : '17',
         faction: 'hostile',
         kind: 'sam',
@@ -1408,7 +1417,12 @@ export class TacticalDirector {
           { key: right, pos: [11, -0.6, -6] as [number, number, number], rotY: -0.35, tint },
         ];
         if (has('IRON DOME')) return site('iron_dome_truck', 'iron_dome');
-        if (has('PANTSIR')) return site('sam_radar', 'shorad');
+        if (has('PANTSIR')) return site('sam_radar', 'pantsir');
+        if (has('S-500')) return site('s400_radar', 's500');
+        if (has('MIM-104')) return site('sam_radar', 'patriot_man');
+        if (has('PATRIOT')) return site('radar_truck', 'patriot_m903', 'patriot');
+        if (has('IRIS-T')) return site('sam_radar', 'irist');
+        if (has('SKY SABRE')) return site('radar_truck', 'sky_sabre');
         if (has('HQ-19')) return site('sam_radar', 'hq19');
         if (has('THAAD')) return site('sam_radar', 'thaad', 'thaad', undefined).map((p) => (p.key === 'sam_radar' ? { ...p, tint: sandTint } : p));
         if (has('ARROW-3')) return site('sam_radar', 'arrow3').map((p) => (p.key === 'sam_radar' ? { ...p, tint: sandTint } : p));
@@ -1417,8 +1431,8 @@ export class TacticalDirector {
         if (has('HQ-9')) return site('sam_radar', 'hq9', 'hq19');
         // One HQ-11 vehicle carries its own radar and missiles.
         if (has('HQ-11')) return [{ key: 'hq11', pos: [0, -0.6, 0] }];
-        if (has('BUK')) return site('sam_radar', 'sam_launcher');
-        if (has('NASAMS')) return site('sam_radar', 'iron_dome');
+        if (has('BUK')) return site('sam_radar', 'buk_m3');
+        if (has('NASAMS')) return site('nasams_radar', has('NASAMS-3') ? 'nasams3' : 'nasams');
         return site('sam_radar', 'iron_dome_truck', 'iron_dome_truck', sandTint);
       }
       case 'c2_radar':
@@ -1429,8 +1443,9 @@ export class TacticalDirector {
       case 'ew_jammer':
         return [{ key: 'truck', pos: [0, -0.6, 0], scale: 1.1 }];
       case 'shorad':
-        if (typeLabel.includes('TOR')) return [{ key: 'tor', pos: [0, -2.5, 0] }];
-        return [{ key: 'shorad', pos: [0, -2.5, 0], tint: friendly ? sandTint : undefined }];
+        return modelIn(SHORAD_MODELS, typeLabel)
+          ? [{ key: modelIn(SHORAD_MODELS, typeLabel)!, pos: [0, -2.5, 0] }]
+          : [{ key: 'shorad', pos: [0, -2.5, 0], tint: friendly ? sandTint : undefined }];
       case 'tank':
         return [{ key: modelIn(TANK_MODELS, typeLabel) ?? 'tank_t90', pos: [0, -2.5, 0] }];
       case 'awacs':
@@ -1440,15 +1455,15 @@ export class TacticalDirector {
       case 'helo':
         return [{ key: modelIn(HELO_MODELS, typeLabel) ?? 'mi8', pos: [0, 0, 0] }];
       case 'artillery':
-        return typeLabel.includes('HIMARS') ? [{ key: 'himars', pos: [0, -2.5, 0] }] : [{ key: 'truck', pos: [0, -2.5, 0], tint: oliveTint, hide: 'skin_4' }];
+        return modelIn(ARTILLERY_MODELS, typeLabel) ? [{ key: modelIn(ARTILLERY_MODELS, typeLabel)!, pos: [0, -2.5, 0] }] : [{ key: 'truck', pos: [0, -2.5, 0], tint: oliveTint, hide: 'skin_4' }];
       case 'ballistic':
-        return [{ key: /ATACMS/.test(typeLabel) ? 'himars' : /ISKANDER/.test(typeLabel) ? 'iskander' : /HWASONG/.test(typeLabel) ? 'hwasong' : /ZOLFAGHAR/.test(typeLabel) ? 'zolfaghar' : 'scud', pos: [0, -2.5, 0] }];
+        return [{ key: modelIn(BALLISTIC_MODELS, typeLabel) ?? 'scud', pos: [0, -2.5, 0] }];
       case 'aaa':
         return [{ key: typeLabel.includes('PHALANX') ? 'phalanx' : 'bofors', pos: [0, -2.5, 0] }];
       case 'ifv':
-        return [{ key: /BMP|ZBD/.test(typeLabel) ? 'bmp2' : 'boxer', pos: [0, -2.5, 0] }];
+        return [{ key: modelIn(IFV_MODELS, typeLabel) ?? 'boxer', pos: [0, -2.5, 0] }];
       case 'truck':
-        return [{ key: /HUMVEE/.test(typeLabel) ? 'humvee' : 'truck', pos: [0, -2.5, 0] }];
+        return [{ key: modelIn(TRUCK_MODELS, typeLabel) ?? 'truck', pos: [0, -2.5, 0] }];
       case 'drone': {
         const key = modelIn(DRONE_MODELS, typeLabel);
         return key ? [{ key, pos: [0, 0, 0] }] : null;
@@ -1704,7 +1719,7 @@ export class TacticalDirector {
       turret.position.set(0, 2.3, -0.4);
 
       g.add(hull, tracksL, tracksR, turret);
-      if (kind === 'shorad' && !typeLabel.includes('TOR')) g.add(this.createGunMissileTurret(armorMat, darkMat));
+      if (kind === 'shorad' && !modelIn(SHORAD_MODELS, typeLabel)) g.add(this.createGunMissileTurret(armorMat, darkMat));
       if (kind === 'shorad') {
         // Pantsir-S1 / Skyranger twin autocannons + 12 SAM tubes + spinning tracking radar
         for (const sx of [-1.8, 1.8]) {
@@ -1732,7 +1747,7 @@ export class TacticalDirector {
       const box = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.4, 7), new THREE.MeshStandardMaterial({ color: 0x4a5240, roughness: 0.8 }));
       box.position.y = -1.3;
       g.add(box);
-      if (kind === 'artillery' && !typeLabel.includes('HIMARS')) {
+      if (kind === 'artillery' && !modelIn(ARTILLERY_MODELS, typeLabel)) {
         const pack = createRocketPack();
         pack.position.set(0, -1.15, 1.5);
         pack.userData.keepWithGlb = true;
@@ -3009,8 +3024,7 @@ export class TacticalDirector {
             (v.roundsLeft ?? 0) > 0
           ) {
             v.lockingPlayer = true;
-            if (v.typeLabel.includes('TOR')) {
-              // The Tor has no guns. It sends one radar-guided missile at a time.
+            if (MISSILE_ONLY_SHORAD.test(v.typeLabel)) {
               if (v.fireCooldown <= 0 && this.mayEngagePlayer()) {
                 v.fireCooldown = 13 * this.difficulty.enemyPause;
                 v.roundsLeft = (v.roundsLeft ?? 1) - 4;

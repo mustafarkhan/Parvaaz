@@ -3,7 +3,7 @@ import { createModelInstance } from '../world/ModelLibrary';
 import { daylight } from '../world/Conditions';
 
 /** Real ship models in public/models/units, origin at the waterline. */
-export type ShipModelId = 'carrier_us' | 'burke' | 'lider' | 'sejong' | 'zumwalt' | 'type055' | 'type054a' | 'type071' | 'hunter' | 'carrier_707' | 'degaulle' | 'virginia' | 'seawolf' | 'hawaii' | 'sovremenny' | 'borei' | 'columbia' | 'washington' | 'sinpo' | 'corvette';
+export type ShipModelId = 'carrier_us' | 'burke' | 'lider' | 'sejong' | 'zumwalt' | 'type055' | 'type054a' | 'type071' | 'hunter' | 'carrier_707' | 'degaulle' | 'virginia' | 'seawolf' | 'hawaii' | 'sovremenny' | 'borei' | 'columbia' | 'washington' | 'sinpo' | 'corvette' | 'carrier_baku' | 'yisunshin' | 'kilo' | 'type214' | 'cb90' | 'magura5' | 'magura3' | 'seababy' | 'seababy2';
 
 export type ShipClass = 'destroyer' | 'frigate' | 'landing' | 'carrier' | 'submarine' | 'missile_boat' | 'sea_drone' | 'uuv';
 
@@ -113,6 +113,15 @@ const SHIP_MODELS: Record<ShipModelId, { length: number; beam: number }> = {
   washington: { length: 104, beam: 7 },
   sinpo: { length: 67, beam: 7 },
   corvette: { length: 62, beam: 9 },
+  carrier_baku: { length: 273, beam: 32 },
+  yisunshin: { length: 149, beam: 17 },
+  kilo: { length: 74, beam: 10 },
+  type214: { length: 65, beam: 7 },
+  cb90: { length: 16, beam: 3.8 },
+  magura5: { length: 5.5, beam: 1.5 },
+  magura3: { length: 5.5, beam: 1.5 },
+  seababy: { length: 6, beam: 2 },
+  seababy2: { length: 6, beam: 2 },
 };
 
 /** Naval paint: welded plates, salt and rust streaks, doors, and the black and red bands at the waterline. */
@@ -169,7 +178,8 @@ function createWake(length: number, beam: number): THREE.Mesh {
   const reach = length * 3.4;
   const geo = new THREE.PlaneGeometry(beam * 5, reach, 1, 1);
   geo.rotateX(-Math.PI / 2);
-  geo.translate(0, 0.5, reach / 2 - length * 0.53);
+  // Low enough on small boats that the foam does not cover them.
+  geo.translate(0, length > 40 ? 0.5 : 0.2, reach / 2 - length * 0.53);
   const mat = new THREE.ShaderMaterial({
     uniforms: { uDaylight: daylight, uTime: { value: 0 }, uSize: { value: new THREE.Vector3(length, beam, reach) } },
     transparent: true,
@@ -186,12 +196,14 @@ function createWake(length: number, beam: number): THREE.Mesh {
       void main() {
         float s = vP.z + uSize.x * 0.5;
         float along = s / uSize.x;
+        // Small boats throw a narrower sheet of finer foam.
+        float k = min(1.0, uSize.x / 60.0);
         float x = abs(vP.x);
         float halfHull = uSize.y * 0.5 * min(1.0, pow(max(along, 0.0) / 0.4, 0.8));
-        vec2 flow = vec2(vP.x, vP.z - uTime * 8.0);
+        vec2 flow = vec2(vP.x, vP.z - uTime * 8.0) / sqrt(k);
         float n = sn(flow * 0.32) * 0.55 + sn(flow * 1.1 + 7.0) * 0.45;
-        float bow = smoothstep(halfHull + 3.2 + along * 9.0, halfHull, x) * step(0.0, s) * exp(-along * 1.3);
-        float arm = exp(-pow((x - uSize.y * 0.42 - max(s, 0.0) * 0.12) / (1.3 + along * 1.8), 2.0)) * exp(-along * 0.85) * step(0.0, s);
+        float bow = smoothstep(halfHull + (3.2 + along * 9.0) * k, halfHull, x) * step(0.0, s) * exp(-along * 1.3);
+        float arm = exp(-pow((x - uSize.y * 0.42 - max(s, 0.0) * 0.12) / ((1.3 + along * 1.8) * k), 2.0)) * exp(-along * 0.85) * step(0.0, s);
         float churn = smoothstep(uSize.y * (0.42 + 0.12 * along), 0.0, x) * smoothstep(0.96, 1.04, along) * exp(-(along - 1.0) * 1.1);
         float a = clamp(bow * 1.3 + arm * 0.7 + churn, 0.0, 1.0) * smoothstep(0.28, 0.72, n + 0.18 * churn);
         a *= 1.0 - smoothstep(2.6, 3.3, along);
@@ -221,7 +233,10 @@ export function createShipModel(cls: ShipClass, model?: ShipModelId): THREE.Grou
   const g = new THREE.Group();
   if (model) {
     const { length, beam } = SHIP_MODELS[model];
-    g.add(createModelInstance(`units/${model}`, undefined, dressShip), createWake(length - 16, beam));
+    const ship = createModelInstance(`units/${model}`, undefined, dressShip);
+    // A sea drone at full speed rides up on its own bow wave.
+    if (cls === 'sea_drone') ship.position.y = 0.3;
+    g.add(ship, createWake(length > 40 ? length - 16 : length, beam));
     return g;
   }
   if (cls === 'uuv') {

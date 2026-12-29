@@ -37,6 +37,7 @@ export type AircraftId =
   | 'j15'
   | 'b1b'
   | 'su30mkm'
+  | 'j16'
   | 'f16a'
   | 'f16i'
   | 'tu160'

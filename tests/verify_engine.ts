@@ -110,6 +110,7 @@ const aircraftIds: AircraftId[] = [
   'j15',
   'b1b',
   'su30mkm',
+  'j16',
   'f16a',
   'f16i',
   'tu160',
@@ -118,7 +119,7 @@ const aircraftIds: AircraftId[] = [
 assert(
   aircraftIds.length === Object.keys(PLAYABLE_AIRCRAFT).length &&
     aircraftIds.every((id) => PLAYABLE_AIRCRAFT[id] && PLAYABLE_AIRCRAFT[id].hudPlanform.length >= 6),
-  'All 33 playable aircraft registered',
+  'All 34 playable aircraft registered',
   aircraftIds.map((id) => PLAYABLE_AIRCRAFT[id].shortName).join(', ')
 );
 
@@ -134,9 +135,9 @@ const allGlbsValid = aircraftIds.every((id) => {
   fs.closeSync(fd);
   return hdr.toString('ascii') === 'glTF';
 });
-assert(allGlbsValid, 'All 33 aircraft .glb files exist in public/models/ with valid binary glTF 2.0 headers');
+assert(allGlbsValid, 'All 34 aircraft .glb files exist in public/models/ with valid binary glTF 2.0 headers');
 
-const unitGlbKeys = ['awacs', 'reaper', 'sam_radar', 'sam_launcher', 'truck', 'shorad', 'tank_m1', 'tank_t90', 'ztz99a', 'carrier_us', 'carrier_cn', 'hq9', 'hq11', 's400_tel', 's400_radar', 'thaad', 'iron_dome', 'iron_dome_truck', 'e3a', 'e767', 'e2d', 'p3', 'kc135', 'a330mrtt', 'c17', 'c141', 'type055', 'type054a', 'type071', 'carrier_707', 'zumwalt', 'hunter', 'degaulle', 'seawolf', 'virginia', 'leo2a4', 'leo2a4m', 'leo2a6m', 'leo2rev', 'tank_m1a1', 'ztz99a2', 't80bvm', 't90a', 'chall2', 'chall3', 'merkava1b', 'merkava2d', 'altay', 'iskander', 'zolfaghar', 'hwasong', 'tor', 'ah64e', 'z10', 'mi28nm', 'mi28n', 'mi35', 'mi35d', 'mi8', 'mq1', 'orion', 'wingloong', 'supercam', 'shahed136', 'shahed107', 'kj2000'];
+const unitGlbKeys = ['awacs', 'reaper', 'sam_radar', 'sam_launcher', 'truck', 'shorad', 'tank_m1', 'tank_t90', 'ztz99a', 'carrier_us', 'carrier_cn', 'hq9', 'hq11', 's400_tel', 's400_radar', 'thaad', 'iron_dome', 'iron_dome_truck', 'e3a', 'e767', 'e2d', 'p3', 'kc135', 'a330mrtt', 'c17', 'c141', 'type055', 'type054a', 'type071', 'carrier_707', 'zumwalt', 'hunter', 'degaulle', 'seawolf', 'virginia', 'leo2a4', 'leo2a4m', 'leo2a6m', 'leo2rev', 'tank_m1a1', 'ztz99a2', 't80bvm', 't90a', 'chall2', 'chall3', 'merkava1b', 'merkava2d', 'altay', 'iskander', 'zolfaghar', 'hwasong', 'tor', 'ah64e', 'z10', 'mi28nm', 'mi28n', 'mi35', 'mi35d', 'mi8', 'mq1', 'orion', 'wingloong', 'supercam', 'shahed136', 'shahed107', 'kj2000', 'patriot', 'patriot_m903', 'patriot_man', 'pantsir', 'nasams3', 'nasams', 'nasams_radar', 'buk_m3', 'irist', 's500', 'sky_sabre', 'hq17', 'fk2000', 'radar_truck', 'alkhalid', 'zlt11', 'plz05', 'm1a2sep', 'm728', 'm1128', 'titan', 't72b3', 'bmp3', 'oplot', 't84', 'btr3', 'btr70', 'kozak', 'maxxpro', 'humvee_ua', 'himars_ua', 'mrap', 'fatah', 'cb90', 'kilo', 'type214', 'yisunshin', 'carrier_baku', 'magura5', 'magura3', 'seababy', 'seababy2', 'mi8mtv', 'flamingo', 'geran5', 'fpv'];
 const allUnitGlbsValid = unitGlbKeys.every((k) => {
   const full = path.join(publicDir, 'models', 'units', `${k}.glb`);
   if (!fs.existsSync(full)) return false;
@@ -146,7 +147,7 @@ const allUnitGlbsValid = unitGlbKeys.every((k) => {
   fs.closeSync(fd);
   return hdr.toString('ascii') === 'glTF';
 });
-assert(allUnitGlbsValid, 'All 66 real 3D ground, sea and support aircraft .glb files exist in public/models/units/');
+assert(allUnitGlbsValid, 'All 112 real 3D ground, sea and support aircraft .glb files exist in public/models/units/');
 
 const allGlbsUnder10Mb = [
   ...aircraftIds.map((id) => path.join(publicDir, PLAYABLE_AIRCRAFT[id].glbUrl.split('?')[0].replace(/^\//, ''))),

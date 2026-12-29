@@ -394,7 +394,7 @@ const flat = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z -
 }
 {
   const missing = BLOC_IDS.flatMap((id) => [
-    ...Object.values(BLOCS[id].ships).flat().flatMap((t) => (t.model ? [`units/${t.model}`] : [])),
+    ...[...Object.values(BLOCS[id].ships), BLOCS[id].war.missileBoat, BLOCS[id].war.seaDrone].flat().flatMap((t) => (t.model ? [`units/${t.model}`] : [])),
     ...BLOCS[id].parked.map((name) => `units/${name}`),
     BLOCS[id].deckJet,
   ]).filter((name) => !existsSync(`public/models/${name}.glb`));

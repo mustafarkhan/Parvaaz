@@ -107,7 +107,7 @@ export class WarForces {
       this.d.spawnVector({ callsign: `TEAM ${wave}-${i + 1}`, typeLabel: foe.manpad, rwrCode: 'MP', faction: 'hostile', kind: 'manpad', position: land(6900 + (i % 3) * 900, fan(i, 900) - 400, true), headingDeg: back, speedMps: 0 })
     );
     each(n.rocketLaunchers, (i) =>
-      this.d.spawnVector({ callsign: `HAIL ${wave}-${i + 1}`, typeLabel: foe.rockets, rwrCode: 'RA', faction: 'hostile', kind: 'artillery', position: land(10800 + i * 250, fan(i, 700), true), headingDeg: back, speedMps: 0 })
+      this.d.spawnVector({ callsign: `HAIL ${wave}-${i + 1}`, typeLabel: foe.rockets[(i + wave - 1) % foe.rockets.length], rwrCode: 'RA', faction: 'hostile', kind: 'artillery', position: land(10800 + i * 250, fan(i, 700), true), headingDeg: back, speedMps: 0 })
     );
     each(n.ballisticLaunchers, (i) =>
       this.d.spawnVector({ callsign: `ANVIL ${wave}-${i + 1}`, typeLabel: foe.ballistic[(i + wave - 1) % foe.ballistic.length], rwrCode: 'BM', faction: 'hostile', kind: 'ballistic', position: land(12500 + (i % 2) * 2200, fan(i, 2600), true), headingDeg: back, speedMps: 0 })
@@ -115,12 +115,14 @@ export class WarForces {
     );
     const column = (n.ifvs ?? 0) + (n.convoyTrucks ?? 0);
     const head = column > 0 ? land(9200, -1500, true) : null;
+    const sent = { ifv: wave - 1, truck: wave - 1 };
     for (let i = 0; i < column && head; i++) {
       // Fighting vehicles spread evenly along the column.
       const armed = Math.ceil(((i + 1) * (n.ifvs ?? 0)) / column) > Math.ceil((i * (n.ifvs ?? 0)) / column);
+      const kind = armed ? 'ifv' : 'truck';
       const p = head.clone().add(new THREE.Vector3(Math.sin(hdg) * i * 48, 0, -Math.cos(hdg) * i * 48));
       p.y = Math.max(ground(p.x, p.z), water + 2) + RIDE_M;
-      this.d.spawnVector({ callsign: `CONVOY ${wave}-${i + 1}`, typeLabel: armed ? foe.ifv : foe.truck, rwrCode: armed ? 'IF' : 'TR', faction: 'hostile', kind: armed ? 'ifv' : 'truck', position: p, headingDeg: back, speedMps: 11 }).slot = i;
+      this.d.spawnVector({ callsign: `CONVOY ${wave}-${i + 1}`, typeLabel: foe[kind][sent[kind]++ % foe[kind].length], rwrCode: armed ? 'IF' : 'TR', faction: 'hostile', kind, position: p, headingDeg: back, speedMps: 11 }).slot = i;
     }
     each(n.reconDrones, (i) => {
       const p = at(6200 + i * 1800, fan(i, 2200));
@@ -146,7 +148,7 @@ export class WarForces {
       this.d.spawnVector({ callsign: `HAMMER 2-${i + 2}`, typeLabel: BLOCS[this.d.side].tanks[(i + 1) % BLOCS[this.d.side].tanks.length], rwrCode: 'FR', faction: 'friendly', kind: 'tank', position: land(3800 + (i % 2) * 120, fan(i, 160) - 600, false), headingDeg, speedMps: 9 })
     );
     each(n.friendlyRockets, (i) =>
-      this.d.spawnVector({ callsign: `THUNDER ${i + 1}`, typeLabel: own.rockets, rwrCode: 'FA', faction: 'friendly', kind: 'artillery', position: land(1200, 2200 + i * 300, true), headingDeg, speedMps: 0 })
+      this.d.spawnVector({ callsign: `THUNDER ${i + 1}`, typeLabel: own.rockets[i % own.rockets.length], rwrCode: 'FA', faction: 'friendly', kind: 'artillery', position: land(1200, 2200 + i * 300, true), headingDeg, speedMps: 0 })
     );
     each(n.loyalWingmen, (i) =>
       this.d.spawnVector({ callsign: `GHOST WING ${i + 1}`, typeLabel: own.loyal, rwrCode: 'LW', faction: 'friendly', kind: 'fighter', role: 'loyal', position: origin.clone().add(at(-250 - i * 60, i % 2 ? -260 : 260).setY(0).sub(origin.clone().setY(0))).add(new THREE.Vector3(0, 90, 0)), headingDeg, speedMps: 250 }).slot = i
@@ -161,11 +163,13 @@ export class WarForces {
     };
     each(n.missileBoats, (i) => {
       const p = sea(14500 + (i % 2) * 900, fan(i, 2100));
-      if (p) this.d.spawnVector({ callsign: `VIPERFISH ${wave}-${i + 1}`, typeLabel: foe.missileBoat, rwrCode: 'MB', faction: 'hostile', kind: 'ship', shipClass: 'missile_boat', shipModel: 'corvette', adsBaseRangeM: 0, position: p, headingDeg: back, speedMps: 19 });
+      const boat = foe.missileBoat[(i + wave - 1) % foe.missileBoat.length];
+      if (p) this.d.spawnVector({ callsign: `VIPERFISH ${wave}-${i + 1}`, typeLabel: boat.label, rwrCode: 'MB', faction: 'hostile', kind: 'ship', shipClass: 'missile_boat', shipModel: boat.model, adsBaseRangeM: 0, position: p, headingDeg: back, speedMps: 19 });
     });
     each(n.seaDrones, (i) => {
       const p = sea(10500 + (i % 3) * 700, fan(i, 650));
-      if (p) this.d.spawnVector({ callsign: `RAZOR ${wave}-${i + 1}`, typeLabel: foe.seaDrone, rwrCode: 'SD', faction: 'hostile', kind: 'ship', shipClass: 'sea_drone', adsBaseRangeM: 0, position: p, headingDeg: back, speedMps: 23 });
+      const boat = foe.seaDrone[(i + wave - 1) % foe.seaDrone.length];
+      if (p) this.d.spawnVector({ callsign: `RAZOR ${wave}-${i + 1}`, typeLabel: boat.label, rwrCode: 'SD', faction: 'hostile', kind: 'ship', shipClass: 'sea_drone', shipModel: boat.model, adsBaseRangeM: 0, position: p, headingDeg: back, speedMps: 23 });
     });
     each(n.attackSubs, (i) => {
       const p = sea(9800 + (i % 2) * 2600, fan(i, 3800));

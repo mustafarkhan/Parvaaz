@@ -176,7 +176,15 @@ window.bake = async (url, cfg) => {
   scene.traverse((o) => {
     // Some files carry fully invisible helper parts.
     if (!o.isMesh || (o.material.transparent && o.material.opacity < 0.02)) return;
-    const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    const g = o.geometry.clone();
+    // A part hung on bones only sits in its place once the bones have moved it.
+    if (o.isSkinnedMesh) {
+      o.skeleton.update();
+      const p = g.attributes.position, v = new THREE.Vector3();
+      for (let i = 0; i < p.count; i++) { o.applyBoneTransform(i, v.fromBufferAttribute(p, i)); p.setXYZ(i, v.x, v.y, v.z); }
+      g.deleteAttribute('normal'); g.computeVertexNormals();
+    }
+    g.applyMatrix4(o.matrixWorld);
     if (o.matrixWorld.determinant() < 0 && g.index) { const a = g.index.array; for (let i = 0; i < a.length; i += 3) [a[i], a[i + 1]] = [a[i + 1], a[i]]; }
     g.computeBoundingBox();
     meshes.push({ name: chain(o), g, m: o.material, at: new THREE.Vector3().setFromMatrixPosition(o.matrixWorld) });
