@@ -115,6 +115,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'steel_rain',
+    frontKm: 20,
     title: 'STEEL RAIN // STOP THE TANK COLUMN',
     tag: 'CLOSE AIR SUPPORT',
     description:
@@ -197,6 +198,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'wolfpack',
+    frontKm: 12,
     title: 'WOLFPACK // HUNT THE SUBMARINES',
     tag: 'SONOBUOYS + TORPEDOES',
     description:
@@ -213,6 +215,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'black_tide',
+    frontKm: 15,
     title: 'BLACK TIDE // SEA DRONES AT NIGHT',
     tag: 'NIGHT SHIP DEFENCE',
     description:
@@ -245,6 +248,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'rotor_storm',
+    frontKm: 16,
     title: 'ROTOR STORM // STOP THE AIR ASSAULT',
     tag: 'HELICOPTER HUNT',
     description:
@@ -260,6 +264,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'iron_valley',
+    frontKm: 14,
     title: 'IRON VALLEY // TANK BATTLE',
     tag: 'LAND WAR + ARTILLERY',
     description:
@@ -284,6 +289,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
   },
   {
     id: 'tidebreaker',
+    frontKm: 16,
     title: 'TIDEBREAKER // STOP THE INVASION',
     tag: 'THREE PHASES AT SEA',
     description:

@@ -150,10 +150,10 @@ export interface TerrainUniforms {
   tGroundRelief: { value: THREE.Texture | null };
   /** Spots kept free of trees: x, z, radius. */
   uClear: { value: THREE.Vector3[] };
-  /** The airbase, also kept clear: x, z, half width, half length. */
-  uClearBase: { value: THREE.Vector4 };
-  /** Cosine and sine of the air base's heading. */
-  uClearDir: { value: THREE.Vector2 };
+  /** Air bases, also kept clear: x, z, half width, half length. */
+  uClearBase: { value: THREE.Vector4[] };
+  /** Cosine and sine of each base's heading. */
+  uClearDir: { value: THREE.Vector2[] };
 }
 
 function makeFallbackDataTexture(r: number, g: number, b: number): THREE.DataTexture {
@@ -170,6 +170,8 @@ function makeFallbackDataTexture(r: number, g: number, b: number): THREE.DataTex
  * - Samples anisotropic seamless PBR rock, forest, sandstone, and tangent normal maps at dual macro+micro scales!
  */
 export const MAX_CLEARINGS = 24;
+/** Two air bases and the enemy's critical targets. */
+export const MAX_BASES = 8;
 
 /** Levelled earth: flat within `half` of the mesh's origin, then a bank that runs out into the hillside. */
 export interface EarthworkShape {
@@ -276,6 +278,8 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
     shader.uniforms.tHeight = uniforms.tHeight;
     shader.uniforms.tLand = uniforms.tLand;
     shader.uniforms.tLandNormal = uniforms.tLandNormal;
+    shader.uniforms.uClearBase = uniforms.uClearBase;
+    shader.uniforms.uClearDir = uniforms.uClearDir;
     shader.uniforms.tGround = uniforms.tGround;
     shader.uniforms.tGroundRelief = uniforms.tGroundRelief;
 
@@ -349,6 +353,8 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
         uniform sampler2D tLand;
         uniform sampler2D tLandNormal;
         uniform bool uReal;
+        uniform vec4 uClearBase[${MAX_BASES}];
+        uniform vec2 uClearDir[${MAX_BASES}];
         uniform mediump sampler2DArray tGround;
         uniform mediump sampler2DArray tGroundRelief;
         varying vec3 vTerrainWorldPos;
@@ -539,11 +545,26 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           float snow = smoothstep(0.30, 0.62, min(land.r, min(land.g, land.b)));
           if (uBiome == 1) green = 0.0;
           float woods = uBiome == 1 ? 0.0 : forestMask(land, uBiome == 2 ? 0.095 : 0.05);
+          // Land levelled for bases is mown grass or graded sand, without trees.
+          float mown = 0.0;
+          for (int i = 0; i < ${MAX_BASES}; i++) {
+            vec2 d = tXZ - uClearBase[i].xy, e = uClearDir[i];
+            vec2 q = abs(vec2(dot(d, e), d.y * e.x - d.x * e.y)) - uClearBase[i].zw;
+            mown = max(mown, 1.0 - smoothstep(-25.0, 25.0, max(q.x, q.y)));
+          }
+          woods *= 1.0 - mown;
           // Dark patches in the photo are partly its own shadows, with little true colour left. The game casts its
           // own, so lift them towards the colour of plain soil and grass.
           float photoLum = dot(land, vec3(0.2126, 0.7152, 0.0722));
           float lift = pow(max(1.0, 0.075 / max(photoLum, 0.006)), 0.55);
           land = lift * mix(land, photoLum * (uBiome == 1 ? vec3(1.12, 1.0, 0.62) : vec3(0.86, 1.09, 0.5)), 0.85 * clamp((lift - 1.0) * 2.0, 0.0, 1.0));
+
+          vec3 lawn = uBiome == 1 ? vec3(0.25, 0.155, 0.095) : uBiome == 2 ? vec3(0.078, 0.098, 0.036) : vec3(0.082, 0.1, 0.038);
+          // Stripes of the mower, and dry patches.
+          float mowing = 1.0 + 0.05 * sin(dot(tXZ, vec2(0.21, 0.13))) + 0.22 * (nMeso.x + nMacro.y);
+          land = mix(land, mix(lawn * mowing, land, 0.22), mown);
+          green = mix(green, uBiome == 1 ? 0.0 : 1.0, mown);
+          snow *= 1.0 - mown;
 
           // Loose slopes and rock faces erode; meadows, glaciers and flat ground stay smooth.
           float px0 = max(length(dFdx(tXZ)), length(dFdy(tXZ)));
@@ -621,7 +642,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
 
           // Tree crowns beyond the reach of real trees: rounded bumps that catch the sun on one side.
           float px1 = max(length(dFdx(tXZ)), length(dFdy(tXZ)));
-          float crownFade = woods * (1.0 - smoothstep(2.0, 9.0, px1));
+          float crownFade = woods * (1.0 - smoothstep(2.0, 9.0, px1)) * smoothstep(750.0, 1150.0, tDist);
           if (crownFade > 0.02) {
             vec3 crown = treeCrowns(tXZ / 11.0);
             land *= mix(1.0, 0.35 + 1.15 * crown.z, crownFade);

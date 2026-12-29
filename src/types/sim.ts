@@ -53,7 +53,7 @@ export type BlocId = 'china_pak' | 'nato' | 'russia' | 'world';
 export type StartId = 'air' | 'base';
 export type TimeId = 'dawn' | 'day' | 'golden' | 'dusk' | 'night';
 export type WeatherId = 'clear' | 'fair' | 'overcast' | 'storm' | 'fog';
-export type GoalTarget = VectorKind | 'raider' | 'submarine' | 'missile_boat' | 'sea_drone' | 'uuv' | 'recon';
+export type GoalTarget = VectorKind | StructureType | 'raider' | 'submarine' | 'missile_boat' | 'sea_drone' | 'uuv' | 'recon';
 export type CockpitStyle = 'panoramic_5gen' | 'canard_3mfd' | 'russian_3mfd' | 'us_4gen_3mfd';
 
 export type QualityTier = 'fast' | 'balanced' | 'ultra';
@@ -230,7 +230,11 @@ export type VectorKind =
   /** Anti-aircraft guns aimed by eye. */
   | 'aaa'
   | 'truck'
-  | 'ifv';
+  | 'ifv'
+  /** A building worth a strike. `structure` says which. */
+  | 'structure';
+
+export type StructureType = 'radar' | 'tower' | 'hangar' | 'fuel' | 'ammo' | 'command' | 'power' | 'refinery' | 'uplink' | 'silo' | 'underground';
 
 export interface VectorEntity {
   id: string;
@@ -309,7 +313,14 @@ export interface VectorEntity {
   laserDesignated: boolean;
   lockingPlayer: boolean;
   alive: boolean;
-  aiPhase: 'patrol' | 'intercept' | 'evade' | 'sam_track' | 'ground_advance';
+  /** Which building this is, and how far from its middle a hit still counts. */
+  structure?: StructureType;
+  hitRadiusM?: number;
+  /** Under rock and concrete: only bunker busters and nuclear weapons get through. */
+  buried?: boolean;
+  /** A fighter on its way to the player's base. */
+  ingress?: boolean;
+  aiPhase: 'patrol' | 'ingress' | 'intercept' | 'evade' | 'sam_track' | 'ground_advance';
   aiTimer: number;
   fireCooldown: number;
   waypointOrigin: THREE.Vector3;
@@ -428,6 +439,8 @@ export interface MissionScenario {
     /** Won by taking off, landing at the home base and stopping. */
     land?: boolean;
   };
+  /** Where the enemy's land and sea forces are measured from, in km from home. Left out, they stand around their own base. */
+  frontKm?: number;
   /** Begin parked on the runway or the catapult instead of in the air. */
   start?: StartId;
 }

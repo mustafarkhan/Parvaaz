@@ -80,7 +80,7 @@ export class WarForces {
 
   // ---------------------------------------------------------------- spawning
 
-  public spawn(n: WarForceCounts, origin: THREE.Vector3, headingDeg: number, ground: Ground, water: number): void {
+  public spawn(n: WarForceCounts, origin: THREE.Vector3, headingDeg: number, ground: Ground, water: number, beside: THREE.Vector3 = origin): void {
     this.ground = ground;
     this.water = water;
     const own = BLOCS[this.d.side].war;
@@ -111,7 +111,7 @@ export class WarForces {
     );
     each(n.ballisticLaunchers, (i) =>
       this.d.spawnVector({ callsign: `ANVIL ${wave}-${i + 1}`, typeLabel: foe.ballistic[(i + wave - 1) % foe.ballistic.length], rwrCode: 'BM', faction: 'hostile', kind: 'ballistic', position: land(12500 + (i % 2) * 2200, fan(i, 2600), true), headingDeg: back, speedMps: 0 })
-        .fireCooldown = (130 + i * 45) * Math.max(0.8, this.d.difficulty.enemyPause)
+        .fireCooldown = ((this.d.layout ? 240 : 130) + i * 45) * Math.max(0.8, this.d.difficulty.enemyPause)
     );
     const column = (n.ifvs ?? 0) + (n.convoyTrucks ?? 0);
     const head = column > 0 ? land(9200, -1500, true) : null;
@@ -151,7 +151,7 @@ export class WarForces {
       this.d.spawnVector({ callsign: `THUNDER ${i + 1}`, typeLabel: own.rockets[i % own.rockets.length], rwrCode: 'FA', faction: 'friendly', kind: 'artillery', position: land(1200, 2200 + i * 300, true), headingDeg, speedMps: 0 })
     );
     each(n.loyalWingmen, (i) =>
-      this.d.spawnVector({ callsign: `GHOST WING ${i + 1}`, typeLabel: own.loyal, rwrCode: 'LW', faction: 'friendly', kind: 'fighter', role: 'loyal', position: origin.clone().add(at(-250 - i * 60, i % 2 ? -260 : 260).setY(0).sub(origin.clone().setY(0))).add(new THREE.Vector3(0, 90, 0)), headingDeg, speedMps: 250 }).slot = i
+      this.d.spawnVector({ callsign: `GHOST WING ${i + 1}`, typeLabel: own.loyal, rwrCode: 'LW', faction: 'friendly', kind: 'fighter', role: 'loyal', position: at(-250 - i * 60, i % 2 ? -260 : 260).sub(origin).add(beside).setY(beside.y + 90), headingDeg, speedMps: 250 }).slot = i
     );
 
     if ((n.attackSubs ?? 0) + (n.underwaterDrones ?? 0) > 0) this.hunting = true;
@@ -463,7 +463,7 @@ export class WarForces {
     if (v.fireCooldown > 0) return;
     v.fireCooldown = 120 * this.d.difficulty.enemyPause;
     v.salvoShot = 0;
-    const target = this.d.vectors.find((o) => o.alive && o.ncwNodeRole === 'friendly_sam') ?? this.nearest(v, 40000, (o) => o.isGround);
+    const target = this.d.vectors.find((o) => o.alive && o.ncwNodeRole === 'friendly_sam') ?? this.nearest(v, 90000, (o) => o.isGround);
     if (!target) return;
     v.roundsLeft = (v.roundsLeft ?? 1) - 1;
     const at = target.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 110, -4, (Math.random() - 0.5) * 110));
@@ -476,7 +476,7 @@ export class WarForces {
     const big = kind === 'BALLISTIC';
     const start = from.position.clone().add(new THREE.Vector3(0, big ? 8 : fromAir ? -1.5 : 3, 0));
     const flat = Math.hypot(at.x - start.x, at.z - start.z);
-    const T = big ? 58 : fromAir ? THREE.MathUtils.clamp(flat / 420, 1.5, 9) : THREE.MathUtils.clamp(flat / 430, 9, 30);
+    const T = big ? Math.max(58, flat / 520) : fromAir ? THREE.MathUtils.clamp(flat / 420, 1.5, 9) : THREE.MathUtils.clamp(flat / 430, 9, 30);
     const velocity = at.clone().sub(start).divideScalar(T);
     velocity.y += 0.5 * G * T;
     const mesh = big ? createBallisticModel(from.typeLabel) : createMissileModel('medium');
@@ -486,7 +486,7 @@ export class WarForces {
     this.d.munitions.push({
       id: this.d.newId('arty'), kind, ownerId: from.id, faction: from.faction, position: start, prevPosition: start.clone(), velocity,
       quaternion: new THREE.Quaternion(), targetId: null, pitbull: false, datalinkSupported: false, damage: big ? 170 : from.faction === 'hostile' ? 13 : 34,
-      age: 0, maxLifetime: 90, motorBurnTime: big ? 11 : fromAir ? 1.1 : 2.2, alive: true, mesh,
+      age: 0, maxLifetime: big ? 150 : 90, motorBurnTime: big ? 11 : fromAir ? 1.1 : 2.2, alive: true, mesh,
     });
   }
 

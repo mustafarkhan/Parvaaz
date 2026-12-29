@@ -257,6 +257,7 @@ class AlpineRaptorEngine {
     this.combat.side = side;
     this.combat.enemy = enemy === side ? rivalOf(side) : enemy;
     this.world.side = side;
+    this.world.enemy = this.combat.enemy;
     this.tacticalModal.showSides(side, this.combat.enemy);
     const { roster } = BLOCS[side];
     this.selectPlayableAircraft(roster.includes(this.activeAircraftId) ? this.activeAircraftId : roster[0]);
@@ -346,14 +347,7 @@ class AlpineRaptorEngine {
       this.tacticalModal.refreshTopo();
       this.loadTheaterAndSortie(theaterId, scenarioId);
     });
-    const spawnPos = new THREE.Vector3(...cfg.spawnPos);
-    // The battle is laid out around the jet, so it comes to the air base when the sortie begins there.
-    const home = this.world.runways[0];
-    const fromBase = home?.spec.kind === 'base' && (scenario?.start === 'base' || this.startAt === 'base');
-    if (fromBase) spawnPos.set(home.spec.origin.x, spawnPos.y, home.spec.origin.z);
-    const headingDeg = fromBase ? home.spec.launch.headingDeg : cfg.spawnHeadingDeg;
-    const ground = Math.max(cfg.waterLevelM, this.world.sampleHeight(spawnPos.x, spawnPos.z));
-    spawnPos.y = Math.max(spawnPos.y, ground + 680);
+    const { pos: spawnPos, headingDeg } = this.airStart();
 
     const forces = [scenario?.forces, ...(scenario?.goal?.stages ?? []).map((s) => s.forces)];
     this.world.showHomeSubmarines(!forces.some((f) => (f?.attackSubs ?? 0) > 0) && !scenario?.goal?.targets.includes('submarine'));
@@ -365,7 +359,8 @@ class AlpineRaptorEngine {
       this.flight.state.position,
       headingDeg,
       this.world.sampleHeight,
-      cfg.waterLevelM
+      cfg.waterLevelM,
+      this.world.layout
     );
     this.parkIfWanted();
 
@@ -377,28 +372,32 @@ class AlpineRaptorEngine {
     );
   }
 
+  /** In the air over the home base or the carrier, facing the enemy. */
+  private airStart(): { pos: THREE.Vector3; headingDeg: number } {
+    const cfg = this.world.currentTheater;
+    const { home, axisDeg } = this.world.layout;
+    const ground = Math.max(cfg.waterLevelM, this.world.sampleHeight(home.x, home.z));
+    return { pos: new THREE.Vector3(home.x, Math.max(cfg.spawnPos[1], ground + 680), home.z), headingDeg: axisDeg };
+  }
+
   /** Moves the jet from its place in the air to the runway or the carrier's deck, if the sortie begins there. */
   private parkIfWanted(): void {
     const forced = this.combat.activeScenario.start === 'base';
-    const home = this.world.runways[0];
+    // A bomber is too big for the carrier and uses the island's runway instead.
+    const home = this.world.runways.find((r) => this.baseOps.fits(r));
     this.flight.ground.runways = this.world.runways;
     this.baseOps.reset(true);
-    if (home && (forced || this.startAt === 'base')) {
-      if (this.baseOps.park(home)) this.inputs.syncAimToHeading(home.spec.launch.headingDeg, 4);
-      else this.combat.pushRadio('DECK CREW', `<< ${this.aircraftMesh.currentSpec.shortName} is too big for the carrier, so you start in the air. >>`, 'warn');
-    }
+    if (home && (forced || this.startAt === 'base') && this.baseOps.park(home)) this.inputs.syncAimToHeading(home.spec.launch.headingDeg, 4);
     this.aircraftMesh.setGear(this.flight.state.gearDown);
     this.aircraftMesh.clearTrails();
     this.tacticalModal.showStart(forced ? 'base' : this.startAt, home?.spec.kind === 'carrier', forced);
   }
 
   private respawnPlayer(): void {
-    const cfg = this.world.currentTheater;
-    const pos = new THREE.Vector3(...cfg.spawnPos);
-    pos.y = Math.max(pos.y, Math.max(cfg.waterLevelM, this.world.sampleHeight(pos.x, pos.z)) + 680);
-    this.flight.resetSortie(pos, cfg.spawnHeadingDeg, cfg.spawnSpeedMps);
+    const { pos, headingDeg } = this.airStart();
+    this.flight.resetSortie(pos, headingDeg, this.world.currentTheater.spawnSpeedMps);
     this.flight.state.hp = this.flight.state.maxHp;
-    this.inputs.syncAimToHeading(cfg.spawnHeadingDeg, 2);
+    this.inputs.syncAimToHeading(headingDeg, 2);
     this.parkIfWanted();
     this.combat.rearmPlayer();
     this.combat.playerDown = false;

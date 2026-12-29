@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import { TheaterId } from '../types/sim';
+import { battleLayout, BattleLayout, levelGround } from './BattleLayout';
+import { REAL_TERRAIN_SAMPLES, REAL_TERRAIN_SIZE_M } from './TerrainGrid';
 
 /**
  * Measured elevation and satellite imagery for a theatre, covering a 64 km square centred on the origin.
  * Built by tools/bake/bake_terrain.py. Past the edge the data repeats mirrored, so the ground never ends in a wall.
  */
-export const REAL_TERRAIN_SIZE_M = 64000;
-export const REAL_TERRAIN_SAMPLES = 2048;
+export { REAL_TERRAIN_SIZE_M, REAL_TERRAIN_SAMPLES };
 
 export interface RealTerrain {
+  layout: BattleLayout;
   heights: Float32Array;
   heightTexture: THREE.DataTexture;
   normalTexture: THREE.DataTexture;
@@ -218,7 +220,16 @@ export function getRealTerrain(id: TheaterId): RealTerrain | undefined {
   return loaded.get(id);
 }
 
-export function loadRealTerrain(id: TheaterId): Promise<void> {
+/** Turns the packed file into the ground the game uses: sharp ridges, and level land under both sides' bases. */
+export function prepareHeights(id: TheaterId, bytes: Uint8Array, waterLevelM: number): { heights: Float32Array; layout: BattleLayout } {
+  const heights = decodeHeights(bytes);
+  sharpenHeights(heights, id === 'canyon');
+  const layout = battleLayout(id, (x, z) => sampleHeights(heights, x, z), waterLevelM);
+  levelGround(heights, layout);
+  return { heights, layout };
+}
+
+export function loadRealTerrain(id: TheaterId, waterLevelM: number): Promise<void> {
   const running = pending.get(id);
   if (running) return running;
   const job = (async () => {
@@ -228,8 +239,7 @@ export function loadRealTerrain(id: TheaterId): Promise<void> {
     ]);
     if (!res.ok || !res.body) throw new Error(`/terrain/${id}.height: HTTP ${res.status}`);
     const raw = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-    const heights = decodeHeights(new Uint8Array(raw));
-    sharpenHeights(heights, id === 'canyon');
+    const { heights, layout } = prepareHeights(id, new Uint8Array(raw), waterLevelM);
 
     const heightTexture = new THREE.DataTexture(heights as Float32Array<ArrayBuffer>, N, N, THREE.RedFormat, THREE.FloatType);
     heightTexture.needsUpdate = true;
@@ -245,7 +255,7 @@ export function loadRealTerrain(id: TheaterId): Promise<void> {
       tex.anisotropy = 8;
       tex.needsUpdate = true;
     }
-    loaded.set(id, { heights, heightTexture, normalTexture, landTexture });
+    loaded.set(id, { layout, heights, heightTexture, normalTexture, landTexture });
   })();
   pending.set(id, job);
   // A failed download may be tried again; the generated landscape stands in meanwhile.

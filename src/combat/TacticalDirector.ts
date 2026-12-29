@@ -21,11 +21,13 @@ import {
   RadioCommsMessage,
   VectorEntity,
   VectorFaction,
+  StructureType,
   VectorKind,
   WeaponType,
 } from '../types/sim';
 import { getMunitionBehavior, MUNITION_REGISTRY, MunitionSpec } from '../weapons/WeaponRegistry';
 import { createEarthwork, createGroundShadow, TerrainUniforms } from '../shaders/SimShaders';
+import { BattleLayout } from '../world/BattleLayout';
 import { EffectsSystem } from './EffectsSystem';
 import {
   beamFactor,
@@ -38,6 +40,7 @@ import { RadarEnvironment, RadarMode, RadarSystem, RadarTrack } from './RadarSys
 import { createShipModel, ShipClass, ShipModelId } from './ShipModels';
 import { createMissileModel, missileModelFor } from './MissileModels';
 import { SpaceLayer } from './SpaceLayer';
+import { STRUCTURES, Structures } from './Structures';
 import { BLOCS, shipOf, rivalOf } from './Blocs';
 import { MISSION_SCENARIOS } from './Missions';
 import { WarForces } from './WarForces';
@@ -201,12 +204,19 @@ export class TacticalDirector {
   public sparesLeft = DIFFICULTIES.real.spares;
   public missionLost = false;
   private crashShown = false;
-  private fires: Array<{ pos: THREE.Vector3; scale: number; age: number; next: number }> = [];
+  private fires: Array<{ pos: THREE.Vector3; scale: number; age: number; next: number; burnSec: number }> = [];
   private radarHealth = 1;
   /** Harm from the player's own big warheads, dealt at the end of the step. */
   private blastOnPlayer = 0;
-  private readonly homePos = new THREE.Vector3();
-  private homeHeadingDeg = 0;
+  /** Where the two sides live, or null for free flight and tests that put the enemy around the player. */
+  public layout: BattleLayout | null = null;
+  public readonly homePos = new THREE.Vector3();
+  public readonly frontPos = new THREE.Vector3();
+  private frontHeadingDeg = 0;
+  /** The nearest enemy in the air, for the warning line on the HUD. */
+  public threat: { unit: VectorEntity; distM: number; bearingDeg: number; etaSec: number | null } | null = null;
+  private threatTimer = 0;
+  public readonly structures = new Structures(this);
   public shotDownCount = 0;
 
   public onPlayerDestroyed?: () => void;
@@ -373,7 +383,7 @@ export class TacticalDirector {
       .sort((a, b) => a.position.distanceToSquared(player) - b.position.distanceToSquared(player));
     this.terrain.uClear.value.forEach((c, i) => {
       const v = near[i];
-      if (v) c.set(v.position.x, v.position.z, v.speedMps > 0 ? 24 : 44);
+      if (v) c.set(v.position.x, v.position.z, v.hitRadiusM ? v.hitRadiusM + 90 : v.speedMps > 0 ? 24 : 44);
       else c.set(0, 0, 0);
     });
   }
@@ -524,8 +534,10 @@ export class TacticalDirector {
     this.radar.reset();
     this.space.reset();
     this.war.reset();
+    this.structures.reset();
     this.effects.clear();
     this.ccipPoint = null;
+    this.threat = null;
     this.playerExposedSec = 0;
     this.playerDown = false;
     this.lockedTargetId = null;
@@ -615,13 +627,23 @@ export class TacticalDirector {
     playerPos: THREE.Vector3,
     playerHeadingDeg: number,
     sampleTerrain: (x: number, z: number) => number,
-    waterLevelM: number
+    waterLevelM: number,
+    layout: BattleLayout | null = null
   ): void {
     this.activeScenario = MISSION_SCENARIOS.find((s) => s.id === scenarioId) ?? MISSION_SCENARIOS[0];
     this.clearAllEntities();
     this.rearmPlayer();
+    // Friendly units stand around home. The enemy's are measured from the front, most of the way to their own base.
+    this.layout = scenarioId === 'free_mach_run' ? null : layout;
     this.homePos.copy(playerPos);
-    this.homeHeadingDeg = playerHeadingDeg;
+    this.frontPos.copy(playerPos);
+    this.frontHeadingDeg = playerHeadingDeg;
+    if (this.layout) {
+      const l = this.layout;
+      this.homePos.set(l.home.x, playerPos.y, l.home.z);
+      this.frontPos.copy(this.towardsEnemy((this.activeScenario.frontKm ?? l.frontM / 1000) * 1000));
+      this.frontHeadingDeg = l.axisDeg;
+    }
     this.goalStage = 0;
     this.sparesLeft = this.difficulty.spares;
     this.missionLost = false;
@@ -639,6 +661,12 @@ export class TacticalDirector {
     this.guardedId = null;
     if (this.enemy === this.side) this.enemy = rivalOf(this.side);
     const own = BLOCS[this.side];
+    const home = this.homePos;
+    const front = this.frontPos;
+    const axis = THREE.MathUtils.degToRad(this.frontHeadingDeg);
+    /** A point measured along the line to the enemy. */
+    const from = (o: THREE.Vector3, ahead: number, right: number, y = 0) =>
+      new THREE.Vector3(o.x + Math.sin(axis) * ahead + Math.cos(axis) * right, y, o.z - Math.cos(axis) * ahead + Math.sin(axis) * right);
 
     // 1. Friendly Link-16 AWACS "SKY EYE"
     this.spawnVector({
@@ -648,7 +676,7 @@ export class TacticalDirector {
       faction: 'friendly',
       kind: 'awacs',
       ncwNodeRole: 'awacs',
-      position: new THREE.Vector3(playerPos.x - 9500, Math.max(4400, playerPos.y + 1800), playerPos.z + 6500),
+      position: from(home, this.layout ? 1500 : -6500, -9500, Math.max(4400, playerPos.y + 1800)),
       headingDeg: 90,
       speedMps: 185,
       orbitRadiusM: 6800,
@@ -662,16 +690,17 @@ export class TacticalDirector {
       faction: 'friendly',
       kind: 'uav',
       ncwNodeRole: 'jtac',
-      position: new THREE.Vector3(playerPos.x + 1600, Math.max(2500, playerPos.y + 200), playerPos.z - 5600),
+      position: from(front, 5600, 1600, Math.max(2500, playerPos.y + 200)),
       headingDeg: 0,
       speedMps: 118,
       orbitRadiusM: 3200,
     });
 
     // 3. Friendly forward air-defence battery, missile shields and armour
+    const samAt = from(home, -2200, -1800);
     const friendlySamSpot = this.findDryGroundSpot(
-      playerPos.x - 1800,
-      playerPos.z + 2200,
+      samAt.x,
+      samAt.z,
       true,
       sampleTerrain,
       waterLevelM
@@ -689,15 +718,15 @@ export class TacticalDirector {
       speedMps: 0,
     });
 
-    const hdg = THREE.MathUtils.degToRad(playerHeadingDeg);
     const sites: Array<{ callsign: string; typeLabel: string; rwrCode: string; shield: keyof typeof MISSILE_SHIELDS; ahead: number; right: number }> = [
       { callsign: 'SHIELD', typeLabel: own.lowShieldLabel, rwrCode: 'PD', shield: 'low', ahead: 2600, right: 1000 },
       { callsign: 'SENTINEL', typeLabel: own.highShieldLabel, rwrCode: 'HA', shield: 'high', ahead: -1200, right: 1900 },
     ];
     for (const site of sites) {
+      const at = from(home, site.ahead, site.right);
       const spot = this.findDryGroundSpot(
-        playerPos.x + Math.sin(hdg) * site.ahead + Math.cos(hdg) * site.right,
-        playerPos.z - Math.cos(hdg) * site.ahead + Math.sin(hdg) * site.right,
+        at.x,
+        at.z,
         true,
         sampleTerrain,
         waterLevelM
@@ -716,9 +745,10 @@ export class TacticalDirector {
       });
     }
 
+    const armorAt = from(front, 3900, -750);
     const friendlyArmorPos = this.findDryGroundSpot(
-      playerPos.x - 750,
-      playerPos.z - 3900,
+      armorAt.x,
+      armorAt.z,
       false,
       sampleTerrain,
       waterLevelM
@@ -751,6 +781,8 @@ export class TacticalDirector {
       });
     }
 
+    if (this.layout ?? layout) this.structures.spawn((this.layout ?? layout)!);
+
     // 5. Spawn OpFor Wave (Air + IADS C2 + Krasukha-4 EW Jammer + Multi-Tier ADS + Armor)
     this.spawnMissionWave(
       this.activeScenario.initialHostileFighters,
@@ -759,20 +791,50 @@ export class TacticalDirector {
       this.activeScenario.initialGroundArmor ?? 0,
       this.activeScenario.hasIadsC2,
       Boolean(this.activeScenario.hasEwJammer),
-      playerPos,
-      playerHeadingDeg,
+      front,
+      this.frontHeadingDeg,
       sampleTerrain,
       waterLevelM
     );
-    this.spawnSurfaceGroup(playerPos, playerHeadingDeg, sampleTerrain, waterLevelM);
-    this.spawnSpecials(playerPos, playerHeadingDeg);
-    if (this.activeScenario.forces) this.war.spawn(this.activeScenario.forces, playerPos, playerHeadingDeg, sampleTerrain, waterLevelM);
+    this.spawnSurfaceGroup(front, this.frontHeadingDeg, sampleTerrain, waterLevelM);
+    if (this.activeScenario.forces) this.war.spawn(this.activeScenario.forces, front, this.frontHeadingDeg, sampleTerrain, waterLevelM, playerPos);
+    this.spawnSpecials(front, this.frontHeadingDeg);
 
     const goal = this.activeScenario.goal;
     if (goal?.protect === 'friendly_sam') this.guardedId = battery.id;
     if (goal?.protect === 'friendly_ship') this.guardedId = this.vectors.find((v) => v.faction === 'friendly' && v.isNaval)?.id ?? null;
     this.assignAwacsPriorityTarget(playerPos, true);
     if (goal) this.pushRadio('COMMAND', `<< Your mission: ${this.goalText}. >>`, 'info');
+    this.updateThreat(playerPos, new THREE.Vector3());
+    this.warnOfRaid();
+  }
+
+  /** A point on the line from home to the enemy base. */
+  private towardsEnemy(ahead: number, right = 0): THREE.Vector3 {
+    const a = THREE.MathUtils.degToRad(this.layout?.axisDeg ?? this.frontHeadingDeg);
+    return new THREE.Vector3(this.homePos.x + Math.sin(a) * ahead + Math.cos(a) * right, this.homePos.y, this.homePos.z - Math.cos(a) * ahead + Math.sin(a) * right);
+  }
+
+  /** The nearest enemy that flies or could reach the player soon, and how long until the two meet. */
+  private updateThreat(at: THREE.Vector3, velocity: THREE.Vector3): void {
+    this.threat = null;
+    for (const v of this.vectors) {
+      if (!v.alive || v.faction !== 'hostile' || v.isGround || v.isNaval || v.kind === 'decoy' || v.kind === 'awacs' || v.kind === 'uav') continue;
+      const to = v.position.clone().sub(at);
+      const distM = to.length();
+      if (this.threat && distM >= this.threat.distM) continue;
+      const closing = velocity.clone().sub(v.velocity).dot(to.normalize());
+      this.threat = { unit: v, distM, bearingDeg: ((Math.atan2(to.x, -to.z) * 180) / Math.PI + 360) % 360, etaSec: closing > 40 ? distM / closing : null };
+    }
+  }
+
+  /** Early warning: who has taken off, from where, and how long there is to meet them. */
+  private warnOfRaid(): void {
+    const t = this.threat;
+    if (!this.layout || !t || t.distM < 20000) return;
+    const n = this.vectors.filter((v) => v.alive && v.faction === 'hostile' && v.kind === 'fighter').length;
+    const what = t.unit.raidTargetId ? 'Attack drones are on the way' : n > 1 ? `${n} fighters have taken off from ${this.layout.enemyName}` : `A fighter has taken off from ${this.layout.enemyName}`;
+    this.pushRadio('EARLY WARNING', `<< ${what}. Bearing ${String(Math.round(t.bearingDeg) % 360).padStart(3, '0')}, ${Math.round(t.distM / 1000)} km. You have time to climb and meet them. >>`, 'warn', 'GROUND RADAR');
   }
 
   public get objectivesLeft(): number {
@@ -793,7 +855,8 @@ export class TacticalDirector {
     return goal.stages ? `Phase ${this.goalStage + 1} of ${goal.stages.length + 1}: ${text}` : text;
   }
 
-  private static goalKindOf(v: Pick<VectorEntity, 'kind' | 'raidTargetId' | 'shipClass' | 'role'>): GoalTarget {
+  private static goalKindOf(v: Pick<VectorEntity, 'kind' | 'raidTargetId' | 'shipClass' | 'role' | 'structure'>): GoalTarget {
+    if (v.structure) return v.structure;
     if (v.raidTargetId) return 'raider';
     if (v.role === 'recon') return 'recon';
     const c = v.shipClass;
@@ -809,15 +872,22 @@ export class TacticalDirector {
       v.objective = v.alive && v.faction === 'hostile' && stage.targets.includes(TacticalDirector.goalKindOf(v));
       if (v.objective) this.objectiveTotal++;
     }
-    // Aircraft arrive where the player is, everything else where the front is.
-    this.spawnMissionWave(stage.initialHostileFighters ?? 0, stage.initialDrones ?? 0, 0, 0, false, false, player.position, player.headingDeg, sampleTerrain, waterLevelM);
-    this.spawnMissionWave(0, 0, stage.initialSamSites ?? 0, stage.initialGroundArmor ?? 0, Boolean(stage.hasIadsC2), Boolean(stage.hasEwJammer), this.homePos, this.homeHeadingDeg, sampleTerrain, waterLevelM);
-    this.spawnSurfaceGroup(this.homePos, this.homeHeadingDeg, sampleTerrain, waterLevelM, stage);
-    this.spawnSpecials(this.homePos, this.homeHeadingDeg, stage);
-    if (stage.forces) this.war.spawn(stage.forces, this.homePos, this.homeHeadingDeg, sampleTerrain, waterLevelM);
+    // Without a real layout aircraft arrive where the player is; everything else belongs at the front.
+    const air = this.airWaveFrom(player);
+    this.spawnMissionWave(stage.initialHostileFighters ?? 0, stage.initialDrones ?? 0, 0, 0, false, false, air.at, air.headingDeg, sampleTerrain, waterLevelM);
+    this.spawnMissionWave(0, 0, stage.initialSamSites ?? 0, stage.initialGroundArmor ?? 0, Boolean(stage.hasIadsC2), Boolean(stage.hasEwJammer), this.frontPos, this.frontHeadingDeg, sampleTerrain, waterLevelM);
+    this.spawnSurfaceGroup(this.frontPos, this.frontHeadingDeg, sampleTerrain, waterLevelM, stage);
+    if (stage.forces) this.war.spawn(stage.forces, this.frontPos, this.frontHeadingDeg, sampleTerrain, waterLevelM, player.position);
+    this.spawnSpecials(this.frontPos, this.frontHeadingDeg, stage);
+    // A building of this phase may have fallen already.
+    if (this.objectiveTotal === 0 && stage.targets.some((t) => this.structures.isLost(t as StructureType))) this.objectiveTotal = 1;
     this.score += 1500;
     this.pushRadio('COMMAND', `<< Good work. ${this.goalText}. Rearm with [R] when you are clear. >>`, 'kill');
     this.assignAwacsPriorityTarget(player.position, true);
+  }
+
+  private airWaveFrom(player: FlightState): { at: THREE.Vector3; headingDeg: number } {
+    return this.layout ? { at: this.frontPos, headingDeg: this.frontHeadingDeg } : { at: player.position, headingDeg: player.headingDeg };
   }
 
   private judgeMission(dt: number, player: FlightState, sampleTerrain: (x: number, z: number) => number, waterLevelM: number): void {
@@ -862,6 +932,8 @@ export class TacticalDirector {
     raidTargetId?: string;
     role?: VectorEntity['role'];
     depthM?: number;
+    structure?: VectorEntity['structure'];
+    mesh?: THREE.Group;
   }): VectorEntity {
     const id = `vec_${this.nextEntitySeq++}`;
     const q = new THREE.Quaternion().setFromAxisAngle(
@@ -871,7 +943,7 @@ export class TacticalDirector {
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
     const vel = fwd.multiplyScalar(opts.speedMps);
 
-    const isGround = ['c2_radar', 'ew_jammer', 'sam', 'shorad', 'tank', 'bunker', 'artillery', 'ballistic', 'manpad', 'aaa', 'truck', 'ifv'].includes(opts.kind);
+    const isGround = ['c2_radar', 'ew_jammer', 'sam', 'shorad', 'tank', 'bunker', 'artillery', 'ballistic', 'manpad', 'aaa', 'truck', 'ifv', 'structure'].includes(opts.kind);
     const shipHp: Partial<Record<ShipClass, number>> = { carrier: 1300, frigate: 420, submarine: opts.depthM === undefined ? 360 : 240, missile_boat: 160, sea_drone: 14, uuv: 40 };
     const hpMap: Record<VectorKind, number> = {
       fighter: opts.role === 'loyal' ? 50 : 105,
@@ -894,10 +966,11 @@ export class TacticalDirector {
       aaa: 60,
       truck: 34,
       ifv: 80,
+      structure: opts.structure ? STRUCTURES[opts.structure].hp : 200,
     };
     const isNaval = opts.kind === 'ship';
 
-    const mesh = isNaval
+    const mesh = opts.mesh ? opts.mesh : isNaval
       ? createShipModel(opts.shipClass ?? 'destroyer', opts.shipModel)
       : opts.kind === 'decoy'
         ? createMissileModel('strake')
@@ -962,7 +1035,7 @@ export class TacticalDirector {
       rcs: isNaval
         ? opts.shipClass === 'missile_boat' ? 60 : opts.shipClass === 'sea_drone' ? 1.5 : 900
         : isGround
-          ? opts.kind === 'manpad' ? 0.004 : 8.0
+          ? opts.kind === 'manpad' ? 0.004 : opts.kind === 'structure' ? 400 : 8.0
           : opts.kind === 'fighter'
             ? (opts.aircraftGlbKey && FIGHTER_RCS[opts.aircraftGlbKey]) || 2.2
             : opts.kind === 'awacs'
@@ -984,6 +1057,8 @@ export class TacticalDirector {
     };
 
     entity.raidTargetId = opts.raidTargetId;
+    entity.structure = opts.structure;
+    if (opts.structure) entity.hitRadiusM = STRUCTURES[opts.structure].radiusM;
     if (opts.faction === 'hostile' && this.goalTargets.includes(TacticalDirector.goalKindOf(entity))) {
       entity.objective = true;
       this.objectiveTotal++;
@@ -1017,6 +1092,12 @@ export class TacticalDirector {
     const raiders = plan.raiderDrones ?? 0;
     for (let i = 0; i < raiders && victim; i++) {
       const pos = ahead(11500 + (i % 5) * 900, (i / Math.max(1, raiders - 1) - 0.5) * 0.7, 0);
+      if (this.layout) {
+        // Far enough out that a jet still on the runway can meet them.
+        const inbound = Math.atan2(this.layout.enemyBase.x - victim.position.x, victim.position.z - this.layout.enemyBase.z) + (i / Math.max(1, raiders - 1) - 0.5) * 0.5;
+        const out = 27000 + (i % 5) * 1500;
+        pos.set(victim.position.x + Math.sin(inbound) * out, 0, victim.position.z - Math.cos(inbound) * out);
+      }
       pos.y = victim.position.y + 420 + (i % 3) * 130;
       this.spawnVector({
         callsign: `LANCE ${this.waveNumber}-${i + 1}`,
@@ -1028,7 +1109,7 @@ export class TacticalDirector {
         raidTargetId: victim.id,
         position: pos,
         headingDeg: (headingDeg + 180) % 360,
-        speedMps: 72,
+        speedMps: this.layout ? 105 : 72,
       });
     }
   }
@@ -1179,7 +1260,7 @@ export class TacticalDirector {
     }
     // Out at sea: look further for the nearest island rather than parking vehicles on the water.
     if (bestY <= waterLevelM + 10) {
-      for (let k = 0; k < 400; k++) {
+      for (let k = 0; k < 900; k++) {
         const r = 3800 + k * 45;
         const tx = baseX + Math.cos(k * 2.4) * r;
         const tz = baseZ + Math.sin(k * 2.4) * r;
@@ -1215,8 +1296,10 @@ export class TacticalDirector {
       // Far enough out that the pilot can find, sort and shoot first before anyone is in range.
       const dist = 19000 + i * 1800;
       const spreadAngle = fwdRad + (i % 2 === 0 ? -0.28 : 0.30);
-      const sx = playerPos.x + Math.sin(spreadAngle) * dist;
-      const sz = playerPos.z - Math.cos(spreadAngle) * dist;
+      // With a real layout they have just taken off from their own base.
+      const field = this.layout ? this.towardsEnemy(this.layout.distanceM + (i >> 1) * 1500, (i % 2 === 0 ? -1 : 1) * (2600 + i * 500)) : null;
+      const sx = field ? field.x : playerPos.x + Math.sin(spreadAngle) * dist;
+      const sz = field ? field.z : playerPos.z - Math.cos(spreadAngle) * dist;
       const ground = Math.max(waterLevelM, sampleTerrain(sx, sz));
       const sy = Math.max(ground + 950, playerPos.y + (i % 2 === 0 ? 380 : -140));
       const ft = pkg.fighters[(i + rosterStart) % pkg.fighters.length];
@@ -1235,6 +1318,9 @@ export class TacticalDirector {
         speedMps: 248,
         orbitRadiusM: 4300,
       });
+      // Some come for the player's base, the others stay to guard their own.
+      const goal = this.activeScenario.goal;
+      bandit.ingress = Boolean(this.layout) && (!goal || Boolean(goal.protect) || i % 2 === 0);
       bandit.fireCooldown += i * 7; // Staggered shots: one missile to defend against at a time, at first.
     }
 
@@ -1945,7 +2031,7 @@ export class TacticalDirector {
   private assignAwacsPriorityTarget(playerPos: THREE.Vector3, announce: boolean): VectorEntity | null {
     for (const v of this.vectors) v.awacsPriorityTarget = false;
 
-    const candidates = this.vectors.filter((v) => v.alive && v.faction === 'hostile' && !v.submerged);
+    const candidates = this.vectors.filter((v) => v.alive && v.faction === 'hostile' && !v.submerged && (v.kind !== 'structure' || v.objective));
     if (candidates.length === 0) {
       this.awacsAssignedTargetId = null;
       return null;
@@ -1956,7 +2042,7 @@ export class TacticalDirector {
       const scoreOf = (v: VectorEntity) => {
         const d = v.position.distanceTo(playerPos);
         const roleWeight =
-          v.kind === 'ew_jammer' ? -14000 : v.kind === 'c2_radar' ? -11000 : v.kind === 'fighter' ? -8000 : v.kind === 'sam' ? -5000 : 0;
+          v.objective ? -30000 : v.kind === 'ew_jammer' ? -14000 : v.kind === 'c2_radar' ? -11000 : v.kind === 'fighter' ? -8000 : v.kind === 'sam' ? -5000 : 0;
         return d + roleWeight;
       };
       return scoreOf(a) - scoreOf(b);
@@ -2121,7 +2207,7 @@ export class TacticalDirector {
     this.friendlyAwacsOnline = Boolean(awacs) && (awacsInSight || this.space.isActive('SATCOM', 'friendly'));
     this.friendlyJtacOnline = Boolean(jtac);
     this.friendlyPatriotOnline = Boolean(patriot);
-    this.hostileIadsLinked = Boolean(enemyC2);
+    this.hostileIadsLinked = Boolean(enemyC2) && !this.structures.isLost('command');
 
     // Compute hostile EW jamming strobes & player radar degradation
     this.activeJammerBearingsDeg = [];
@@ -2223,6 +2309,7 @@ export class TacticalDirector {
     }
 
     this.clearTrees(player.position);
+    this.structures.update(player.position);
     this.war.step(dt, player, sampleTerrain, waterLevelM);
     this.updateVectors(dt, player, sampleTerrain, waterLevelM);
     this.updateMunitions(dt, player, emitSmokeThisTick, sampleTerrain, waterLevelM);
@@ -2246,19 +2333,25 @@ export class TacticalDirector {
       this.onPlayerDestroyed?.();
     }
 
+    this.threatTimer -= dt;
+    if (this.threatTimer <= 0) {
+      this.threatTimer = 0.4;
+      this.updateThreat(player.position, player.velocity);
+    }
     this.judgeMission(dt, player, sampleTerrain, waterLevelM);
     // Boats hiding below do not hold up the next wave.
-    const aliveHostiles = this.vectors.filter((v) => v.alive && v.faction === 'hostile' && !v.submerged).length;
+    const aliveHostiles = this.vectors.filter((v) => v.alive && v.faction === 'hostile' && !v.submerged && v.kind !== 'structure').length;
     if (aliveHostiles === 0 && this.activeScenario.respawnWaves) {
       this.waveNumber++;
       const nf =
         this.activeScenario.id === 'free_mach_run'
           ? 0
-          : this.activeScenario.initialHostileFighters + Math.min(3, Math.floor(this.waveNumber / 2));
+          : Math.max(1, this.activeScenario.initialHostileFighters + Math.min(3, Math.floor(this.waveNumber / 2)) - this.structures.groundedFighters);
       const nd = Math.max(1, this.activeScenario.initialDrones);
       const ns = this.activeScenario.initialSamSites ?? 0;
       const na = this.activeScenario.initialGroundArmor ?? 0;
       this.rearmPlayer();
+      const next = this.airWaveFrom(player);
       this.spawnMissionWave(
         nf,
         nd,
@@ -2266,26 +2359,28 @@ export class TacticalDirector {
         na,
         this.activeScenario.hasIadsC2,
         Boolean(this.activeScenario.hasEwJammer),
-        player.position,
-        player.headingDeg,
+        next.at,
+        next.headingDeg,
         sampleTerrain,
         waterLevelM
       );
-      this.spawnSurfaceGroup(player.position, player.headingDeg, sampleTerrain, waterLevelM);
-      this.spawnSpecials(player.position, player.headingDeg);
+      this.spawnSurfaceGroup(next.at, next.headingDeg, sampleTerrain, waterLevelM);
       if (this.activeScenario.forces) {
         // Allies who survived are not doubled.
         const { loyalWingmen, friendlyArmor, friendlyRockets, friendlyHelos, ...foes } = this.activeScenario.forces;
         const lost = (want = 0, is: (v: VectorEntity) => boolean) => Math.max(0, want - this.vectors.filter((v) => v.alive && v.faction === 'friendly' && is(v)).length);
         const again = { ...foes, loyalWingmen: lost(loyalWingmen, (v) => v.role === 'loyal'), friendlyArmor: lost(friendlyArmor, (v) => v.kind === 'tank'), friendlyRockets: lost(friendlyRockets, (v) => v.kind === 'artillery'), friendlyHelos: lost(friendlyHelos, (v) => v.kind === 'helo') };
-        this.war.spawn(again, player.position, player.headingDeg, sampleTerrain, waterLevelM);
+        this.war.spawn(again, next.at, next.headingDeg, sampleTerrain, waterLevelM, player.position);
       }
+      this.spawnSpecials(next.at, next.headingDeg);
       this.assignAwacsPriorityTarget(player.position, false);
       this.pushRadio(
         'AWACS SKY EYE',
-        `<< Sector cleared! Rearmed via Link-16 logistics. Wave ${this.waveNumber} entering battlespace! >>`,
+        `<< Sector clear. You are rearmed. Wave ${this.waveNumber} is ${this.layout ? 'leaving the enemy base' : 'on its way'}. >>`,
         'info'
       );
+      this.updateThreat(player.position, player.velocity);
+      this.warnOfRaid();
     }
   }
 
@@ -2764,7 +2859,7 @@ export class TacticalDirector {
 
   /** While its command node lives, the enemy takes turns jamming satellite navigation and communications. */
   private updateHostileCounterspace(dt: number, c2Alive: boolean): void {
-    if (!c2Alive) return;
+    if (!c2Alive || this.structures.isLost('uplink')) return;
     this.hostileCounterspaceTimer -= dt;
     if (this.hostileCounterspaceTimer > 0) return;
     this.hostileCounterspaceTimer = 95;
@@ -2952,7 +3047,7 @@ export class TacticalDirector {
   public getEffectiveAdsRangeM(sam: VectorEntity): number {
     const base = sam.adsBaseRangeM ?? 18500;
     if (sam.faction === 'friendly') return base;
-    const iadsMult = this.hostileIadsLinked || sam.isNaval ? 1.0 : 0.54;
+    const iadsMult = (this.hostileIadsLinked || sam.isNaval ? 1.0 : 0.54) * (sam.isNaval ? 1 : this.structures.radarPower);
     const cueMult = this.playerExposedSec > 0 ? 1.15 : 1.0;
     // Active player ECM jamming or LPI stealth shrinks enemy SAM radar lock envelope!
     const stealthMult =
@@ -3163,6 +3258,17 @@ export class TacticalDirector {
           } else if (alignCos > 0.985 && dist < 1100 && !v.terrainMaskedFromPlayer && v.aiTimer % 0.5 < dt) {
             this.fireShoradAaaBurst(v, player);
           }
+        } else if (v.ingress) {
+          // On the way in. Its own radar plane or command radar points it at the player, otherwise it goes for the base.
+          v.aiPhase = 'ingress';
+          const told = !this.playerDown && (hostileEyes || this.hostileIadsLinked || (dist < 45000 && !this.structures.isLost('radar')));
+          const goal = told ? player.position : this.homePos;
+          const flat = Math.hypot(goal.x - v.position.x, goal.z - v.position.z);
+          if (!told && flat < 5000) {
+            v.ingress = false;
+            v.waypointOrigin.set(this.homePos.x, v.position.y, this.homePos.z);
+          }
+          desiredDir.set(goal.x - v.position.x, THREE.MathUtils.clamp(v.waypointOrigin.y - v.position.y, -900, 900), goal.z - v.position.z).normalize();
         } else {
           v.aiPhase = 'patrol';
           const angle = v.aiTimer * 0.06;
@@ -3510,7 +3616,7 @@ export class TacticalDirector {
           for (const v of this.vectors) {
             if (!v.alive || v.submerged || v.faction === 'friendly') continue;
             const small = v.shipClass === 'sea_drone' || v.shipClass === 'missile_boat';
-            const hitRadius = small ? 18 : v.isNaval ? 45 : v.isGround ? 20 : v.kind === 'fighter' ? 16 : 12;
+            const hitRadius = v.hitRadiusM ? Math.min(30, v.hitRadiusM) : small ? 18 : v.isNaval ? 45 : v.isGround ? 20 : v.kind === 'fighter' ? 16 : 12;
             if (this.distanceSegmentToPoint(m.prevPosition, m.position, v.position) <= hitRadius) {
               this.damageVector(v, this.playerSpec.gunDamage, player.position, this.playerSpec.gunLabel, true);
               this.destroyMunition(m);
@@ -3799,7 +3905,7 @@ export class TacticalDirector {
       }
     } else {
       for (const v of this.vectors) {
-        if (v.alive && !v.submerged && v.faction === 'hostile') consider(v.position, v.velocity, v.shipClass === 'sea_drone' ? 4 : v.shipClass === 'missile_boat' ? 20 : v.isNaval ? 42 : v.isGround ? 8 : 0, v);
+        if (v.alive && !v.submerged && v.faction === 'hostile') consider(v.position, v.velocity, v.shipClass === 'sea_drone' ? 4 : v.shipClass === 'missile_boat' ? 20 : v.isNaval ? 42 : v.isGround ? Math.min(26, v.hitRadiusM ?? 8) : 0, v);
       }
     }
     if (!nearest || nearestD > PROXIMITY_FUZE_M) return;
@@ -3833,7 +3939,7 @@ export class TacticalDirector {
     if (reach > 1000) this.effects.mushroomCloud(m.position);
     for (const v of [...this.vectors]) {
       if (!v.alive || v.submerged || v.kind === 'decoy') continue;
-      const d = v.position.distanceTo(m.position);
+      const d = Math.max(0, v.position.distanceTo(m.position) - (v.hitRadiusM ?? 0));
       if (d < reach) this.damageVector(v, (m.damage ?? 400) * (1 - 0.8 * (d / reach)), playerPos, m.munitionCode!, m.faction === 'player' && v.faction === 'hostile');
     }
     const near = playerPos.distanceTo(m.position);
@@ -3849,7 +3955,7 @@ export class TacticalDirector {
     const lethal = m.kind === 'AGM65' ? 48 : 34;
     for (const v of this.vectors) {
       if (!v.alive || v.submerged || v.faction !== 'hostile' || (!v.isGround && !v.isNaval)) continue;
-      const d = v.position.distanceTo(m.position);
+      const d = Math.max(0, v.position.distanceTo(m.position) - (v.hitRadiusM ?? 0));
       if (d < lethal) this.damageVector(v, (m.damage ?? 200) * (1 - 0.7 * (d / lethal)), playerPos, m.munitionCode ?? m.kind, m.faction === 'player');
     }
   }
@@ -3902,20 +4008,21 @@ export class TacticalDirector {
   }
 
   /** Wreckage on land burns for a while under a column of smoke. */
-  private startFire(pos: THREE.Vector3, scale: number): void {
-    this.fires.push({ pos: pos.clone(), scale, age: 0, next: 0 });
-    if (this.fires.length > 8) this.fires.shift();
+  public startFire(pos: THREE.Vector3, scale: number, burnSec = 45): void {
+    this.fires.push({ pos: pos.clone(), scale, age: 0, next: 0, burnSec });
+    if (this.fires.length > 16) this.fires.shift();
   }
 
   private updateWrecks(dt: number, emitSmoke: boolean, waterLevelM: number, sampleTerrain: (x: number, z: number) => number): void {
     for (const f of this.fires) {
       f.age += dt;
       if (f.age < f.next) continue;
-      f.next = f.age + 0.16;
-      this.effects.fire(f.pos, new THREE.Vector3(0, 7, 0), f.scale * 2.4 * (1 - f.age / 50));
+      // Fires that burn for minutes send up fewer, larger puffs.
+      f.next = f.age + (f.burnSec > 60 ? 0.4 : 0.16);
+      this.effects.fire(f.pos, new THREE.Vector3(0, 7, 0), f.scale * 2.4 * (1 - f.age / (f.burnSec + 5)));
       this.effects.damageSmoke(f.pos.clone().add(new THREE.Vector3(0, 5, 0)), f.scale);
     }
-    this.fires = this.fires.filter((f) => f.age < 45);
+    this.fires = this.fires.filter((f) => f.age < f.burnSec);
     for (const v of this.vectors) {
       if (emitSmoke && v.alive && v.hp < v.maxHp * 0.6 && (v.isNaval || v.kind === 'fighter')) {
         this.effects.damageSmoke(v.position.clone().add(new THREE.Vector3(0, v.isNaval ? 16 : 0, 0)), v.isNaval ? 1.6 : 0.5);
@@ -3968,6 +4075,7 @@ export class TacticalDirector {
     weaponLabel: string,
     byPlayer: boolean
   ): void {
+    if (target.structure) dmg = this.structures.damageAfterArmour(target, dmg, weaponLabel);
     target.hp -= dmg;
     if (target.hp <= 0 && target.alive) {
       target.alive = false;
@@ -3976,8 +4084,9 @@ export class TacticalDirector {
         return;
       }
       if (byPlayer) this.kills++;
-      const pts =
-        target.shipClass === 'sea_drone' || target.shipClass === 'uuv'
+      const pts = target.structure
+        ? STRUCTURES[target.structure].points
+        : target.shipClass === 'sea_drone' || target.shipClass === 'uuv'
           ? 700
           : target.isNaval
           ? 2200
@@ -4006,16 +4115,17 @@ export class TacticalDirector {
             velocity: target.velocity.clone(),
             spin: (Math.random() < 0.5 ? -1 : 1) * (1.2 + Math.random() * 2.6),
           });
-        else this.group.remove(target.mesh);
+        else if (!target.structure) this.group.remove(target.mesh);
       }
       if (this.lockedTargetId === target.id) {
         this.lockedTargetId = null;
         this.radarLockProgress = 0;
       }
-      if (!target.submerged) this.spawnExplosion(target.position, target.shipClass === 'sea_drone' ? 26 : target.isNaval ? 60 : target.kind === 'manpad' ? 10 : target.isGround ? 34 : 22, playerPos);
-      if (target.isGround && target.kind !== 'manpad') this.startFire(target.position, target.kind === 'bunker' || target.kind === 'sam' ? 2.6 : 1.8);
+      if (!target.submerged) this.spawnExplosion(target.position, target.shipClass === 'sea_drone' ? 26 : target.isNaval ? 60 : target.kind === 'manpad' ? 10 : target.structure ? Math.max(40, target.hitRadiusM! * 1.3) : target.isGround ? 34 : 22, playerPos);
+      if (target.isGround && target.kind !== 'manpad' && !target.structure) this.startFire(target.position, target.kind === 'bunker' || target.kind === 'sam' ? 2.6 : 1.8);
 
-      if (target.kind === 'ew_jammer') {
+      if (target.structure) this.structures.onDestroyed(target, award);
+      else if (target.kind === 'ew_jammer') {
         this.pushRadio(
           'AWACS ELINT',
           `<< SHACK! Hostile ${target.typeLabel} jammer destroyed${award}! Clean Link-16 radar spectrum restored! >>`,

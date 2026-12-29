@@ -12,16 +12,21 @@ export interface BaseSite {
 
 const DEG = Math.PI / 180;
 
-/** Looks for flat ground with a clear way in and out, preferring sites near the middle of the map. */
-export function findBaseSite(height: (x: number, z: number) => number, waterLevelM: number): BaseSite {
-  return search(height, waterLevelM, 50) ?? search(height, waterLevelM, 160) ?? { x: 0, z: 3400, groundM: height(0, 3400), headingDeg: 0, aheadDeg: 0, behindDeg: 0 };
+/** Looks for flat ground with a clear way in and out, preferring sites near `centre`. */
+export function findBaseSite(height: (x: number, z: number) => number, waterLevelM: number, centre: [number, number] = [0, 3200], reachM = 13000): BaseSite {
+  const [x, z] = centre;
+  return (
+    search(height, waterLevelM, 50, centre, reachM) ??
+    search(height, waterLevelM, 160, centre, reachM) ??
+    search(height, waterLevelM, 160, centre, reachM * 3) ?? { x, z, groundM: height(x, z), headingDeg: 0, aheadDeg: 0, behindDeg: 0 }
+  );
 }
 
-function search(height: (x: number, z: number) => number, waterLevelM: number, unevenM: number): BaseSite | null {
+function search(height: (x: number, z: number) => number, waterLevelM: number, unevenM: number, [cx, cz]: [number, number], reachM: number): BaseSite | null {
   let best: BaseSite | null = null;
   let bestScore = Infinity;
-  for (let x = -13000; x <= 13000; x += 500) {
-    for (let z = -11000; z <= 15000; z += 500) {
+  for (let x = cx - reachM; x <= cx + reachM; x += 500) {
+    for (let z = cz - reachM; z <= cz + reachM; z += 500) {
       for (let deg = 0; deg < 180; deg += 15) {
         const fx = Math.sin(deg * DEG);
         const fz = -Math.cos(deg * DEG);
@@ -35,7 +40,7 @@ function search(height: (x: number, z: number) => number, waterLevelM: number, u
           }
         }
         if (lo <= waterLevelM + 4 || hi - lo >= unevenM) continue;
-        const rough = (hi - lo) / 10 + (Math.hypot(x, z - 3200) / 1000) * 0.25;
+        const rough = (hi - lo) / 10 + (Math.hypot(x - cx, z - cz) / 1000) * 0.25;
         if (rough >= bestScore) continue;
         const rise = (dir: number): number => {
           let worst = 0;

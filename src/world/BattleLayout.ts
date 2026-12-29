@@ -1,0 +1,131 @@
+import { StructureType, TheaterId } from '../types/sim';
+import { BaseSite, findBaseSite } from './BaseSite';
+import { REAL_TERRAIN_SAMPLES, REAL_TERRAIN_SIZE_M } from './TerrainGrid';
+
+/** Something worth a strike of its own, away from the enemy's air base. */
+export interface TargetSite {
+  type: StructureType;
+  x: number;
+  z: number;
+  groundM: number;
+  headingDeg: number;
+}
+
+/** Where the two sides live. Each theatre is wide enough that a jet needs minutes, not seconds, to cross it. */
+export interface BattleLayout {
+  /** Where the player's side starts from: the air base, or the carrier when there is one. */
+  home: { x: number; z: number };
+  homeBase: BaseSite;
+  homeName: string;
+  carrier: { x: number; z: number } | null;
+  enemyBase: BaseSite;
+  enemyName: string;
+  /** Power station, refinery, silo and so on, around the enemy base. */
+  sites: TargetSite[];
+  /** Compass direction from home to the enemy base, and how far it is. */
+  axisDeg: number;
+  distanceM: number;
+  /** Where the enemy's land and sea forces are measured from, as a distance from home along the axis. */
+  frontM: number;
+}
+
+type Height = (x: number, z: number) => number;
+
+interface Region {
+  home: [number, number];
+  homeName: string;
+  enemy: [number, number];
+  enemyName: string;
+  carrier: [number, number] | null;
+  enemyDepthM: number;
+}
+
+const REGIONS: Record<TheaterId, Region> = {
+  alpine: { home: [21500, 10000], homeName: 'EAGLE VALLEY', enemy: [-26500, -12500], enemyName: 'GRANITE FIELD', carrier: null, enemyDepthM: 15000 },
+  canyon: { home: [27000, 16500], homeName: 'MESA BASE', enemy: [-21000, -5500], enemyName: 'RED DUST FIELD', carrier: null, enemyDepthM: 15000 },
+  // Tinian is the home island, Saipan the enemy's. The carrier keeps well out to the south-east.
+  pacific: { home: [-20500, 17000], homeName: 'TINIAN BASE', enemy: [-9000, -13000], enemyName: 'SAIPAN FIELD', carrier: [12000, 27500], enemyDepthM: 23000 },
+};
+const SEARCH_M = 2500;
+const DEG = Math.PI / 180;
+
+/** Half width and half length of the levelled ground of an air base, and how far its edges run out. */
+export const BASE_PAD = { halfX: 245, halfZ: 1080, runOutM: 420 };
+const SITE_PAD = { half: 130, runOutM: 200 };
+const SITE_TYPES: StructureType[] = ['command', 'power', 'refinery', 'silo', 'uplink', 'underground'];
+
+export function battleLayout(id: TheaterId, height: Height, waterLevelM: number): BattleLayout {
+  const r = REGIONS[id];
+  const homeBase = findBaseSite(height, waterLevelM, r.home, SEARCH_M);
+  const enemyBase = findBaseSite(height, waterLevelM, r.enemy, SEARCH_M);
+  const carrier = r.carrier ? { x: r.carrier[0], z: r.carrier[1] } : null;
+  const home = carrier ?? { x: homeBase.x, z: homeBase.z };
+  const dx = enemyBase.x - home.x;
+  const dz = enemyBase.z - home.z;
+  const distanceM = Math.hypot(dx, dz);
+  return {
+    home, homeBase, homeName: r.homeName, carrier, enemyBase, enemyName: r.enemyName,
+    sites: findSites(height, waterLevelM, enemyBase),
+    axisDeg: ((Math.atan2(dx, -dz) / DEG) + 360) % 360, distanceM, frontM: distanceM - r.enemyDepthM,
+  };
+}
+
+/** Spreads the targets over the most level ground around the enemy base, clear of its runway's approaches. */
+function findSites(height: Height, waterLevelM: number, base: BaseSite): TargetSite[] {
+  const spots: Array<{ x: number; z: number; score: number; groundM: number }> = [];
+  const h = base.headingDeg * DEG;
+  for (let x = base.x - 12000; x <= base.x + 12000; x += 500) {
+    for (let z = base.z - 12000; z <= base.z + 12000; z += 500) {
+      const away = Math.hypot(x - base.x, z - base.z);
+      const aside = Math.abs((x - base.x) * Math.cos(h) + (z - base.z) * Math.sin(h));
+      if (away < 2600 || away > 12000 || aside < 1000) continue;
+      let lo = Infinity;
+      let hi = -Infinity;
+      let sum = 0;
+      for (let k = 0; k < 17; k++) {
+        const r = k === 0 ? 0 : k < 9 ? 90 : 190;
+        const y = height(x + Math.cos(k * 0.785) * r, z + Math.sin(k * 0.785) * r);
+        lo = Math.min(lo, y);
+        hi = Math.max(hi, y);
+        sum += y;
+      }
+      if (lo < waterLevelM + 5) continue;
+      spots.push({ x, z, groundM: sum / 17, score: hi - lo + away / 400 });
+    }
+  }
+  spots.sort((a, b) => a.score - b.score);
+  const found: TargetSite[] = [];
+  for (const apart of [2600, 1500, 800]) {
+    for (const s of spots) {
+      if (found.length >= SITE_TYPES.length) return found;
+      if (found.some((f) => Math.hypot(f.x - s.x, f.z - s.z) < apart)) continue;
+      found.push({ type: SITE_TYPES[found.length], x: s.x, z: s.z, groundM: s.groundM, headingDeg: Math.round((Math.atan2(base.x - s.x, s.z - base.z) / DEG + 360) % 360) });
+    }
+  }
+  return found;
+}
+
+/** Levels the measured ground under both air bases and every target, so buildings stand on it and jets can taxi. */
+export function levelGround(heights: Float32Array, layout: BattleLayout): void {
+  for (const b of [layout.homeBase, layout.enemyBase]) level(heights, b.x, b.z, b.headingDeg, BASE_PAD.halfX, BASE_PAD.halfZ, BASE_PAD.runOutM, b.groundM);
+  for (const s of layout.sites) level(heights, s.x, s.z, 0, SITE_PAD.half, SITE_PAD.half, SITE_PAD.runOutM, s.groundM);
+}
+
+function level(heights: Float32Array, cx: number, cz: number, headingDeg: number, halfX: number, halfZ: number, runOutM: number, groundM: number): void {
+  const n = REAL_TERRAIN_SAMPLES;
+  const step = REAL_TERRAIN_SIZE_M / n;
+  const c = Math.cos(headingDeg * DEG);
+  const s = Math.sin(headingDeg * DEG);
+  const reach = Math.hypot(halfX, halfZ) + runOutM;
+  const index = (m: number): number => Math.round(m / step + n / 2 - 0.5);
+  for (let iz = Math.max(0, index(cz - reach)); iz <= Math.min(n - 1, index(cz + reach)); iz++) {
+    for (let ix = Math.max(0, index(cx - reach)); ix <= Math.min(n - 1, index(cx + reach)); ix++) {
+      const dx = (ix + 0.5 - n / 2) * step - cx;
+      const dz = (iz + 0.5 - n / 2) * step - cz;
+      const out = Math.hypot(Math.max(0, Math.abs(dx * c + dz * s) - halfX), Math.max(0, Math.abs(dz * c - dx * s) - halfZ)) / runOutM;
+      if (out >= 1) continue;
+      const i = iz * n + ix;
+      heights[i] = groundM + (heights[i] - groundM) * out * out * (3 - 2 * out);
+    }
+  }
+}

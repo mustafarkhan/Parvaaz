@@ -81,7 +81,8 @@ export class BaseOps {
       if (s.gearDown && s.velocity.y < 6) this.hint = 'Pull up gently   S';
       return;
     }
-    const home = runways[0];
+    // The nearest runway this aircraft fits on.
+    const home = runways.filter((r) => this.fits(r)).sort((a, z) => a.spec.origin.distanceToSquared(s.position) - z.spec.origin.distanceToSquared(s.position))[0];
     if (!s.gearDown) this.departing = false;
     if (!s.gearDown || !home) return;
     if (this.departing || (s.velocity.y > 2 && s.speedTas > 105)) {
@@ -92,8 +93,7 @@ export class BaseOps {
     const g = home.guide(s.position, s.headingDeg);
     this.guide = g;
     const turn = Math.abs(((s.headingDeg - g.line.headingDeg + 540) % 360) - 180);
-    if (!this.fits(home)) this.hint = 'This aircraft is too big for the carrier';
-    else if (g.alongM < 0) this.hint = `Fly past, then turn back for heading ${this.deg(g.line.headingDeg)}`;
+    if (g.alongM < 0) this.hint = `Fly past, then turn back for heading ${this.deg(g.line.headingDeg)}`;
     else if (turn > 50) this.hint = `Turn to heading ${this.deg(g.line.headingDeg)}`;
     else if (s.speedTas > 98) this.hint = 'Too fast   hold B and ease off with Ctrl';
     else if (s.speedTas < 60) this.hint = 'Too slow   add power';

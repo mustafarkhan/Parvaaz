@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { BASE_PLAN } from './BasePlan';
 import { Runway, RunwaySpec } from './Runway';
 
 /** Half the runway's length and width in metres. */
@@ -20,7 +21,7 @@ const CN_DECK: Array<[number, number]> = [
  * `headingDeg` is the take-off direction. `aheadDeg` and `behindDeg` say how steeply the land rises off either end:
  * the approach paths stay above it, and an end behind a mountain is not used for landing at all.
  */
-export function baseRunway(origin: THREE.Vector3, headingDeg: number, aheadDeg = 0, behindDeg = 0): Runway {
+export function baseRunway(origin: THREE.Vector3, headingDeg: number, aheadDeg = 0, behindDeg = 0, name = 'HOME BASE'): Runway {
   const { halfX: w, halfZ: l } = BASE_RUNWAY;
   const touch = l - 300;
   const back = (headingDeg + 180) % 360;
@@ -29,16 +30,17 @@ export function baseRunway(origin: THREE.Vector3, headingDeg: number, aheadDeg =
     { x: 0, z: touch, headingDeg, glideDeg: Math.max(3, behindDeg + 0.7) },
   ];
   return new Runway({
-    name: 'HOME BASE',
+    name,
     kind: 'base',
     origin,
     yawDeg: headingDeg,
-    outline: [[-w, -l], [w, -l], [w, -400], [92, -400], [92, 240], [w, 240], [w, l], [-w, l]],
-    verge: { halfX: 95, halfZ: 1010, drop: 0.7 },
+    // The taxiway runs beside the whole runway, and widens into the apron.
+    outline: [[-w, -l], [115, -l], [115, -420], [160, -420], [160, 260], [115, 260], [115, l], [-w, l], [-w, 372], [-94, 372], [-94, 2], [-w, 2]],
+    verge: { halfX: 240, halfZ: 1060, drop: 0.7 },
     obstacles: [
-      { x0: -65, x1: -47, z0: -129, z1: -111, h: 42 },
-      ...[-320, -160, 0, 160].map((z) => ({ x0: 64, x1: 92, z0: z - 17, z1: z + 17, h: 17 })),
+      ...BASE_PLAN.map(({ x, z, half, h }) => ({ x0: x - half[0], x1: x + half[0], z0: z - half[1], z1: z + half[1], h })),
       ...[-240, -80, 80].map((z) => ({ x0: 60, x1: 72, z0: z - 6, z1: z + 6, h: 5 })),
+      ...[-160, 0, 160].map((z) => ({ x0: 54, x1: 78, z0: z - 1, z1: z + 1, h: 4 })),
     ],
     landings: landings.filter((d, i) => i === 0 || d.glideDeg <= 5.5),
     launch: { x: 0, z: l - 60, headingDeg, kind: 'runway' },
@@ -135,11 +137,15 @@ export function createRunwaySurface(headingDeg: number): THREE.Group {
     );
     m.position.set(x, -0.7, z);
     m.receiveShadow = true;
-    g.add(m);
+    // A gravel shoulder instead of a step down to the grass.
+    const bank = new THREE.Shape([[-width / 2 - 4, -0.8], [width / 2 + 4, -0.8], [width / 2 + 0.5, -0.1], [-width / 2 - 0.5, -0.1]].map(([a, b]) => new THREE.Vector2(a, b)));
+    const shoulder = new THREE.Mesh(new THREE.ExtrudeGeometry(bank, { depth: length + 1, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: 0x5a5a48, roughness: 1 }));
+    shoulder.position.set(x, 0, z - length / 2 - 0.5);
+    g.add(m, shoulder);
   };
-  slab(w * 2, l * 2, 0, 0, 0x3a3e43);
-  slab(92 - w, 640, (92 + w) / 2, -80, 0x6f7070);
-  slab(94 - w, 370, -(94 + w) / 2, 187, 0x6f7070); // Room for transports and tankers.
+  slab(w * 2, l * 2, 0, 0, 0x34393f);
+  slab(92 - w, 640, (92 + w) / 2, -80, 0x656a6e);
+  slab(94 - w, 370, -(94 + w) / 2, 187, 0x656a6e); // Room for transports and tankers.
 
   const tyre = new Paint();
   for (let i = 0; i < 90; i++) {
