@@ -1284,7 +1284,8 @@ export class HudRenderer {
   private drawStrikes(ctx: CanvasRenderingContext2D, combat: TacticalDirector, cyan: string, amber: string, red: string): void {
     const s = combat.strikes;
     const flying = s.rounds.filter((r) => !r.dead && !r.hostile);
-    if (combat.missionWon || (STRIKE_IDS.every((k) => s.stock[k] <= 0) && !flying.length)) return;
+    const coming = s.rounds.filter((r) => !r.dead && r.hostile && r.age >= 0);
+    if (combat.missionWon || (STRIKE_IDS.every((k) => s.stock[k] <= 0) && !flying.length && !coming.length)) return;
     const x = this.width - 24;
     let y = 58;
     ctx.save();
@@ -1298,12 +1299,14 @@ export class HudRenderer {
     ctx.font = `500 12px ${FONT}`;
     ctx.fillStyle = '#eaf3f8';
     const target = left > 0 ? s.target : null;
-    const km = target && spec.aim !== 'space' ? `   ${Math.round(target.position.distanceTo(this.eyeAt) / 1000)} km` : '';
+    const km = target && spec.aim !== 'space' && spec.aim !== 'orbit' ? `   ${Math.round(target.position.distanceTo(this.eyeAt) / 1000)} km` : '';
     this.text(ctx, target ? `${target.label}${km}` : left > 0 ? 'No target' : 'None left', x, (y += 17));
     ctx.fillStyle = s.confirmSec > 0 ? red : cyan;
     this.text(ctx, s.confirmSec > 0 ? `Press 0 again to confirm   ${Math.ceil(s.confirmSec)}` : flying.length ? '8 strike   9 target   0 order   L watch' : '8 strike   9 target   0 order', x, (y += 16));
     ctx.fillStyle = amber;
     for (const r of flying.slice(0, 5)) this.text(ctx, `${r.name} on ${r.target.label.slice(0, 24)}   ${Math.ceil(s.etaOf(r))} s`, x, (y += 16));
+    ctx.fillStyle = red;
+    for (const r of coming.slice(0, 3)) this.text(ctx, `INCOMING ${r.name} at ${r.target.label.slice(0, 22)}   ${Math.ceil(s.etaOf(r))} s`, x, (y += 16));
     // The newest one with its way from the side.
     if (flying.length) this.profile.draw(ctx, x - 230, y + 10, 230, 74, flying[flying.length - 1], combat, false);
     ctx.restore();
@@ -1338,7 +1341,7 @@ export class HudRenderer {
     const cells: Array<[string, string]> = [
       ['ALTITUDE', up < 1000 ? `${Math.round(up / 10) * 10} m` : `${kmText(up)} km`],
       ['SPEED', `${kmh.toLocaleString('en-US')} km/h`],
-      [r.dead ? 'RESULT' : 'IMPACT IN', r.dead ? (lost ? 'LOST' : 'HIT') : `${Math.ceil(eta)} s`],
+      [r.dead ? 'RESULT' : r.kind === 'satlaunch' ? 'IN ORBIT IN' : 'IMPACT IN', r.dead ? (lost ? 'LOST' : r.kind === 'satlaunch' ? 'IN ORBIT' : 'HIT') : `${Math.ceil(eta)} s`],
     ];
     cells.forEach(([name, value], i) => {
       const x = 28 + i * 104;
@@ -1450,25 +1453,27 @@ export class HudRenderer {
       ly += 4;
     }
     line('STRIKES', cyan, 12, 700);
+    // A long list leaves out the second line of each.
+    const tight = net !== null || s.available.length > 8;
     for (const k of STRIKE_IDS) {
       const n = s.stock[k];
       if (n <= 0 && k !== s.selected) continue;
       const on = k === s.selected;
       const spec = STRIKES[k];
       ctx.fillStyle = on ? 'rgba(143, 216, 255, 0.2)' : 'rgba(255, 255, 255, 0.045)';
-      ctx.fillRect(lx - 6, ly - 13, wide + 12, net ? 21 : 32);
+      ctx.fillRect(lx - 6, ly - 13, wide + 12, tight ? 21 : 32);
       if (on) {
         ctx.fillStyle = spec.nuclear ? '#ffb04a' : cyan;
-        ctx.fillRect(lx - 6, ly - 13, 2.5, net ? 21 : 32);
+        ctx.fillRect(lx - 6, ly - 13, 2.5, tight ? 21 : 32);
       }
-      this.mapButtons.push({ x: lx - 6, y: ly - 13, w: wide + 12, h: net ? 21 : 32, id: k });
+      this.mapButtons.push({ x: lx - 6, y: ly - 13, w: wide + 12, h: tight ? 21 : 32, id: k });
       ctx.fillStyle = n <= 0 ? red : spec.nuclear ? '#ffcf8f' : '#ffffff';
       ctx.font = `600 13px ${FONT}`;
       ctx.fillText(`${n}  ${s.nameOf(k)}`, lx + 2, ly, wide);
       ctx.fillStyle = 'rgba(220, 233, 240, 0.78)';
       ctx.font = `500 10.5px ${FONT}`;
-      if (!net) ctx.fillText(spec.what, lx + 2, ly + 13, wide);
-      ly += net ? 25 : 36;
+      if (!tight) ctx.fillText(spec.what, lx + 2, ly + 13, wide);
+      ly += tight ? 25 : 36;
     }
     const target = s.stock[s.selected] > 0 ? s.target : null;
     ly += 6;

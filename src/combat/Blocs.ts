@@ -300,7 +300,7 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     shoradLabels: ['TUNGUSKA GUN-MISSILE SYSTEM', 'SPYDER MISSILE CARRIER'],
     lowShieldLabel: 'AKASH POINT DEFENCE',
     highShieldLabel: 'S-400 SHIELD BATTERY',
-    missileForce: ['PRITHVI-II MISSILE LAUNCHER'],
+    missileForce: ['PRITHVI-II MISSILE LAUNCHER', 'PRALAY MISSILE LAUNCHER'],
     tanks: ['T-90S BHISHMA TANK', 'T-72M1 AJEYA TANK'],
     ships: {
       destroyer: [{ label: 'INS VISAKHAPATNAM DESTROYER', model: 'visakhapatnam' }, { label: 'INS RAJPUT-CLASS DESTROYER', model: 'kresta' }],
@@ -310,7 +310,7 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
       attackSub: [{ label: 'KALVARI-CLASS SUBMARINE', model: 'type214' }, { label: 'SINDHUGHOSH-CLASS SUBMARINE', model: 'kilo' }],
     },
     war: {
-      rockets: ['PINAKA ROCKET LAUNCHER', 'BM-21 GRAD ROCKET LAUNCHER'], ballistic: ['PRITHVI-II MISSILE LAUNCHER', 'PRALAY MISSILE LAUNCHER'], manpad: 'IGLA-S MISSILE TEAM', flak: 'L/70 FLAK GUN',
+      rockets: ['PINAKA ROCKET LAUNCHER', 'BM-21 GRAD ROCKET LAUNCHER'], ballistic: ['PRITHVI-II MISSILE LAUNCHER', 'PRALAY MISSILE LAUNCHER', 'AGNI-P MISSILE LAUNCHER', 'SHAURYA MISSILE LAUNCHER'], manpad: 'IGLA-S MISSILE TEAM', flak: 'L/70 FLAK GUN',
       ifv: ['BMP-2 SARATH FIGHTING VEHICLE'], truck: ['STALLION SUPPLY TRUCK'], missileBoat: [{ label: 'VEER-CLASS MISSILE BOAT', model: 'corvette' }], seaDrone: [{ label: 'MATANGI SEA DRONE' }],
       uuv: 'JALKAPI UNDERWATER DRONE', recon: ['HERON SPOTTER DRONE'], attackHelo: ['AH-64E APACHE (INDIA)', 'MI-35 AKBAR (INDIA)'], transportHelo: ['MI-17V5 TRANSPORT HELICOPTER'], loyal: 'CATS WARRIOR',
     },
@@ -352,7 +352,7 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
       attackSub: [{ label: 'PNS HANGOR SUBMARINE', model: 'sinpo' }, { label: 'AGOSTA 90B SUBMARINE', model: 'type214' }],
     },
     war: {
-      rockets: ['SH-15 HOWITZER', 'M109 HOWITZER', 'A-100 ROCKET LAUNCHER'], ballistic: ['FATAH-II MISSILE LAUNCHER', 'GHAZNAVI MISSILE LAUNCHER', 'SHAHEEN-I MISSILE LAUNCHER'], manpad: 'ANZA MK-III MISSILE TEAM', flak: 'TYPE 59 FLAK GUN',
+      rockets: ['SH-15 HOWITZER', 'M109 HOWITZER', 'A-100 ROCKET LAUNCHER'], ballistic: ['FATAH-II MISSILE LAUNCHER', 'GHAZNAVI MISSILE LAUNCHER', 'NASR MISSILE LAUNCHER', 'SHAHEEN-III MISSILE LAUNCHER', 'ABABEEL MISSILE LAUNCHER', 'SHAHEEN-I MISSILE LAUNCHER'], manpad: 'ANZA MK-III MISSILE TEAM', flak: 'TYPE 59 FLAK GUN',
       ifv: ['TALHA TROOP CARRIER'], truck: ['ARMY SUPPLY TRUCK', 'MAXXPRO TROOP CAR'], missileBoat: [{ label: 'AZMAT-CLASS MISSILE BOAT', model: 'type022' }], seaDrone: [{ label: 'FAST ATTACK SEA DRONE' }],
       uuv: 'UNDERWATER ATTACK DRONE', recon: ['BAYRAKTAR TB2 SPOTTER DRONE', 'WING LOONG II SPOTTER DRONE'], attackHelo: ['Z-10ME ATTACK HELICOPTER', 'MI-35M HIND'], transportHelo: ['MI-17 TRANSPORT HELICOPTER'], loyal: 'SHAHPAR-III',
     },

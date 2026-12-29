@@ -314,8 +314,8 @@ export class TheatreMap {
       if (r.dead || r.age < 0) continue;
       const a = at(r.from);
       const b = at(r.to);
-      const p = at(r.kind === 'strategic' && !r.hostile ? { x: THREE.MathUtils.lerp(r.from.x, r.to.x, r.age / r.totalSec), z: THREE.MathUtils.lerp(r.from.z, r.to.z, r.age / r.totalSec) } : r.pos);
-      const col = STRIKES[r.kind].nuclear ? '#ffb04a' : '#fff2b0';
+      const p = at((r.kind === 'strategic' || r.kind === 'sealaunch') && !r.hostile ? { x: THREE.MathUtils.lerp(r.from.x, r.to.x, r.age / r.totalSec), z: THREE.MathUtils.lerp(r.from.z, r.to.z, r.age / r.totalSec) } : r.pos);
+      const col = r.hostile ? '#ff5a63' : STRIKES[r.kind].nuclear ? '#ffb04a' : '#fff2b0';
       ctx.strokeStyle = col;
       ctx.lineWidth = 1.4;
       ctx.setLineDash([3, 4]);
@@ -324,7 +324,7 @@ export class TheatreMap {
       ctx.lineTo(b.x, b.y);
       ctx.stroke();
       ctx.setLineDash([]);
-      if (STRIKES[r.kind].nuclear && !r.hostile) {
+      if (STRIKES[r.kind].nuclear) {
         ctx.beginPath();
         ctx.arc(b.x, b.y, STRIKES[r.kind].blastM * k, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(255, 150, 50, 0.16)';
@@ -338,7 +338,7 @@ export class TheatreMap {
       label(`${r.name}  ${Math.ceil(combat.strikes.etaOf(r))} s`, p.x, p.y, col, 600, size - 0.5);
     }
 
-    if (target && !opts.plan && combat.strikes.stock[combat.strikes.selected] > 0 && STRIKES[combat.strikes.selected].aim !== 'space') {
+    if (target && !opts.plan && combat.strikes.stock[combat.strikes.selected] > 0 && STRIKES[combat.strikes.selected].aim !== 'space' && STRIKES[combat.strikes.selected].aim !== 'orbit') {
       const p = at(target.position);
       const spec = STRIKES[combat.strikes.selected];
       ctx.strokeStyle = '#fff2b0';

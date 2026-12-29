@@ -9,6 +9,7 @@ import { CYBER_OPS, CyberOps, RELAY_M } from '../src/combat/CyberOps';
 import { INDO_PAK_MISSIONS } from '../src/combat/IndoPakMissions';
 import { DOMAINS, FINALE_ID, IndoPakWar, openBattle } from '../src/combat/IndoPakWar';
 import { MISSION_SCENARIOS } from '../src/combat/Missions';
+import { STRIKES } from '../src/combat/StrikeCommand';
 import { TacticalDirector } from '../src/combat/TacticalDirector';
 import { AIR_BASES, FRONT_LINE } from '../src/data/southAsia';
 import { F22FlightModel } from '../src/physics/F22FlightModel';
@@ -158,7 +159,7 @@ for (const [key, { file, marks }] of Object.entries(FOREIGN_MARKS)) {
 
 console.log('Missions');
 check(DOMAINS.every((k) => INDO_PAK_MISSIONS.some((m) => m.domain === k)) && FRONTS.every((t) => INDO_PAK_MISSIONS.some((m) => m.theater === t)), 'Every domain and every front has a mission', INDO_PAK_MISSIONS.length);
-check(INDO_PAK_MISSIONS.every((m) => !m.strikes?.tactical && !m.strikes?.strategic), 'No mission releases nuclear weapons', 'none');
+check(INDO_PAK_MISSIONS.every((m) => !(m.strikes?.tactical || m.strikes?.strategic || m.strikes?.sealaunch || m.enemyStrikes?.some((e) => STRIKES[e.kind].nuclear)) || m.tag.startsWith('NUCLEAR')), 'Only the missions marked so have nuclear weapons', INDO_PAK_MISSIONS.filter((m) => m.tag.startsWith('NUCLEAR')).length);
 for (const m of INDO_PAK_MISSIONS) {
   const bad: string[] = [];
   for (const side of WAR_SIDES) {

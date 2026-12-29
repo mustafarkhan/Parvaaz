@@ -2,13 +2,17 @@ import * as THREE from 'three';
 import { AircraftId, BlocId, FlightState, NuclearLevel, StrikeId, VectorEntity } from '../types/sim';
 import { createModelInstance } from '../world/ModelLibrary';
 import { createStructure } from '../world/StructureKit';
-import { ASAT_SEC, arcPoint, BURN_SEC, isArc, ORBIT_M, STRATEGIC_SEC } from './FlightProfile';
+import { ArcKind, ASAT_SEC, arcPoint, BURN_SEC, fliesLow, fromBelow, isArc, ORBIT_M, STRATEGIC_SEC, throughSpace, toOrbit } from './FlightProfile';
+import { BLOCS, isWarSide } from './Blocs';
+import { EnemyStrikes } from './EnemyStrikes';
+import { createShipModel } from './ShipModels';
+import { createTorpedoModel } from './UnitModels';
 import { createBallisticModel, createMissileModel, MissileShape } from './MissileModels';
-import { createKillVehicle, createPlume, createWarheadBus, setPlume } from './SpaceModels';
+import { createKillVehicle, createPlume, createSatellite, createWarheadBus, setPlume } from './SpaceModels';
 import { NuclearCloud } from './NuclearCloud';
 import type { TacticalDirector } from './TacticalDirector';
 
-type Aim = 'ground' | 'sea' | 'air' | 'space';
+type Aim = 'ground' | 'sea' | 'air' | 'space' | 'orbit';
 
 interface StrikeKind {
   /** What it is, for menus. The weapon's own name depends on the side. */
@@ -35,24 +39,29 @@ export const STRIKES: Record<StrikeId, StrikeKind> = {
   asat: { what: 'Anti-satellite missile', route: 'GROUND TO SPACE', aim: 'space', stock: 1, rounds: 1, damage: 0, blastM: 0, intercept: 0 },
   tactical: { what: 'Tactical nuclear missile', route: 'GROUND TO GROUND', aim: 'ground', stock: 0, rounds: 1, damage: 2600, blastM: 1800, intercept: 0.1, nuclear: true },
   strategic: { what: 'Thermonuclear missile', route: 'THROUGH SPACE TO GROUND', aim: 'ground', stock: 0, rounds: 1, damage: 9000, blastM: 6500, intercept: 0, nuclear: true },
+  subcruise: { what: 'Submarine cruise missiles', route: 'UNDERSEA TO GROUND', aim: 'ground', stock: 1, rounds: 2, damage: 340, blastM: 55, intercept: 0.18 },
+  torpedo: { what: 'Heavy torpedoes', route: 'UNDERSEA TO SEA', aim: 'sea', stock: 1, rounds: 2, damage: 420, blastM: 40, intercept: 0 },
+  sealaunch: { what: 'Submarine nuclear missile', route: 'UNDERSEA THROUGH SPACE TO GROUND', aim: 'ground', stock: 0, rounds: 1, damage: 7000, blastM: 4500, intercept: 0, nuclear: true },
+  satlaunch: { what: 'Replacement satellite', route: 'GROUND TO ORBIT', aim: 'orbit', stock: 0, rounds: 1, damage: 0, blastM: 0, intercept: 0 },
 };
 /** Warheads each choice releases. */
 export const NUCLEAR_LEVELS: Record<NuclearLevel, { label: string; summary: string; tactical: number; strategic: number }> = {
   briefed: { label: 'AS BRIEFED', summary: 'Only what the mission itself releases.', tactical: 0, strategic: 0 },
   tactical: { label: 'TACTICAL', summary: 'Three short-range warheads for the battlefield.', tactical: 3, strategic: 0 },
-  strategic: { label: 'STRATEGIC', summary: 'Four battlefield warheads and two thermonuclear missiles through space.', tactical: 4, strategic: 2 },
+  strategic: { label: 'STRATEGIC', summary: 'Four battlefield warheads and two thermonuclear missiles through space. At sea, a submarine carries one more.', tactical: 4, strategic: 2 },
   massive: { label: 'MASSIVE', summary: 'Eight battlefield warheads and four thermonuclear orders. Each order sends missiles at up to three places at once.', tactical: 8, strategic: 4 },
 };
 export const STRIKE_IDS = Object.keys(STRIKES) as StrikeId[];
 
 const NAMES: Record<BlocId, Record<StrikeId, string>> = {
-  nato: { cruise: 'TOMAHAWK', ballistic: 'ATACMS', buster: 'B-2 WITH GBU-57', antiship: 'NAVAL STRIKE MISSILE', longsam: 'SM-6', asat: 'SM-3', tactical: 'PLUTON', strategic: 'MINUTEMAN III' },
-  china_pak: { cruise: 'BABUR', ballistic: 'FATAH-II', buster: 'H-20 WITH LS-6', antiship: 'YJ-18', longsam: 'HQ-9B', asat: 'DN-3', tactical: 'NASR', strategic: 'DF-41' },
-  russia: { cruise: 'KALIBR', ballistic: 'ISKANDER-M', buster: 'TU-160 WITH FAB-3000', antiship: 'P-800 ONIKS', longsam: '40N6', asat: 'NUDOL', tactical: 'ISKANDER-M NUCLEAR', strategic: 'RS-28 SARMAT' },
-  world: { cruise: 'HYUNMOO-3', ballistic: 'HYUNMOO-5', buster: 'F-15K WITH GBU-28', antiship: 'NEPTUNE', longsam: 'PATRIOT GEM-T', asat: 'ARROW-3', tactical: 'ALLIED NUCLEAR MISSILE', strategic: 'ALLIED THERMONUCLEAR MISSILE' },
-  india: { cruise: 'BRAHMOS', ballistic: 'PRALAY', buster: 'SU-30MKI WITH RAMPAGE', antiship: 'BRAHMOS', longsam: 'S-400 40N6', asat: 'SHAKTI PDV MK II', tactical: 'PRITHVI-II NUCLEAR', strategic: 'AGNI-V' },
-  // Pakistan has shown no weapon against satellites. The game gives it one, so that both sides can fight in space.
-  pakistan: { cruise: 'BABUR', ballistic: 'FATAH-II', buster: 'JF-17 WITH REK', antiship: 'HARBAH', longsam: 'HQ-9BE', asat: 'SPACE INTERCEPTOR', tactical: 'NASR', strategic: 'SHAHEEN-III' },
+  nato: { cruise: 'TOMAHAWK', ballistic: 'ATACMS', buster: 'B-2 WITH GBU-57', antiship: 'NAVAL STRIKE MISSILE', longsam: 'SM-6', asat: 'SM-3', tactical: 'PLUTON', strategic: 'MINUTEMAN III', subcruise: 'TOMAHAWK BLOCK V', torpedo: 'MK 48', sealaunch: 'TRIDENT II D5', satlaunch: 'MINOTAUR' },
+  china_pak: { cruise: 'BABUR', ballistic: 'FATAH-II', buster: 'H-20 WITH LS-6', antiship: 'YJ-18', longsam: 'HQ-9B', asat: 'DN-3', tactical: 'NASR', strategic: 'DF-41', subcruise: 'CJ-10', torpedo: 'YU-6', sealaunch: 'JL-3', satlaunch: 'KUAIZHOU-1A' },
+  russia: { cruise: 'KALIBR', ballistic: 'ISKANDER-M', buster: 'TU-160 WITH FAB-3000', antiship: 'P-800 ONIKS', longsam: '40N6', asat: 'NUDOL', tactical: 'ISKANDER-M NUCLEAR', strategic: 'RS-28 SARMAT', subcruise: 'KALIBR-PL', torpedo: 'FIZIK-2', sealaunch: 'BULAVA', satlaunch: 'SOYUZ-2' },
+  world: { cruise: 'HYUNMOO-3', ballistic: 'HYUNMOO-5', buster: 'F-15K WITH GBU-28', antiship: 'NEPTUNE', longsam: 'PATRIOT GEM-T', asat: 'ARROW-3', tactical: 'ALLIED NUCLEAR MISSILE', strategic: 'ALLIED THERMONUCLEAR MISSILE', subcruise: 'HYUNMOO-3C', torpedo: 'BLACK SHARK', sealaunch: 'M51', satlaunch: 'VEGA-C' },
+  india: { cruise: 'BRAHMOS', ballistic: 'PRALAY', buster: 'SU-30MKI WITH RAMPAGE', antiship: 'BRAHMOS', longsam: 'S-400 40N6', asat: 'SHAKTI PDV MK II', tactical: 'PRITHVI-II NUCLEAR', strategic: 'AGNI-V', subcruise: 'NIRBHAY SLCM', torpedo: 'VARUNASTRA', sealaunch: 'K-4', satlaunch: 'SSLV' },
+  // Pakistan has shown no weapon against satellites and no ballistic missile on a submarine. The game gives it both, so that
+  // the two sides can fight in every domain.
+  pakistan: { cruise: 'BABUR', ballistic: 'FATAH-II', buster: 'JF-17 WITH REK', antiship: 'HARBAH', longsam: 'HQ-9BE', asat: 'SPACE INTERCEPTOR', tactical: 'NASR', strategic: 'SHAHEEN-III', subcruise: 'BABUR-3', torpedo: 'DM2A4 SEAHAKE', sealaunch: 'SEA-BASED SHAHEEN', satlaunch: 'KUAIZHOU-1A' },
 };
 const BOMBERS: Record<BlocId, AircraftId> = { nato: 'b2', china_pak: 'h20', russia: 'tu160', world: 'f15', india: 'su30', pakistan: 'jf17' };
 /** The bodies used for ballistic missiles in flight, by a word their model list knows. */
@@ -73,12 +82,12 @@ const LAUNCH_SEC = 7;
 
 /** What each side fires from when no ship or battery of its own is at hand. */
 const LAUNCHERS: Record<BlocId, Partial<Record<StrikeId, string>>> = {
-  nato: { cruise: 'himars', antiship: 'himars', ballistic: 'himars', tactical: 'himars', asat: 'thaad', longsam: 'patriot' },
-  china_pak: { cruise: 'fatah', antiship: 'fatah', ballistic: 'fatah', tactical: 'fatah', asat: 'hq19', longsam: 'hq9' },
-  russia: { cruise: 'iskander', antiship: 'iskander', ballistic: 'iskander', tactical: 'iskander', asat: 's500', longsam: 's400_tel' },
-  world: { cruise: 'sapsan', antiship: 'sapsan', ballistic: 'sapsan', tactical: 'sapsan', asat: 'arrow3', longsam: 'patriot' },
-  india: { cruise: 'sapsan', antiship: 'sapsan', ballistic: 'sapsan', tactical: 'sapsan', asat: 's400_tel', longsam: 's400_tel' },
-  pakistan: { cruise: 'fatah', antiship: 'fatah', ballistic: 'fatah', tactical: 'fatah', asat: 'hq9', longsam: 'hq9' },
+  nato: { cruise: 'himars', antiship: 'himars', ballistic: 'himars', tactical: 'himars', asat: 'thaad', longsam: 'patriot', satlaunch: 'himars' },
+  china_pak: { cruise: 'fatah', antiship: 'fatah', ballistic: 'fatah', tactical: 'fatah', asat: 'hq19', longsam: 'hq9', satlaunch: 'hwasong' },
+  russia: { cruise: 'iskander', antiship: 'iskander', ballistic: 'iskander', tactical: 'iskander', asat: 's500', longsam: 's400_tel', satlaunch: 'iskander' },
+  world: { cruise: 'sapsan', antiship: 'sapsan', ballistic: 'sapsan', tactical: 'sapsan', asat: 'arrow3', longsam: 'patriot', satlaunch: 'sapsan' },
+  india: { cruise: 'sapsan', antiship: 'sapsan', ballistic: 'sapsan', tactical: 'sapsan', asat: 's400_tel', longsam: 's400_tel', satlaunch: 'sapsan' },
+  pakistan: { cruise: 'fatah', antiship: 'fatah', ballistic: 'fatah', tactical: 'fatah', asat: 'hq9', longsam: 'hq9', satlaunch: 'hwasong' },
 };
 
 export interface StrikeTarget {
@@ -86,9 +95,16 @@ export interface StrikeTarget {
   label: string;
   position: THREE.Vector3;
   unit?: VectorEntity;
+  /** An enemy missile in flight, for the air defence. */
+  round?: Round;
 }
 
 export interface Round {
+  id: string;
+  /** Age at which an interceptor will destroy it. */
+  endsAt?: number;
+  /** Follows the first missile of its salvo. */
+  wing?: boolean;
   kind: StrikeId;
   name: string;
   hostile: boolean;
@@ -136,6 +152,13 @@ interface Shock {
 }
 
 const CRUISE_MPS = 420;
+/** Real ones do 25 m/s. The game runs them faster, like all long flights. */
+const TORPEDO_MPS = 105;
+/** How deep a submarine fires from. */
+const DIVE_M = 14;
+/** Chance that one of our batteries stops an enemy missile that comes within its reach. */
+const SHIELD: Partial<Record<StrikeId, number>> = { cruise: 0.42, subcruise: 0.42, antiship: 0.4, ballistic: 0.42, tactical: 0.38, strategic: 0.14, sealaunch: 0.14 };
+const padKey = (kind: StrikeId, hostile: boolean): string => (hostile ? `foe-${kind}` : kind);
 const SHOCK_MPS = 520;
 const CONFIRM_SEC = 6;
 const BOMBER_MPS = 270;
@@ -163,7 +186,9 @@ export class StrikeCommand {
   public onNuclear?: (at: THREE.Vector3, reachM: number) => void;
   public jolt = 0;
   public readonly clouds: NuclearCloud[] = [];
+  public readonly enemy: EnemyStrikes;
   private targetId: string | null = null;
+  private seq = 0;
   private defenders: Defender[] = [];
   private shocks: Shock[] = [];
   private ground: (x: number, z: number) => number = () => 0;
@@ -174,9 +199,12 @@ export class StrikeCommand {
   /** Where the strike camera is, while the pilot looks through it. Flashes and noise belong there. */
   public eye: THREE.Vector3 | null = null;
 
-  constructor(private readonly d: TacticalDirector) {}
+  constructor(private readonly d: TacticalDirector) {
+    this.enemy = new EnemyStrikes(d, this);
+  }
 
   public reset(): void {
+    this.enemy.reset();
     for (const r of this.rounds) {
       this.drop(r);
       if (r.carrier) this.d.group.remove(r.carrier.mesh);
@@ -196,17 +224,31 @@ export class StrikeCommand {
   public supply(): void {
     const m = this.d.activeScenario;
     const free = m.id === 'free_mach_run';
-    for (const k of STRIKE_IDS) this.stock[k] = m.strikes?.[k] ?? (free ? (STRIKES[k].nuclear ? 2 : 9) : m.id === 'first_solo' ? 0 : STRIKES[k].stock);
+    for (const k of STRIKE_IDS) this.stock[k] = m.strikes?.[k] ?? (free ? (STRIKES[k].nuclear || k === 'satlaunch' ? 2 : 9) : m.id === 'first_solo' ? 0 : STRIKES[k].stock);
     const release = NUCLEAR_LEVELS[this.nuclear];
     this.stock.tactical = Math.max(this.stock.tactical, release.tactical);
     this.stock.strategic = Math.max(this.stock.strategic, release.strategic);
+    this.stock.sealaunch = Math.max(this.stock.sealaunch, Math.floor(release.strategic / 2));
+    // Between India and Pakistan satellites get lost, so a spare one always waits.
+    if (isWarSide(this.d.side)) this.stock.satlaunch = Math.max(this.stock.satlaunch, 1);
+    // No submarine without a sea.
+    if (!this.d.layout?.sea) for (const k of STRIKE_IDS) if (fromBelow(k)) this.stock[k] = 0;
+    this.enemy.plan();
     // What the mission is about comes up first.
-    const own = m.strikes ? STRIKE_IDS.filter((k) => m.strikes![k]) : [];
+    const own = m.strikes ? STRIKE_IDS.filter((k) => m.strikes![k] && this.stock[k] > 0) : [];
     this.selected = m.goal?.targets.includes('satellite') ? 'asat' : own[0] ?? 'cruise';
   }
 
-  public nameOf(k: StrikeId): string {
-    return NAMES[this.d.side][k];
+  public nameOf(k: StrikeId, hostile = false): string {
+    return NAMES[hostile ? this.d.enemy : this.d.side][k];
+  }
+
+  public aimOf(k: StrikeId): Aim {
+    return STRIKES[k].aim;
+  }
+
+  public isNuclear(k: StrikeId): boolean {
+    return Boolean(STRIKES[k].nuclear);
   }
 
   /** Weapons this mission has, or had. */
@@ -227,6 +269,9 @@ export class StrikeCommand {
     if (aim === 'space') {
       return this.d.space.satellites.filter((s) => s.side === 'hostile' && Number.isFinite(s.deniedSec)).map((s) => ({ id: s.id, label: `${s.name} SPY SATELLITE`, position: this.overhead() }));
     }
+    if (aim === 'orbit') {
+      return this.d.space.satellites.filter((s) => s.side === 'friendly' && s.deniedSec > 25).map((s) => ({ id: s.id, label: `NEW ${s.name}`, position: this.overhead() }));
+    }
     const units = this.d.vectors.filter((v) => {
       if (!v.alive || v.faction !== 'hostile' || v.kind === 'decoy' || v.submerged) return false;
       if (aim === 'sea') return v.isNaval;
@@ -240,14 +285,22 @@ export class StrikeCommand {
     const rank = (v: VectorEntity): number =>
       crowds.get(v.id)! * -200 +
       (v.objective ? -100 : 0) + (aim === 'air' && v.id === this.d.lockedTargetId ? -200 : 0) + (kind === 'buster' && v.buried ? -50 : 0) + (aim === 'ground' ? VALUE[v.kind]! * 10 : 0) + Math.min(9, near.get(v.id)! / 10000);
-    return units.sort((a, b) => rank(a) - rank(b)).slice(0, 24).map((v) => ({ id: v.id, label: v.typeLabel, position: v.position, unit: v }));
+    const list: StrikeTarget[] = units.sort((a, b) => rank(a) - rank(b)).slice(0, 24).map((v) => ({ id: v.id, label: v.typeLabel, position: v.position, unit: v }));
+    // Missiles on their way to us come before any aircraft.
+    if (aim === 'air') list.unshift(...this.incoming().map((r) => ({ id: r.id, label: `INCOMING ${r.name}`, position: r.pos, round: r })));
+    return list;
   }
 
-  /** The point in orbit where a satellite is met: downrange from home, towards the enemy. */
-  private overhead(): THREE.Vector3 {
+  /** Enemy missiles in the air that an interceptor can still reach. */
+  private incoming(): Round[] {
+    return this.rounds.filter((r) => r.hostile && !r.dead && r.age > 2 && r.kind !== 'torpedo' && !toOrbit(r.kind) && r.pos.y < 40000 && this.etaOf(r) > 5);
+  }
+
+  /** The point in orbit where a satellite is met: downrange from the launcher, towards the other side. */
+  public overhead(hostile = false): THREE.Vector3 {
     const l = this.d.layout;
-    const a = l ? new THREE.Vector3(l.enemyBase.x - l.homeBase.x, 0, l.enemyBase.z - l.homeBase.z).normalize() : new THREE.Vector3(0, 0, -1);
-    const h = l ? l.homeBase : this.d.homePos;
+    const [h, o] = l ? (hostile ? [l.enemyBase, l.homeBase] : [l.homeBase, l.enemyBase]) : [this.d.homePos, null];
+    const a = o ? new THREE.Vector3(o.x - h.x, 0, o.z - h.z).normalize() : new THREE.Vector3(0, 0, -1);
     return new THREE.Vector3(h.x, ORBIT_M, h.z).addScaledVector(a, 60000);
   }
 
@@ -312,12 +365,16 @@ export class StrikeCommand {
     }
     if (spec.nuclear && this.confirmSec <= 0) {
       this.confirmSec = CONFIRM_SEC;
-      this.d.pushRadio('NATIONAL COMMAND', `<< ${kind === 'strategic' ? 'Thermonuclear' : 'Nuclear'} strike on ${target.label}. Release codes are valid. Press [0] again to confirm. >>`, 'alert', 'NUCLEAR');
+      this.d.pushRadio('NATIONAL COMMAND', `<< ${throughSpace(kind) ? 'Thermonuclear' : 'Nuclear'} strike on ${target.label}. Release codes are valid. Press [0] again to confirm. >>`, 'alert', 'NUCLEAR');
       return 'confirm';
     }
     this.confirmSec = 0;
+    const from = this.launchSite(kind, false, target.position);
+    if (!from) {
+      this.d.pushRadio('SUBMARINE FORCE', `<< No clear water for ${name} from here. Pick another target with [9]. >>`, 'warn', 'STRIKE');
+      return 'no target';
+    }
     this.stock[kind]--;
-    const from = this.launchSite(kind);
     for (let i = 0; i < spec.rounds; i++) this.fire(kind, target, from.at, i, false);
     if (kind === 'strategic' && this.nuclear === 'massive') this.alsoAt(target, 2).forEach((t, i) => this.fire(kind, t, from.at, (i + 1) * 2, false));
     const eta = Math.round(this.rounds.at(-1)!.totalSec);
@@ -328,6 +385,7 @@ export class StrikeCommand {
       'STRIKE'
     );
     this.d.onMissileLaunched?.();
+    if (spec.nuclear) this.enemy.provoked();
     // On to a weapon that is still there.
     if (this.stock[kind] === 0) this.selected = STRIKE_IDS.find((k) => this.stock[k] > 0) ?? kind;
     return 'launched';
@@ -349,6 +407,21 @@ export class StrikeCommand {
     this.d.effects.launchBlast(silo);
   }
 
+  /** The enemy calls in a strike of its own, from a launcher on the field or from its own land and sea. */
+  public enemyFires(kind: StrikeId, target: StrikeTarget, launcher: VectorEntity | null): boolean {
+    const sea = fromBelow(kind);
+    // A satellite station only guides the interceptor. It leaves from a launcher.
+    const own = launcher && !toOrbit(kind) && kind !== 'torpedo' ? launcher.position.clone().setY(sea ? this.water - DIVE_M : launcher.position.y + (launcher.structure ? 0 : 3)) : null;
+    const from = own ?? this.launchSite(kind, true, target.position)?.at;
+    if (!from) return false;
+    for (let i = 0; i < STRIKES[kind].rounds; i++) this.fire(kind, target, from, i, true);
+    const name = this.nameOf(kind, true);
+    const eta = Math.round(this.rounds.at(-1)!.totalSec);
+    const early = this.d.space.isActive('SBIRS', 'friendly');
+    this.d.pushRadio(early ? 'SPACE CMD' : 'EARLY WARNING', `<< ${STRIKES[kind].nuclear ? 'Nuclear launch! ' : 'Launch! '}${name} is flying at ${target.label}. ${eta} seconds. >>`, 'alert', 'ORBITAL');
+    return true;
+  }
+
   /** Seconds until the next round of the player's side arrives. */
   public etaOf(r: Round): number {
     return Math.max(0, r.totalSec - r.age);
@@ -357,29 +430,96 @@ export class StrikeCommand {
   /** Ground or water height, for the camera and the flight profile. */
   public readonly heightAt = (x: number, z: number): number => Math.max(this.water, this.ground(x, z));
 
-  private launchSite(kind: StrikeId): { at: THREE.Vector3; who: string } {
+  /** Where a strike starts from, or null when no boat finds a way to its target. */
+  private launchSite(kind: StrikeId, hostile: boolean, to: THREE.Vector3): { at: THREE.Vector3; who: string } | null {
+    if (fromBelow(kind)) {
+      const at = this.boatFor(kind, hostile, to);
+      return at && { at, who: 'SUBMARINE FORCE' };
+    }
     const l = this.d.layout;
-    const base = l ? new THREE.Vector3(l.homeBase.x, l.homeBase.groundM + 4, l.homeBase.z) : this.d.homePos.clone().setY(this.ground(this.d.homePos.x, this.d.homePos.z) + 4);
-    const ship = this.d.vectors.find((v) => v.alive && v.faction === 'friendly' && v.isNaval);
+    const site = l && (hostile ? l.enemyBase : l.homeBase);
+    const field = hostile ? this.d.frontPos : this.d.homePos;
+    const base = site ? new THREE.Vector3(site.x, site.groundM + 4, site.z) : field.clone().setY(this.ground(field.x, field.z) + 4);
+    const side = hostile ? 'hostile' : 'friendly';
+    const ship = this.d.vectors.find((v) => v.alive && v.faction === side && v.isNaval && v.depthM === undefined && v.shipClass !== 'sea_drone');
     // The SM-3 is a ship's missile, so NATO reaches orbit from the sea.
-    if (ship && (kind === 'cruise' || kind === 'antiship' || kind === 'longsam' || (kind === 'asat' && this.d.side === 'nato'))) return { at: ship.position.clone().add(new THREE.Vector3(0, 14, 0)), who: ship.callsign };
+    if (ship && (kind === 'cruise' || kind === 'antiship' || kind === 'longsam' || (kind === 'asat' && this.d[hostile ? 'enemy' : 'side'] === 'nato'))) return { at: ship.position.clone().add(new THREE.Vector3(0, 14, 0)), who: ship.callsign };
     if (kind === 'longsam') {
       const battery = this.d.vectors.find((v) => v.alive && v.ncwNodeRole === 'friendly_sam');
       if (battery) return { at: battery.position.clone().add(new THREE.Vector3(0, 6, 0)), who: battery.callsign };
     }
     if (kind !== 'buster') {
-      const spot = this.flatSpot(base.x, base.z, kind);
+      const spot = this.flatSpot(base.x, base.z, kind, hostile);
       base.x = spot.x;
       base.z = spot.z;
     }
     base.y = Math.max(this.water, this.ground(base.x, base.z)) + (kind === 'strategic' ? -6 : 3.5);
-    this.placePad(kind, base);
-    return { at: base, who: kind === 'buster' ? 'BOMBER FORCE' : kind === 'asat' ? 'SPACE COMMAND' : kind === 'strategic' ? 'STRATEGIC FORCE' : 'STRIKE COMMAND' };
+    this.placePad(kind, base, hostile);
+    return { at: base, who: kind === 'buster' ? 'BOMBER FORCE' : toOrbit(kind) ? 'SPACE COMMAND' : kind === 'strategic' ? 'STRATEGIC FORCE' : 'STRIKE COMMAND' };
+  }
+
+  /** Open water all round a point, deep enough for a submarine. */
+  private isDeep(x: number, z: number, clearM: number): boolean {
+    if (this.ground(x, z) > this.water - DIVE_M - 3) return false;
+    for (let k = 0; k < 8; k++) if (this.ground(x + Math.cos(k * 0.785) * clearM, z + Math.sin(k * 0.785) * clearM) > this.water - 8) return false;
+    return true;
+  }
+
+  /** A submarine under its own coast, or for torpedoes a few kilometres from the target with free water in between. */
+  private boatFor(kind: StrikeId, hostile: boolean, to: THREE.Vector3): THREE.Vector3 | null {
+    const l = this.d.layout;
+    if (!l?.sea) return null;
+    const home = hostile ? l.enemyBase : l.carrier ?? l.homeBase;
+    const key = `${hostile ? 'foe' : 'own'}-boat`;
+    let spot: THREE.Vector3 | null = null;
+    if (kind === 'torpedo') {
+      const back = Math.atan2(home.z - to.z, home.x - to.x);
+      search: for (const m of [5200, 4200, 3200])
+        for (let i = 0; i < 24; i++) {
+          const a = back + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.262;
+          const [x, z] = [to.x + Math.cos(a) * m, to.z + Math.sin(a) * m];
+          if (!this.isDeep(x, z, 250)) continue;
+          let free = true;
+          for (let u = 0.05; u < 0.97 && free; u += 0.05) free = this.ground(THREE.MathUtils.lerp(x, to.x, u), THREE.MathUtils.lerp(z, to.z, u)) < this.water - 6;
+          if (!free) continue;
+          spot = new THREE.Vector3(x, 0, z);
+          break search;
+        }
+    } else {
+      const old = this.pads.get(key);
+      if (old) spot = old.position.clone();
+      for (let k = 0; k < 2600 && !spot; k++) {
+        const m = 2500 + 640 * Math.sqrt(k);
+        const x = home.x + Math.cos(k * 2.4) * m;
+        const z = home.z + Math.sin(k * 2.4) * m;
+        // On the measured map, and not under a ship.
+        if (Math.max(Math.abs(x), Math.abs(z)) > 31000 || !this.isDeep(x, z, 700)) continue;
+        if (this.d.vectors.some((v) => v.alive && v.isNaval && Math.hypot(v.position.x - x, v.position.z - z) < 900)) continue;
+        spot = new THREE.Vector3(x, 0, z);
+      }
+    }
+    if (!spot) return null;
+    this.placeBoat(key, spot, to, hostile);
+    return spot.setY(this.water - DIVE_M);
+  }
+
+  /** The boat itself, at periscope depth: only its sail shows above the sea. */
+  private placeBoat(key: string, at: THREE.Vector3, to: THREE.Vector3, hostile: boolean): void {
+    let boat = this.pads.get(key);
+    if (!boat) {
+      boat = createShipModel('submarine', BLOCS[hostile ? this.d.enemy : this.d.side].submarine.model);
+      boat.getObjectByName('wake')?.removeFromParent();
+      this.pads.set(key, boat);
+      this.d.group.add(boat);
+    }
+    // The missile leaves the water just ahead of the sail.
+    boat.position.set(at.x, this.water - 5, at.z);
+    boat.rotation.set(0, Math.atan2(at.x - to.x, at.z - to.z), 0);
   }
 
   /** The most level ground near home that is clear of the runway and of the other launchers. */
-  private flatSpot(hx: number, hz: number, kind: StrikeId): { x: number; z: number } {
-    const pad = this.pads.get(kind);
+  private flatSpot(hx: number, hz: number, kind: StrikeId, hostile: boolean): { x: number; z: number } {
+    const pad = this.pads.get(padKey(kind, hostile));
     if (pad) return { x: pad.position.x, z: pad.position.z };
     const reach = kind === 'strategic' ? 75 : 28;
     let best = { x: hx + 1200, z: hz };
@@ -410,15 +550,15 @@ export class StrikeCommand {
     return [...this.pads.values()].map((p) => p.position);
   }
 
-  private placePad(kind: StrikeId, at: THREE.Vector3): void {
-    if (kind === 'buster' || this.pads.has(kind)) return;
+  private placePad(kind: StrikeId, at: THREE.Vector3, hostile: boolean): void {
+    if (kind === 'buster' || this.pads.has(padKey(kind, hostile))) return;
     const y = Math.max(this.water, this.ground(at.x, at.z));
-    const name = LAUNCHERS[this.d.side][kind];
+    const name = LAUNCHERS[hostile ? this.d.enemy : this.d.side][kind];
     const pad = kind === 'strategic' ? createStructure('silo', this.d.terrain?.uSunDir ?? null) : name ? createModelInstance(`units/${name}`) : null;
     if (!pad) return;
     pad.position.set(at.x, y, at.z);
     this.d.group.add(pad);
-    this.pads.set(kind, pad);
+    this.pads.set(padKey(kind, hostile), pad);
   }
 
   private fire(kind: StrikeId, target: StrikeTarget, at: THREE.Vector3, i: number, hostile: boolean): void {
@@ -428,16 +568,17 @@ export class StrikeCommand {
     if (i > 0 && kind !== 'longsam') to.add(new THREE.Vector3((i % 2 ? 1 : -1) * 18, 0, 14));
     const flat = Math.hypot(to.x - from.x, to.z - from.z);
     const r: Round = {
-      kind, hostile, target, from, to,
-      name: hostile ? 'ENEMY MISSILE' : this.nameOf(kind),
+      id: `strike_${++this.seq}`, wing: i > 0, kind, hostile, target, from, to,
+      name: this.nameOf(kind, hostile),
       pos: from.clone(), prev: from.clone(), mesh: null, age: -i * 2.2, tried: new Set(), dead: false, plume: null, stage: null, track: [], speed: 0,
       totalSec: 30,
     };
-    if (kind === 'cruise') r.totalSec = Math.max(25, flat / CRUISE_MPS);
+    if (kind === 'cruise' || kind === 'subcruise') r.totalSec = Math.max(25, flat / CRUISE_MPS);
+    else if (kind === 'torpedo') r.totalSec = Math.max(24, flat / TORPEDO_MPS);
     else if (kind === 'antiship') r.totalSec = Math.max(22, flat / (CRUISE_MPS * 1.15));
     else if (kind === 'ballistic' || kind === 'tactical') r.totalSec = Math.max(40, flat / 760);
-    else if (kind === 'strategic') r.totalSec = STRATEGIC_SEC;
-    else if (kind === 'asat') r.totalSec = ASAT_SEC;
+    else if (throughSpace(kind)) r.totalSec = STRATEGIC_SEC;
+    else if (toOrbit(kind)) r.totalSec = ASAT_SEC;
     else if (kind === 'longsam') r.totalSec = Math.max(6, from.distanceTo(to) / 1150);
     else if (kind === 'buster') {
       // The bomber is already on patrol behind the front when the call comes.
@@ -456,17 +597,19 @@ export class StrikeCommand {
       r.totalSec = Math.hypot(to.x - start.x, to.z - start.z) / BOMBER_MPS;
     }
     if (!r.carrier) {
-      r.mesh = kind === 'cruise' || kind === 'antiship' ? createMissileModel(FLYER[hostile ? this.d.enemy : this.d.side][kind] ?? 'cruise') : kind === 'longsam' ? createMissileModel('long') : createBallisticModel(kind === 'strategic' ? 'R-36M' : BODY[hostile ? this.d.enemy : this.d.side]);
-      if (kind === 'cruise' || kind === 'antiship') r.mesh.scale.multiplyScalar(1.6);
+      r.mesh = kind === 'torpedo' ? createTorpedoModel() : fliesLow(kind) ? createMissileModel(FLYER[hostile ? this.d.enemy : this.d.side][kind] ?? 'cruise') : kind === 'longsam' ? createMissileModel('long') : createBallisticModel(throughSpace(kind) || kind === 'satlaunch' ? 'R-36M' : BODY[hostile ? this.d.enemy : this.d.side]);
+      if (kind === 'torpedo') r.mesh.getObjectByName('chute')?.removeFromParent();
+      if (fliesLow(kind)) r.mesh.scale.multiplyScalar(1.6);
+      if (kind === 'sealaunch') r.mesh.scale.multiplyScalar(0.55);
       r.mesh.visible = false;
       r.mesh.position.copy(from);
       // Stands on its tail until it moves.
       if (isArc(kind)) r.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0));
-      r.plume = createPlume(kind === 'strategic' ? 2.6 : isArc(kind) ? 1.1 : 0.55);
+      r.plume = createPlume(kind === 'strategic' ? 2.6 : kind === 'sealaunch' || kind === 'satlaunch' ? 1.8 : isArc(kind) ? 1.1 : 0.55);
       r.plume.visible = false;
       this.d.group.add(r.mesh, r.plume);
     }
-    if (kind === 'tactical' || kind === 'strategic') NuclearCloud.prepare();
+    if (STRIKES[kind].nuclear) NuclearCloud.prepare();
     this.rounds.push(r);
   }
 
@@ -477,6 +620,7 @@ export class StrikeCommand {
     this.confirmSec = Math.max(0, this.confirmSec - dt);
     this.flash = this.flash < 0.004 ? 0 : this.flash * Math.exp(-dt * (this.flash > 0.5 ? 0.75 : 1.5));
     this.jolt = Math.max(0, this.jolt - dt * 0.55);
+    this.enemy.step(dt);
     for (const r of this.rounds) {
       this.fly(r, dt);
       if (!r.dead && dt > 0) r.speed = r.pos.distanceTo(r.prev) / dt;
@@ -493,32 +637,40 @@ export class StrikeCommand {
     r.age += dt;
     if (r.carrier) this.flyBomber(r, dt);
     if (r.dead || r.age < 0) return;
-    if (r.age <= dt && !r.carrier) this.d.effects.launchBlast(r.from);
+    if (r.age <= dt && !r.carrier) {
+      // Out of a submarine, compressed gas throws it up and the motor lights above the surface.
+      if (fromBelow(r.kind)) this.d.effects.waterSplash(new THREE.Vector3(r.from.x, this.water, r.from.z), r.kind === 'torpedo' ? 9 : 26);
+      else this.d.effects.launchBlast(r.from);
+    }
     if (r.mesh) r.mesh.visible = true;
     r.prev.copy(r.pos);
     const u = Math.min(1, r.age / r.totalSec);
     // A moving target is followed until the last moment.
     if (r.target.unit?.alive && r.target.unit.speedMps > 1) r.to.copy(r.target.unit.position);
     let burning = true;
-    if (r.kind === 'cruise' || r.kind === 'antiship') {
+    if (r.kind === 'torpedo') {
+      this.runIn(r, u, dt);
+      burning = false;
+    } else if (fliesLow(r.kind)) {
       // Off the launcher on a booster: it gathers speed for a few seconds, then cruises.
       const a = LAUNCH_SEC;
       const gone = r.age < a ? r.age ** 2 / (2 * a) : r.age - a / 2;
       this.flyLow(r, Math.min(1, gone / (r.totalSec - a / 2)), dt);
-    }
-    else if (isArc(r.kind)) {
+    } else if (isArc(r.kind)) {
       arcPoint(r.kind, r.from, r.to, r.totalSec, r.age, r.pos);
       burning = r.age < BURN_SEC[r.kind];
-      const big = r.kind === 'strategic';
+      const big = throughSpace(r.kind);
       if (r.pos.y < 34000 && burning) {
-        this.d.effects.boosterSmoke(r.prev, r.pos, big ? 2.2 : 1);
+        this.d.effects.boosterSmoke(r.prev, r.pos, r.kind === 'strategic' ? 2.2 : big || r.kind === 'satlaunch' ? 1.6 : 1);
       }
       if (big && this.etaOf(r) < 13) this.d.effects.reentry(r.prev, r.pos, this.eye && this.eye.distanceTo(r.pos) < 4000 ? 0.035 : 1);
-      else if (!big && r.kind !== 'asat' && this.etaOf(r) < 4) this.d.effects.missileTrail(r.prev, r.pos, 1.6, !this.watched(r));
-      if (!r.stage && r.age > BURN_SEC[r.kind] && (big || r.kind === 'asat')) this.separate(r);
+      else if (!big && !toOrbit(r.kind) && this.etaOf(r) < 4) this.d.effects.missileTrail(r.prev, r.pos, 1.6, !this.watched(r));
+      if (!r.stage && r.age > BURN_SEC[r.kind] && (big || toOrbit(r.kind))) this.separate(r);
     } else if (r.kind === 'longsam') {
-      if (!r.target.unit?.alive) return this.end(r, true);
-      const to = r.target.unit.position.clone().sub(r.pos);
+      const prey = r.target.round;
+      if (prey ? prey.dead : !r.target.unit?.alive) return this.end(r, true);
+      const to = r.target.position.clone().sub(r.pos);
+      r.to.copy(r.target.position);
       const step = Math.min(1150, 250 + r.age * 330) * dt;
       // Up first, then over.
       if (r.age < 1.2) r.pos.y += 260 * dt;
@@ -548,8 +700,12 @@ export class StrikeCommand {
       r.pos.lerpVectors(r.from, r.to, k);
       r.pos.y = r.from.y + (r.to.y - r.from.y) * k * k;
     }
+    if (fromBelow(r.kind) && r.kind !== 'torpedo' && r.prev.y < this.water && r.pos.y >= this.water) {
+      this.d.effects.waterSplash(new THREE.Vector3(r.pos.x, this.water, r.pos.z), r.kind === 'sealaunch' ? 46 : 24);
+      this.d.effects.launchBlast(r.pos);
+    }
     this.point(r);
-    if (r.plume) setPlume(r.plume, r.mesh, burning, r.age, r.pos.y);
+    if (r.plume) setPlume(r.plume, r.mesh, burning && r.pos.y > this.water, r.age, r.pos.y);
     if (r.stage) {
       // The empty stage tumbles away slowly.
       const back = r.pos.clone().sub(r.prev).normalize();
@@ -565,8 +721,9 @@ export class StrikeCommand {
   /** Burn-out: the rocket falls away and only the warheads, or the kill vehicle, fly on. */
   private separate(r: Round): void {
     r.stage = r.mesh;
-    r.mesh = r.kind === 'asat' ? createKillVehicle() : createWarheadBus();
+    r.mesh = r.kind === 'asat' ? createKillVehicle() : r.kind === 'satlaunch' ? createSatellite() : createWarheadBus();
     this.d.group.add(r.mesh);
+    if (r.kind === 'satlaunch') return this.d.pushRadio('SPACE COMMAND', `<< ${r.name}: burn-out. The new satellite is flying free. >>`, 'info', 'STRIKE');
     this.d.pushRadio(r.kind === 'asat' ? 'SPACE COMMAND' : 'STRATEGIC FORCE', r.hostile ? '<< Their missile is in space. >>' : `<< ${r.name}: burn-out. It is in space${r.kind === 'asat' ? ', kill vehicle is searching' : ', warheads are free'}. >>`, 'info', 'STRIKE');
   }
 
@@ -590,6 +747,14 @@ export class StrikeCommand {
     this.d.effects.missileTrail(r.prev, r.pos, r.age < 5 ? 2.4 : 0.8, !this.watched(r));
   }
 
+  /** A torpedo a few metres down. A line of bubbles is all that shows. */
+  private runIn(r: Round, u: number, dt: number): void {
+    r.pos.x = THREE.MathUtils.lerp(r.from.x, r.to.x, u);
+    r.pos.z = THREE.MathUtils.lerp(r.from.z, r.to.z, u);
+    r.pos.y = this.water - 4;
+    if (r.age % 0.1 < dt) this.d.effects.bubbles(new THREE.Vector3(r.pos.x, this.water + 0.4, r.pos.z));
+  }
+
   private flyBomber(r: Round, dt: number): void {
     const c = r.carrier!;
     c.pos.addScaledVector(c.dir, BOMBER_MPS * dt);
@@ -610,7 +775,7 @@ export class StrikeCommand {
     const way = r.pos.clone().sub(r.prev);
     if (r.stage && r.pos.y > 60000) {
       // Without air it holds its attitude: level, or up towards the satellite.
-      way.copy(r.to).sub(r.from).setY(0).normalize().setY(r.kind === 'asat' ? 1.1 : 0.12);
+      way.copy(r.to).sub(r.from).setY(0).normalize().setY(toOrbit(r.kind) ? 1.1 : 0.12);
     }
     if (way.lengthSq() > 1e-4) r.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), way.normalize());
   }
@@ -620,7 +785,21 @@ export class StrikeCommand {
     const unit = r.target.unit;
     r.outcome = 'hit';
     this.end(r, false);
-    if (r.hostile) return;
+    if (r.kind === 'satlaunch') {
+      const sat = this.d.space.satellites.find((s) => s.id === r.target.id);
+      if (sat) sat.deniedSec = 0;
+      this.d.score += 600;
+      this.d.pushRadio('SPACE COMMAND', `<< ${sat?.name ?? 'The satellite'} is in orbit and working. We can see again. (+600 PTS) >>`, 'kill', 'ORBITAL');
+      return;
+    }
+    if (r.kind === 'asat' && r.hostile) {
+      const sat = this.d.space.satellites.find((s) => s.id === r.target.id);
+      if (!sat) return;
+      sat.deniedSec = Infinity;
+      this.d.effects.skyFlash(r.pos);
+      this.d.pushRadio('SPACE CMD', `<< ${sat.name} is gone. ${this.enemy.costOf(sat.role)}. >>`, 'alert', 'ORBITAL');
+      return;
+    }
     if (r.kind === 'asat') {
       const sat = this.d.space.satellites.find((s) => s.id === r.target.id);
       if (sat) sat.deniedSec = Infinity;
@@ -630,26 +809,42 @@ export class StrikeCommand {
       return;
     }
     if (r.kind === 'longsam') {
-      if (unit?.alive && Math.random() < 0.74) this.d.damageVector(unit, spec.damage, this.playerPos, r.name, true);
+      if (r.target.round) this.meet(r, r.target.round);
+      else if (unit?.alive && Math.random() < 0.74) this.d.damageVector(unit, spec.damage, this.playerPos, r.name, true);
       else if (unit?.alive) this.d.pushRadio('AWACS SKY EYE', `<< ${r.name} missed ${unit.callsign}. >>`, 'info');
       this.d.spawnExplosion(r.pos, 14, this.eye ?? this.playerPos);
       return;
     }
     const label = spec.nuclear ? `${r.name} NUCLEAR WARHEAD` : r.kind === 'buster' ? `${r.name} PENETRATOR` : r.name;
     if (spec.nuclear) {
-      this.detonate(r.pos, spec.blastM, spec.damage, label, false);
+      this.detonate(r.pos, spec.blastM, spec.damage, label, r.hostile);
+      return;
+    }
+    if (r.kind === 'torpedo') {
+      // It goes off under the keel and lifts the ship on a column of water.
+      const at = new THREE.Vector3(r.pos.x, this.water, r.pos.z);
+      this.d.effects.waterSplash(at, 62);
+      this.d.effects.waterSplash(at, 34);
+      this.d.spawnExplosion(at.setY(this.water + 4), 30, this.eye ?? this.playerPos);
+      if (unit?.alive) this.d.damageVector(unit, spec.damage, this.playerPos, r.name, !r.hostile);
       return;
     }
     this.d.spawnExplosion(r.pos, r.kind === 'buster' ? 90 : r.kind === 'ballistic' ? 70 : 42, this.eye ?? this.playerPos);
     if (r.pos.y <= this.water + 3) this.d.effects.waterSplash(r.pos, 24);
     else {
       this.d.effects.groundBurst(r.pos, r.kind === 'buster' ? 75 : r.kind === 'ballistic' ? 56 : 34);
-      this.d.startFire(r.pos, r.kind === 'cruise' ? 1.6 : 2.4);
+      this.d.startFire(r.pos, fliesLow(r.kind) ? 1.6 : 2.4);
     }
     for (const v of [...this.d.vectors]) {
-      if (!v.alive || v.submerged || v.kind === 'decoy' || !(v.isGround || v.isNaval)) continue;
+      if (!v.alive || v.submerged || v.kind === 'decoy' || !(v.isGround || v.isNaval) || (r.hostile && v.faction === 'hostile')) continue;
       const m = v === unit ? 0 : Math.max(0, v.position.distanceTo(r.pos) - (v.hitRadiusM ?? 0));
       if (m < spec.blastM) this.d.damageVector(v, spec.damage * (1 - 0.75 * (m / spec.blastM)), this.playerPos, label, v.faction === 'hostile');
+    }
+    if (r.hostile) {
+      const m = this.playerPos.distanceTo(r.pos);
+      if (m < spec.blastM * 1.5) this.d.blastPlayer(m < spec.blastM * 0.6 ? 120 : 45);
+      this.d.pushRadio('STRIKE COMMAND', `<< ${r.name} hit ${r.target.label}. >>`, 'alert', 'STRIKE');
+      return;
     }
     if (unit?.alive) this.d.pushRadio('STRIKE COMMAND', `<< ${r.name} hit ${unit.typeLabel}. It is still standing, ${Math.max(1, Math.round((unit.hp / unit.maxHp) * 100))} percent. >>`, 'info', 'STRIKE');
   }
@@ -666,7 +861,7 @@ export class StrikeCommand {
     this.d.effects.groundZero(pos, reach);
     this.onNuclear?.(pos, reach);
     this.d.onExplosion?.(m * 0.12);
-    this.d.pushRadio('NATIONAL COMMAND', `<< Detonation confirmed. ${reach > 3000 ? 'Thermonuclear' : 'Nuclear'} strike on target. The blast wave is still moving. >>`, 'alert', 'NUCLEAR');
+    this.d.pushRadio('NATIONAL COMMAND', hostile ? '<< Nuclear detonation on our side. The blast wave is still moving. Keep away from it. >>' : `<< Detonation confirmed. ${reach > 3000 ? 'Thermonuclear' : 'Nuclear'} strike on target. The blast wave is still moving. >>`, 'alert', 'NUCLEAR');
   }
 
   private spreadShocks(dt: number, player: FlightState): void {
@@ -695,15 +890,49 @@ export class StrikeCommand {
     this.shocks = this.shocks.filter((s) => s.radius < s.reach * 4.2);
   }
 
+  /** One of our long-range interceptors reaches an enemy missile: one try. */
+  private meet(r: Round, prey: Round): void {
+    if (prey.dead) return;
+    if (Math.random() < (throughSpace(prey.kind) ? 0.35 : 0.72)) this.stopped(prey, r.name);
+    else this.d.pushRadio('AIR DEFENCE', `<< ${r.name} missed ${prey.name}! >>`, 'warn', 'ALLIED ADS');
+  }
+
+  /** An enemy missile destroyed on its way. */
+  private stopped(prey: Round, by: string): void {
+    this.d.spawnExplosion(prey.pos, 20, this.eye ?? this.playerPos);
+    this.d.score += STRIKES[prey.kind].nuclear ? 1500 : 400;
+    this.d.pushRadio('AIR DEFENCE', `<< ${by} destroyed ${prey.name} on its way to ${prey.target.label}. >>`, 'kill', 'ALLIED ADS');
+    this.end(prey, true);
+  }
+
+  /** Our own batteries and ships do the same for what is aimed at us. Each has one try at each missile. */
+  private shield(r: Round): void {
+    const chance = SHIELD[r.kind];
+    if (!chance || r.age < 4) return;
+    for (const v of this.d.vectors) {
+      const high = v.missileShield === 'high' || v.ncwNodeRole === 'friendly_sam' || (v.kind === 'sam' && !v.missileShield);
+      if (!v.alive || v.faction !== 'friendly' || r.tried.has(v.id) || (!high && v.missileShield !== 'low' && !(v.isNaval && v.depthM === undefined))) continue;
+      if (v.position.distanceTo(r.pos) > (fliesLow(r.kind) ? 8000 : high ? 18000 : 9000)) continue;
+      const sec = Math.min(this.etaOf(r) - 0.4, 1 + v.position.distanceTo(r.pos) / 1500);
+      if (sec < 0.7) continue;
+      r.tried.add(v.id);
+      const hits = Math.random() < chance;
+      if (hits) r.endsAt = Math.min(r.endsAt ?? Infinity, r.age + sec);
+      this.defenders.push({ from: v.position.clone(), pos: v.position.clone(), round: r, age: 0, sec, hits });
+      this.d.effects.launchBlast(v.position);
+    }
+  }
+
   /** Enemy batteries fire at what comes near them. Knocking them out first is what gets a strike through. */
   private defend(dt: number): void {
     for (const r of this.rounds) {
       const spec = STRIKES[r.kind];
+      if (r.hostile && !r.dead) this.shield(r);
       if (r.dead || r.hostile || r.age < 0 || spec.intercept <= 0 || (r.carrier?.released && !r.mesh)) continue;
       for (const v of this.d.vectors) {
         if (!v.alive || v.faction !== 'hostile' || (v.kind !== 'sam' && v.kind !== 'shorad') || r.tried.has(v.id)) continue;
         const m = v.position.distanceTo(r.pos);
-        const low = r.kind === 'cruise' || r.kind === 'antiship';
+        const low = fliesLow(r.kind);
         if (m > Math.min(this.d.getEffectiveAdsRangeM(v), low ? 7500 : 13000)) continue;
         r.tried.add(v.id);
         if (Math.random() > 0.8) continue;
@@ -722,6 +951,10 @@ export class StrikeCommand {
       this.d.spawnExplosion(i.pos, i.hits ? 24 : 10, this.playerPos);
       if (!i.hits) continue;
       const lost = i.round;
+      if (lost.hostile) {
+        this.stopped(lost, 'Air defence');
+        continue;
+      }
       const bomber = lost.carrier && !lost.carrier.released;
       this.d.pushRadio('STRIKE COMMAND', bomber ? '<< They hit our bomber! It is going down. Destroy those batteries before you call the next one. >>' : `<< ${lost.name} was shot down on the way to ${lost.target.label}. >>`, 'alert', 'STRIKE');
       if (bomber) {

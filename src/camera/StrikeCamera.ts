@@ -1,12 +1,14 @@
 import * as THREE from 'three';
+import { fliesLow, fromBelow, throughSpace, toOrbit } from '../combat/FlightProfile';
 import type { Round } from '../combat/StrikeCommand';
 import { STRIKES } from '../combat/StrikeCommand';
 
-type Shot = 'pad' | 'boost' | 'apart' | 'coast' | 'run' | 'bomber' | 'dive' | 'impact' | 'meet';
+type Shot = 'pad' | 'boost' | 'apart' | 'coast' | 'run' | 'bomber' | 'dive' | 'impact' | 'meet' | 'wake';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const v1 = new THREE.Vector3();
 const v2 = new THREE.Vector3();
+const v3 = new THREE.Vector3();
 
 /** Which picture tells the story best at this moment of the flight. */
 function shotFor(r: Round): Shot {
@@ -17,9 +19,14 @@ function shotFor(r: Round): Shot {
     case 'tactical':
       return t < 6.5 ? 'pad' : t < 17 ? 'boost' : left > 9 ? 'coast' : left > (r.kind === 'tactical' ? 4 : 2.6) ? 'dive' : 'impact';
     case 'strategic':
+    case 'sealaunch':
       return t < 7.5 ? 'pad' : t < 20 ? 'boost' : t < 29 ? 'apart' : left > 15 ? 'coast' : left > 5 ? 'dive' : 'impact';
     case 'asat':
       return t < 6.5 ? 'pad' : t < 15 ? 'boost' : left > 7 ? 'apart' : 'meet';
+    case 'satlaunch':
+      return t < 6.5 ? 'pad' : t < 15 ? 'boost' : left > 4 ? 'apart' : 'meet';
+    case 'torpedo':
+      return t < 5 ? 'pad' : left > 5 ? 'wake' : 'impact';
     case 'buster':
       return left > 23 ? 'bomber' : left > 3.4 ? 'dive' : 'impact';
     case 'longsam':
@@ -62,7 +69,7 @@ export class StrikeCamera {
     this.shot = shot;
     this.shotSec = 0;
     this.look.copy(r.pos);
-    if (shot === 'pad') this.standOff(r.from, r.kind === 'strategic' ? 210 : r.kind === 'asat' ? 130 : 95, r.kind === 'strategic' ? 38 : 2.5, r.to);
+    if (shot === 'pad') this.standOff(r.from, r.kind === 'strategic' ? 210 : r.kind === 'sealaunch' ? 170 : toOrbit(r.kind) ? 130 : r.kind === 'torpedo' ? 120 : 95, r.kind === 'strategic' ? 38 : r.kind === 'torpedo' ? 22 : fromBelow(r.kind) ? 7 : 2.5, r.to);
     if (shot === 'impact') {
       const spec = STRIKES[r.kind];
       if (spec.nuclear) this.standOff(r.to, spec.blastM * 1.8, spec.blastM * 0.3, r.from);
@@ -103,21 +110,25 @@ export class StrikeCamera {
     if (r.dead) {
       this.afterSec += dt;
       const nuclear = STRIKES[r.kind].nuclear && r.outcome === 'hit';
-      if (this.afterSec > (r.outcome === 'lost' ? 3 : nuclear ? 16 : r.kind === 'asat' ? 7 : 6)) return false;
+      if (this.afterSec > (r.outcome === 'lost' ? 3 : nuclear ? 16 : toOrbit(r.kind) ? 7 : 6)) return false;
     } else {
       const want = shotFor(r);
       if (want !== this.shot) this.cut(want);
       if (r.pos.distanceToSquared(r.prev) > 1e-3) this.way.copy(r.pos).sub(r.prev).normalize();
       this.last.copy(r.pos);
     }
-    const at = r.dead && r.kind !== 'buster' ? this.last : r.pos;
+    const at = r.dead && r.kind !== 'buster' ? this.last : v3.copy(r.pos);
+    // Under water there is nothing to see but the surface above it.
+    if (fromBelow(r.kind)) at.y = Math.max(at.y, this.ground(at.x, at.z) + 1);
+    // First the submarine itself, then what left it.
+    if (r.kind === 'torpedo' && this.shot === 'pad' && r.age < 3) at.set(r.from.x, this.ground(r.from.x, r.from.z) + 2, r.from.z);
     const side = v1.crossVectors(this.way, UP);
     if (side.lengthSq() < 0.02) side.set(1, 0, 0);
     side.normalize();
     const over = v2.crossVectors(side, this.way).normalize();
     const cam = camera.position;
     let fov = 46;
-    const big = r.kind === 'strategic' ? 2.3 : r.kind === 'cruise' || r.kind === 'antiship' || r.kind === 'longsam' ? 0.75 : 1;
+    const big = r.kind === 'strategic' ? 2.3 : r.kind === 'sealaunch' ? 1.4 : fliesLow(r.kind) || r.kind === 'longsam' ? 0.75 : 1;
     const drift = this.shotSec;
 
     if (r.dead && r.outcome === 'lost') {
@@ -127,7 +138,7 @@ export class StrikeCamera {
     } else if (this.shot === 'pad') {
       cam.copy(this.spot);
       this.look.lerp(at, 1 - Math.exp(-16 * dt));
-      fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan((34 * big) / Math.max(20, cam.distanceTo(at)))), 5, 58);
+      fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(((r.kind === 'torpedo' ? 60 : 34) * big) / Math.max(20, cam.distanceTo(at)))), 5, 58);
       // However fast it climbs, it stays in the picture.
       const most = cam.distanceTo(at) * Math.tan(THREE.MathUtils.degToRad(fov * 0.26));
       const off = this.look.distanceTo(at);
@@ -151,7 +162,7 @@ export class StrikeCamera {
       const flat = v2.copy(r.to).sub(r.from).setY(0).normalize();
       const off = new THREE.Vector3(-flat.z, 0, flat.x);
       const a = 0.35 + drift * 0.045;
-      const s = r.kind === 'strategic' ? 19 : 19;
+      const s = 19;
       cam.copy(at).addScaledVector(flat, -s * Math.cos(a)).addScaledVector(off, s * Math.sin(a)).addScaledVector(UP, s * 0.36);
       this.look.copy(at).addScaledVector(flat, 3).addScaledVector(UP, 2.5);
       fov = 48;
@@ -160,6 +171,11 @@ export class StrikeCamera {
       cam.copy(at).addScaledVector(this.way, -s).addScaledVector(side, s * (0.55 * Math.sin(0.6 + drift * 0.16))).addScaledVector(UP, s * 0.3);
       this.look.copy(at).addScaledVector(this.way, 4);
       fov = 58;
+    } else if (this.shot === 'wake') {
+      // Low over the sea behind the line of bubbles, with the target ahead.
+      cam.copy(at).addScaledVector(v2.copy(r.to).sub(r.from).setY(0).normalize(), -62).addScaledVector(side, 16 * Math.sin(0.5 + drift * 0.1)).addScaledVector(UP, 17);
+      this.look.copy(at).addScaledVector(v2, 60);
+      fov = 48;
     } else if (this.shot === 'bomber') {
       const c = r.carrier;
       const p = c ? c.pos : at;
@@ -170,7 +186,7 @@ export class StrikeCamera {
       this.look.copy(p);
       fov = 44;
     } else if (this.shot === 'dive') {
-      const s = r.kind === 'strategic' ? 20 : 13;
+      const s = throughSpace(r.kind) ? 20 : 13;
       cam.copy(at).addScaledVector(this.way, -s).addScaledVector(over, s * 0.3).addScaledVector(side, s * 0.16);
       this.look.copy(at).addScaledVector(this.way, s * 0.5);
       fov = 54;
@@ -185,7 +201,7 @@ export class StrikeCamera {
       const aim = v1.copy(r.to);
       if (!r.dead) aim.lerp(at, 0.35);
       else if (nuclear) aim.y += STRIKES[r.kind].blastM * 0.42 * Math.min(1, this.afterSec / 7);
-      else aim.y += 25;
+      else aim.y += r.kind === 'torpedo' ? 45 : 25;
       this.look.lerp(aim, 1 - Math.exp(-4 * dt));
       fov = nuclear ? 56 : 46;
     }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { arcPoint, BURN_SEC, isArc, phaseName } from '../combat/FlightProfile';
+import { arcPoint, BURN_SEC, fliesLow, isArc, phaseName, throughSpace, toOrbit } from '../combat/FlightProfile';
 import type { Round } from '../combat/StrikeCommand';
 import { STRIKES } from '../combat/StrikeCommand';
 import type { TacticalDirector } from '../combat/TacticalDirector';
@@ -19,11 +19,11 @@ export const kmText = (m: number): string => (m < 9950 ? (m / 1000).toFixed(1) :
 
 /** Speed as a real weapon of this class would show it: the game runs long flights faster than life. */
 export function speedMps(r: Round): number {
-  const real = r.kind === 'strategic' ? 7000 : r.kind === 'asat' ? 4500 : r.kind === 'ballistic' || r.kind === 'tactical' ? 2100 : r.kind === 'longsam' ? 1500 : 900;
+  const real = throughSpace(r.kind) ? 7000 : toOrbit(r.kind) ? 4500 : r.kind === 'torpedo' ? 26 : r.kind === 'ballistic' || r.kind === 'tactical' ? 2100 : r.kind === 'longsam' ? 1500 : 900;
   return Math.min(real, r.speed);
 }
 
-const overTime = (r: Round): boolean => r.kind === 'strategic' || r.kind === 'asat';
+const overTime = (r: Round): boolean => throughSpace(r.kind) || toOrbit(r.kind);
 
 /** The side view of a strike: ground, planned path, how far it has come, and where enemy batteries can reach it. */
 export class ProfilePlot {
@@ -48,6 +48,7 @@ export class ProfilePlot {
         const k = Math.max(0, (u - 1 + fall) / fall);
         path.push([u * flatM, r.from.y + (r.to.y - r.from.y) * k * k]);
       } else if (r.kind === 'longsam') path.push([u * flatM, THREE.MathUtils.lerp(r.from.y, r.to.y, u)]);
+      else if (r.kind === 'torpedo') path.push([u * flatM, r.to.y - 4]);
       else path.push([u * flatM, u < 0.02 ? THREE.MathUtils.lerp(r.from.y, r.from.y + 260, u / 0.02) : Math.max(...[0, 0.03, 0.06].map((a) => (u + a > 1 ? r.to.y : at(u + a)))) + 75 * (1 - Math.max(0, (u - 0.97) / 0.03))]);
     }
     const made = { flatM, land, path, topM: Math.max(...path.map((q) => q[1])) };
@@ -73,7 +74,7 @@ export class ProfilePlot {
 
     // Where enemy batteries can reach the path.
     if (STRIKES[r.kind].intercept > 0 && !r.hostile) {
-      const lowFlier = r.kind === 'cruise' || r.kind === 'antiship';
+      const lowFlier = fliesLow(r.kind);
       ctx.fillStyle = 'rgba(255, 90, 99, 0.16)';
       for (let i = 0; i < plan.path.length; i += 2) {
         const [gone, up] = plan.path[i];
@@ -124,12 +125,12 @@ export class ProfilePlot {
         ctx.textAlign = right ? 'left' : 'right';
         ctx.fillText(text, mx + (right ? 8 : -8), Math.max(y + 13, my + 4));
       };
-      if (isArc(r.kind)) mark(BURN_SEC[r.kind], r.kind === 'strategic' || r.kind === 'asat' ? 'STAGE SEPARATION' : 'BURN-OUT');
-      if (r.kind === 'strategic') {
+      if (isArc(r.kind)) mark(BURN_SEC[r.kind], overTime(r) ? 'STAGE SEPARATION' : 'BURN-OUT');
+      if (throughSpace(r.kind)) {
         mark(33, `HIGHEST POINT ${kmText(plan.topM)} KM`);
         mark(47, 'RE-ENTRY');
       } else if (r.kind === 'ballistic' || r.kind === 'tactical') mark(r.totalSec * 0.565, `HIGHEST POINT ${kmText(plan.topM)} KM`);
-      else if (r.kind === 'asat') mark(r.totalSec, `ORBIT ${kmText(plan.topM)} KM`);
+      else if (toOrbit(r.kind)) mark(r.totalSec, `ORBIT ${kmText(plan.topM)} KM`);
       // Space begins at 100 km.
       if (plan.topM > 110000) {
         ctx.strokeStyle = 'rgba(143, 216, 255, 0.4)';
@@ -154,7 +155,7 @@ export class ProfilePlot {
   }
 
   public phase(r: Round): string {
-    if (r.dead) return r.outcome === 'lost' ? 'SHOT DOWN' : STRIKES[r.kind].nuclear ? 'DETONATION' : r.kind === 'asat' ? 'SATELLITE DESTROYED' : 'IMPACT';
+    if (r.dead) return r.outcome === 'lost' ? 'SHOT DOWN' : STRIKES[r.kind].nuclear ? 'DETONATION' : r.kind === 'asat' ? 'SATELLITE DESTROYED' : r.kind === 'satlaunch' ? 'IN ORBIT' : 'IMPACT';
     return phaseName(r.kind, r.age, r.totalSec);
   }
 }

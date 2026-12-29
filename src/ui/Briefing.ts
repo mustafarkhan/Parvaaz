@@ -1,4 +1,5 @@
 import { NUCLEAR_LEVELS, STRIKE_IDS, STRIKES } from '../combat/StrikeCommand';
+import { SHOW_MODES, type ShowMode } from '../camera/StrikeShow';
 import type { TacticalDirector } from '../combat/TacticalDirector';
 import { MissionBriefing, MissionScenario, NuclearLevel, WarForceCounts } from '../types/sim';
 import type { BattleLayout } from '../world/BattleLayout';
@@ -95,6 +96,24 @@ export function bindNuclearChoice(choose: (level: NuclearLevel) => void): void {
       pill.textContent = NUCLEAR_LEVELS[id].label;
       pill.title = NUCLEAR_LEVELS[id].summary;
       pill.addEventListener('click', () => choose(id));
+      return pill;
+    })
+  );
+}
+
+/** Which strikes the camera shows by itself. */
+export function bindShowChoice(choose: (mode: ShowMode) => void, now: ShowMode): void {
+  const row = el('show-pills');
+  row.replaceChildren(
+    ...(Object.keys(SHOW_MODES) as ShowMode[]).map((id) => {
+      const pill = document.createElement('button');
+      pill.className = id === now ? 'ac-pill active' : 'ac-pill';
+      pill.textContent = SHOW_MODES[id].label;
+      pill.title = SHOW_MODES[id].summary;
+      pill.addEventListener('click', () => {
+        for (const p of row.children) p.classList.toggle('active', p === pill);
+        choose(id);
+      });
       return pill;
     })
   );

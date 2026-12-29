@@ -27,6 +27,8 @@ export interface BattleLayout {
   distanceM: number;
   /** Where the enemy's land and sea forces are measured from, as a distance from home along the axis. */
   frontM: number;
+  /** Open sea for submarines and fleets. */
+  sea: boolean;
 }
 
 type Height = (x: number, z: number) => number;
@@ -82,6 +84,7 @@ export function battleLayout(id: TheaterId, height: Height, waterLevelM: number,
     home, homeBase, homeName: r.homeName, carrier, enemyBase, enemyName: r.enemyName,
     sites: findSites(height, waterLevelM, enemyBase),
     axisDeg: ((Math.atan2(dx, -dz) / DEG) + 360) % 360, distanceM, frontM: distanceM - r.enemyDepthM,
+    sea: id === 'pacific' || id === 'sircreek',
   };
 }
 

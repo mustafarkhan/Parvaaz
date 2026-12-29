@@ -19,6 +19,9 @@ import { DitheringEffect, LensFlareEffect } from '@takram/three-geospatial-effec
 import { F22Model } from './aircraft/F22Model';
 import { JetSoundEngine } from './audio/JetSoundEngine';
 import { StrikeCamera } from './camera/StrikeCamera';
+import { SHOW_MODES, ShowMode, StrikeShow } from './camera/StrikeShow';
+import { throughSpace, toOrbit } from './combat/FlightProfile';
+import type { Round } from './combat/StrikeCommand';
 import { SpaceView } from './world/SpaceView';
 import { FlightCameraRig } from './camera/FlightCameraRig';
 import { MISSION_SCENARIOS, TacticalDirector } from './combat/TacticalDirector';
@@ -38,7 +41,7 @@ import { isWarTheater } from './world/BattleLayout';
 import { daylight, sunward } from './world/Conditions';
 import { TheatreMap } from './ui/TheatreMap';
 import { HudRenderer } from './ui/HudRenderer';
-import { bindNuclearChoice } from './ui/Briefing';
+import { bindNuclearChoice, bindShowChoice } from './ui/Briefing';
 import { TacticalMapModal } from './ui/TacticalMapModal';
 import { TheaterWorld } from './world/TheaterWorld';
 
@@ -106,6 +109,9 @@ class AlpineRaptorEngine {
   private readonly aircraftMesh: F22Model;
   private readonly cameraRig: FlightCameraRig;
   private readonly strikeCam: StrikeCamera;
+  private readonly show = new StrikeShow();
+  /** The pilot has seen enough of a lost mission. */
+  private skipEnding = false;
   private readonly spaceView = new SpaceView();
   private readonly inputs: InputController;
   private readonly sound: JetSoundEngine;
@@ -409,6 +415,8 @@ class AlpineRaptorEngine {
       if (!arrived) return;
       this.loadTheaterAndSortie(theaterId, scenarioId);
     });
+    if (this.strikeCam.round) this.leaveStrike();
+    this.show.reset();
     const { pos: spawnPos, headingDeg } = this.airStart();
 
     const forces = [scenario?.forces, ...(scenario?.goal?.stages ?? []).map((s) => s.forces)];
@@ -484,7 +492,7 @@ class AlpineRaptorEngine {
 
     this.inputs.onToggleStrikeCam = () => this.watchStrike();
     this.inputs.onToggleCamera = () => {
-      if (this.strikeCam.round) return this.leaveStrike();
+      if (this.strikeCam.round) return this.leaveStrike(true);
       const mode = this.cameraRig.cycleMode();
       const sel = document.getElementById('select-camera-mode') as HTMLSelectElement | null;
       if (sel) sel.value = mode;
@@ -567,7 +575,6 @@ class AlpineRaptorEngine {
     };
     this.inputs.onLaunchStrike = () => {
       const r = this.combat.strikes.launch();
-      if (r === 'launched' && !this.strikeCam.round && this.safeToWatch()) this.watchStrike();
       this.sound.playAvionicsBeep(r === 'launched' ? 920 : r === 'confirm' ? 760 : 300, r === 'confirm' ? 0.35 : 0.12, 0.05);
     };
     this.inputs.onCameraWheel = (steps) => this.cameraRig.zoomBy(steps);
@@ -611,11 +618,18 @@ class AlpineRaptorEngine {
       const sortie = ++this.sortieSeq;
       const { side, activeScenario, missionLost } = this.combat;
       if (missionLost && isWarSide(side)) this.war.record(side, activeScenario.id, false);
-      setTimeout(() => {
+      this.skipEnding = false;
+      const again = (): void => {
         if (sortie !== this.sortieSeq) return;
+        // A lost countdown is shown to its end, unless the pilot has seen enough.
+        if (this.combat.missionLost && !this.combat.playerDown && !this.skipEnding && (this.strikeCam.round || this.ending())) {
+          setTimeout(again, 400);
+          return;
+        }
         if (this.combat.missionLost) this.loadTheaterAndSortie(this.world.currentTheater.id, this.combat.activeScenario.id);
         else this.respawnPlayer();
-      }, 6500);
+      };
+      setTimeout(again, 6500);
     };
 
     this.inputs.onAwacsCommand = (cmd) => {
@@ -767,6 +781,22 @@ class AlpineRaptorEngine {
       this.sound.playAvionicsBeep(level === 'briefed' ? 640 : 420, 0.08, 0.03);
     });
 
+    try {
+      const kept = localStorage.getItem('parvaaz.strikeShow');
+      if (kept && kept in SHOW_MODES) this.show.mode = kept as ShowMode;
+    } catch {
+      // Private browsing.
+    }
+    bindShowChoice((mode) => {
+      this.show.mode = mode;
+      try {
+        localStorage.setItem('parvaaz.strikeShow', mode);
+      } catch {
+        // Private browsing: the choice lasts for this visit only.
+      }
+      this.sound.playAvionicsBeep(640, 0.05, 0.03);
+    }, this.show.mode);
+
     this.tacticalModal.onSelectQuality = (tier) => {
       this.applyGraphicsQuality(tier);
     };
@@ -794,24 +824,38 @@ class AlpineRaptorEngine {
   /** Why time may not run faster right now, or null if it may. */
   /** Looks through the strike camera at the newest strike in the air, or at the enemy's own missile. */
   private watchStrike(): void {
-    if (this.strikeCam.round) return this.leaveStrike();
-    const flying = this.combat.strikes.rounds.filter((r) => !r.dead);
-    const r = [...flying].reverse().find((q) => !q.hostile && q.age >= 0) ?? flying.find((q) => !q.hostile) ?? flying[0];
+    if (this.strikeCam.round) return this.leaveStrike(true);
+    const flying = [...this.show.shadows, ...this.combat.strikes.rounds].filter((r) => !r.dead);
+    const r = [...flying].reverse().find((q) => !q.hostile && q.age >= 0) ?? flying.find((q) => !q.hostile) ?? flying.at(-1);
     if (!r) {
       this.combat.pushRadio('STRIKE COMMAND', '<< No strike in the air to watch. Order one with [0]. >>', 'info', 'STRIKE');
       return;
     }
+    this.watchRound(r);
+  }
+
+  /** Their missile on its way to our base after a lost countdown. */
+  private ending(): Round | undefined {
+    return this.combat.strikes.rounds.find((r) => r.hostile && !r.dead && r.target.id === 'home' && throughSpace(r.kind));
+  }
+
+  private watchRound(r: Round): void {
     if (this.combat.showFullBattlespaceMap) this.inputs.onToggleBattlespaceMap?.();
+    this.spaceView.clear();
     this.strikeCam.watch(r);
     if (r.kind === 'asat') this.spaceView.place(r.to);
-    if (r.kind === 'asat' || r.kind === 'strategic') this.spaceView.prepare(this.world.currentTheater.id, this.world.season === 'winter');
+    if (toOrbit(r.kind) || throughSpace(r.kind)) this.spaceView.prepare(this.world.currentTheater.id, this.world.season === 'winter');
     document.body.classList.add('watching');
     this.cameraRig.setMode('strike');
     this.inputs.releaseFlightLock();
     document.getElementById('flight-hint')?.classList.add('hidden');
   }
 
-  private leaveStrike(): void {
+  private leaveStrike(byPilot = false): void {
+    if (byPilot) {
+      this.show.touch();
+      this.skipEnding = true;
+    }
     this.strikeCam.stop();
     document.body.classList.remove('watching');
     this.scene.environmentIntensity = this.world.reflections;
@@ -829,7 +873,7 @@ class AlpineRaptorEngine {
     const s = this.flight.state;
     if (this.combat.playerDown || this.combat.getIncomingMissilesOnPlayer().length) return false;
     if (s.onGround) return s.velocity.length() < 3;
-    return s.altitudeAglM > 350 && (this.combat.threat?.distM ?? Infinity) > 15000;
+    return s.altitudeAglM > 250 && (this.combat.threat?.distM ?? Infinity) > 10000;
   }
 
   private noFastForward(): string | null {
@@ -884,10 +928,11 @@ class AlpineRaptorEngine {
     // The jet flies itself behind the briefing screen, and while the pilot reads the theatre map.
     const s = this.flight.state;
     if (this.strikeCam.round && !inHangar) {
-      const danger = this.combat.playerDown || this.combat.missionLost || this.combat.getIncomingMissilesOnPlayer().length > 0;
+      const danger = this.combat.playerDown || (!this.combat.missionLost && this.combat.getIncomingMissilesOnPlayer().length > 0);
       if (danger) this.combat.pushRadio('FLIGHT', '<< Back in your jet: you are under attack! >>', 'alert');
-      if (danger || ctrl.pitch || ctrl.roll || ctrl.launchMissilePressed) this.leaveStrike();
-    }
+      const hands = Boolean(ctrl.pitch || ctrl.roll || ctrl.launchMissilePressed);
+      if (danger || hands) this.leaveStrike(hands);
+    } else if (ctrl.fireGun || ctrl.launchMissilePressed || Math.abs(s.gLoad) > 3.5) this.show.touch();
     const handsOff = !inHangar && (this.combat.showFullBattlespaceMap || this.strikeCam.round !== null) && !s.onGround && !ctrl.pitch && !ctrl.roll;
     const climb = s.altitudeAglM < 900 ? 9 : 0;
     const activeCtrl =
@@ -938,6 +983,12 @@ class AlpineRaptorEngine {
         );
         this.cyber.step(dt, s);
       }
+      this.show.track(this.combat.munitions, this.combat.vectors, this.combat.strikes.heightAt, dt * this.warp);
+      const over = this.combat.missionLost && !this.combat.playerDown && !this.skipEnding && this.ending() !== undefined;
+      const cue = this.show.cue(this.combat.strikes.rounds, this.strikeCam.round, over || (!this.combat.showFullBattlespaceMap && this.safeToWatch()));
+      if (cue === 'leave' && !over) this.leaveStrike();
+      else if (cue && cue !== 'leave') this.watchRound(cue.watch);
+      else if (over && !this.strikeCam.round) this.watchRound(this.ending()!);
     }
     this.cyberPanel.update(this.cyber, s, !inHangar && !this.inputs.isMapOpen && !this.strikeCam.round);
     this.aircraftMesh.setGear(s.gearDown);
@@ -965,6 +1016,7 @@ class AlpineRaptorEngine {
         const r = this.strikeCam.round;
         if (this.strikeCam.update(dt * this.warp, this.cameraRig.camera, this.elapsedSec)) {
           this.combat.strikes.eye = this.strikeCam.eye;
+          if (r.kind === 'satlaunch' && r.outcome === 'hit' && this.strikeCam.afterSec <= dt * this.warp) this.spaceView.place(r.to);
           if (r.kind === 'asat' && r.outcome === 'hit') this.spaceView.breakUp(r.pos.clone().sub(r.prev).normalize());
           this.spaceView.update(dt * this.warp, this.cameraRig.camera, this.world.currentTheater.id, this.world.season === 'winter', this.world.cloudCoverage, this.elapsedSec);
           this.world.starsInSpace = this.spaceView.stars.value;

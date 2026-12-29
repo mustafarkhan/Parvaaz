@@ -26,11 +26,19 @@ function along(keys: Keys, t: number): number {
 }
 
 /** Missiles that leave the ground straight up and follow a fixed path. */
-export type ArcKind = 'ballistic' | 'tactical' | 'strategic' | 'asat';
-export const isArc = (k: StrikeId): k is ArcKind => k === 'ballistic' || k === 'tactical' || k === 'strategic' || k === 'asat';
+export type ArcKind = 'ballistic' | 'tactical' | 'strategic' | 'asat' | 'sealaunch' | 'satlaunch';
+export const isArc = (k: StrikeId): k is ArcKind => k === 'ballistic' || k === 'tactical' || toOrbit(k) || throughSpace(k);
+/** Ends in orbit: at a satellite, or as one. */
+export const toOrbit = (k: StrikeId): k is 'asat' | 'satlaunch' => k === 'asat' || k === 'satlaunch';
+/** A warhead that leaves the air and comes back. */
+export const throughSpace = (k: StrikeId): k is 'strategic' | 'sealaunch' => k === 'strategic' || k === 'sealaunch';
+/** Flies low over land and sea on wings. */
+export const fliesLow = (k: StrikeId): k is 'cruise' | 'antiship' | 'subcruise' => k === 'cruise' || k === 'antiship' || k === 'subcruise';
+/** Starts from a submarine. */
+export const fromBelow = (k: StrikeId): k is 'subcruise' | 'torpedo' | 'sealaunch' => k === 'subcruise' || k === 'torpedo' || k === 'sealaunch';
 
 /** Seconds until the rocket motor burns out, and until the last stage falls away in space. */
-export const BURN_SEC: Record<ArcKind, number> = { ballistic: 12, tactical: 12, strategic: 20, asat: 15 };
+export const BURN_SEC: Record<ArcKind, number> = { ballistic: 12, tactical: 12, strategic: 20, asat: 15, sealaunch: 20, satlaunch: 15 };
 /** Where the satellites are. */
 export const ORBIT_M = 250000;
 export const STRATEGIC_SEC = 62;
@@ -41,7 +49,7 @@ const BACK_M = 105000 / STRATEGIC_SEC;
 const DOWN_M = 175000 / STRATEGIC_SEC;
 
 export function apexM(kind: ArcKind, flatM: number): number {
-  return kind === 'asat' ? ORBIT_M : kind === 'strategic' ? 330000 : Math.min(26000, Math.max(9000, flatM * 0.4));
+  return toOrbit(kind) ? ORBIT_M : throughSpace(kind) ? 330000 : Math.min(26000, Math.max(9000, flatM * 0.4));
 }
 
 /** Position on the way from the launcher to the target, `t` seconds after launch. */
@@ -60,7 +68,7 @@ export function arcPoint(kind: ArcKind, from: THREE.Vector3, to: THREE.Vector3, 
     // It leaves straight up and tips over towards the target.
     gone = w * (1 - (1 - u) ** 2) * flat;
     up = 4 * apexM(kind, flat) * w * (1 - w) + from.y * (1 - w) + to.y * w;
-  } else if (kind === 'asat') {
+  } else if (toOrbit(kind)) {
     gone = along([[0, 0], [6, 60], [12, 2200], [18, 10000], [sec, flat]], t);
     up = from.y + along([[0, 0], [2, 60], [6, 1500], [12, 13000], [18, 60000], [26, 165000], [sec, to.y - from.y]], t);
   } else {
@@ -87,6 +95,14 @@ export function phaseName(kind: StrikeId, t: number, sec: number): string {
       return t < 4 ? 'LAUNCH' : t < BURN_SEC[kind] ? 'BOOST' : left > 12 ? 'MIDCOURSE' : 'TERMINAL DIVE';
     case 'strategic':
       return t < 6 ? 'LAUNCH' : t < 20 ? 'BOOST' : t < 26 ? 'STAGE SEPARATION' : left > REENTRY_SEC ? 'MIDCOURSE, IN SPACE' : 'RE-ENTRY';
+    case 'sealaunch':
+      return t < 2 ? 'LEAVING THE WATER' : t < 6 ? 'LAUNCH' : t < 20 ? 'BOOST' : t < 26 ? 'STAGE SEPARATION' : left > REENTRY_SEC ? 'MIDCOURSE, IN SPACE' : 'RE-ENTRY';
+    case 'satlaunch':
+      return t < 5 ? 'LAUNCH' : t < BURN_SEC.satlaunch ? 'BOOST' : left > 5 ? 'COASTING TO ORBIT' : 'ENTERING ORBIT';
+    case 'torpedo':
+      return t < 5 ? 'TORPEDO AWAY' : left > 8 ? 'RUNNING IN' : 'FINAL RUN';
+    case 'subcruise':
+      return t < 2 ? 'LEAVING THE WATER' : t < 6 ? 'BOOST' : left > 6 ? 'LOW CRUISE' : 'TERMINAL';
     case 'asat':
       return t < 5 ? 'LAUNCH' : t < BURN_SEC.asat ? 'BOOST' : left > 7 ? 'KILL VEHICLE COASTING' : 'INTERCEPT';
     case 'buster':

@@ -85,7 +85,7 @@ const PREFER: Partial<Record<string, StrikeId[]>> = {
   command: ['buster', 'ballistic', 'cruise'],
   silo: ['buster', 'ballistic', 'cruise'],
 };
-const USUAL: StrikeId[] = ['cruise', 'ballistic', 'antiship', 'longsam', 'asat', 'buster'];
+const USUAL: StrikeId[] = ['cruise', 'subcruise', 'ballistic', 'antiship', 'torpedo', 'longsam', 'asat', 'buster'];
 
 /** Both sides as networks: who tells whom what, and which connections are broken. */
 export class BattleNetwork {
@@ -177,6 +177,6 @@ export class BattleNetwork {
   public weaponFor(node: NetNode): StrikeId | null {
     if (!node.aimId) return null;
     const s = this.d.strikes;
-    return [...(PREFER[node.id] ?? []), ...USUAL].find((k) => s.stock[k] > 0 && (k !== 'cruise' || node.id !== 'underground') && s.targets(k).some((t) => t.id === node.aimId)) ?? null;
+    return [...(PREFER[node.id] ?? []), ...USUAL].find((k) => s.stock[k] > 0 && ((k !== 'cruise' && k !== 'subcruise') || node.id !== 'underground') && s.targets(k).some((t) => t.id === node.aimId)) ?? null;
   }
 }

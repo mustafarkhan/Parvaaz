@@ -63,7 +63,7 @@ export type TimeId = 'dawn' | 'day' | 'golden' | 'dusk' | 'night';
 export type SeasonId = 'spring' | 'summer' | 'autumn' | 'winter';
 export type WeatherId = 'clear' | 'fair' | 'overcast' | 'storm' | 'fog';
 /** Strikes called in from the rest of the forces. */
-export type StrikeId = 'cruise' | 'ballistic' | 'buster' | 'antiship' | 'longsam' | 'asat' | 'tactical' | 'strategic';
+export type StrikeId = 'cruise' | 'ballistic' | 'buster' | 'antiship' | 'longsam' | 'asat' | 'tactical' | 'strategic' | 'subcruise' | 'torpedo' | 'sealaunch' | 'satlaunch';
 
 /** Nuclear weapons a player takes into a mission, on top of what its briefing releases. */
 export type NuclearLevel = 'briefed' | 'tactical' | 'strategic' | 'massive';
@@ -422,6 +422,19 @@ export interface MissionStage extends ForcePlan {
   targets: GoalTarget[];
 }
 
+/** A strike the enemy calls in at a set time. */
+export interface EnemyStrikePlan {
+  kind: StrikeId;
+  /** Seconds after the phase begins, then the pause between further ones. */
+  atSec: number;
+  everySec?: number;
+  count?: number;
+  /** Phase of the mission it belongs to. 0 is the opening one. */
+  stage?: number;
+  /** With every one of these destroyed it does not come. */
+  stop?: StructureType | 'ballistic' | 'submarine' | 'ship';
+}
+
 export interface MissionBriefing {
   situation: string;
   /** What to do, in order. */
@@ -473,6 +486,7 @@ export interface MissionScenario {
   start?: StartId;
   /** Strikes the player may call in. Kinds left out keep their usual number; nuclear ones are only given here. */
   strikes?: Partial<Record<StrikeId, number>>;
+  enemyStrikes?: EnemyStrikePlan[];
   /** The enemy fires this many seconds in, unless the building named here has fallen. That loses the mission. */
   countdown?: { sec: number; stop: StructureType; text: string };
   /** Belongs to the India v Pakistan war, and is offered only there. */

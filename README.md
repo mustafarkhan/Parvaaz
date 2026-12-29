@@ -51,10 +51,19 @@ Time of day (dawn, day, golden hour, dusk, night) and weather (clear, fair, over
 A war of its own, chosen in the hangar and playable from either country. It is fiction; the ground is real.
 
 - **Four fronts**, 64 km across, from open data: the Line of Control at Poonch, the plain between Sialkot and Jammu, the Thar desert at Longewala, and the coast at Sir Creek.
-- **Ten missions** across army, air force, navy, space and cyber. The war room shows them on a map of the subcontinent. Winning a domain helps in every later mission, a defeat brings one more enemy fighter, and three domains open the last battle. Each country's war is saved in the browser.
+- **Sixteen missions** across army, air force, navy, space and cyber, two of them with nuclear weapons. The war room shows them on a map of the subcontinent. Winning a domain helps in every later mission, a defeat brings one more enemy fighter, and three domains open the last battle. Each country's war is saved in the browser.
 - **Cyber cell:** `-` chooses an attack and `=` starts it, or throws out an intruder. It can cut the command network, blind radars, jam a satellite or wreck a building from within 22 km. Every attack raises the trace, and at 100 the cell is locked out for a while.
 
+- **Forces of both sides:** ballistic missile launchers (Prithvi, Pralay, Agni-P, Shaurya; Fatah, Ghaznavi, Nasr, Shaheen, Ababeel), layered air defence, armour, submarines and satellites. The names come from open sources; numbers, ranges and speeds are made up for the game. Two weapons are pure fiction, so that both sides can fight everywhere: Pakistan's anti-satellite missile and its submarine-launched ballistic missile.
+- **Nuclear weapons are answered.** 45 seconds after yours, theirs leaves the silo or a launcher, unless you destroyed it first.
+
 The missions are in `src/combat/IndoPakMissions.ts`, the running war in `src/combat/IndoPakWar.ts` and the cyber cell in `src/combat/CyberOps.ts`. Borders come from Natural Earth and show who runs a place today; they take no side in any claim.
+
+### Strikes, and watching them
+
+`8` chooses a strike, `9` its target and `0` orders it: cruise, ballistic and anti-ship missiles, bombers, long-range interceptors, anti-satellite missiles and replacement satellites, and from submarines torpedoes, cruise missiles and nuclear missiles. Nuclear strikes ask twice.
+
+The enemy calls in strikes too. Your batteries and ships try to stop them, and an incoming missile is the first target of your interceptors. The strike camera shows the launch and the impact of every strike, on both sides, whenever your jet is safe; the stick or `L` brings you back. **STRIKE CAMERA** in the hangar limits it to your own strikes or switches it off. See `src/combat/StrikeCommand.ts`, `src/combat/EnemyStrikes.ts` and `src/camera/StrikeShow.ts`.
 
 ### War on land, at sea and under it
 

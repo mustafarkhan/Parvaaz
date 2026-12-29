@@ -4,6 +4,7 @@ import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { WORLD_MISSIONS as MISSION_SCENARIOS } from '../src/combat/Missions';
 import { STRIKE_IDS, STRIKES } from '../src/combat/StrikeCommand';
+import { fromBelow } from '../src/combat/FlightProfile';
 import { TacticalDirector } from '../src/combat/TacticalDirector';
 import { F22FlightModel } from '../src/physics/F22FlightModel';
 import { BLOC_IDS, BLOCS } from '../src/combat/Blocs';
@@ -54,7 +55,7 @@ const order = (d: TacticalDirector, k: StrikeId): string => {
 console.log('Every weapon');
 {
   const { d, run } = make(alps, 'free_mach_run');
-  check(STRIKE_IDS.every((k) => d.strikes.stock[k] > 0), 'Free flight has every strike to try', STRIKE_IDS.length);
+  check(STRIKE_IDS.every((k) => d.strikes.stock[k] > 0 || fromBelow(k)), 'Free flight has every strike to try', STRIKE_IDS.length);
   for (const [k, type] of [['cruise', 'command'], ['ballistic', 'power'], ['buster', 'underground']] as const) {
     const goal = d.vectors.find((v) => v.structure === type)!;
     const hp = goal.hp;
