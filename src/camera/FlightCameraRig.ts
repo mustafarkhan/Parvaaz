@@ -111,13 +111,15 @@ export class FlightCameraRig {
     this.initialized = false;
   }
 
-  /** Where an outside view wants to look: along the nose, or most of the way to the mouse aim point. */
+  /** Where an outside view wants to look: along the nose, or part of the way to the mouse aim point. */
   private outsideView(dt: number, state: FlightState, aim: THREE.Vector3 | null, rate: number): void {
     const jetUp = new THREE.Vector3(0, 1, 0).applyQuaternion(state.quaternion);
     const look = new THREE.Vector3(0, 0, -1).applyQuaternion(state.quaternion);
     if (aim) {
       const to = new THREE.Quaternion().setFromUnitVectors(look, aim);
-      look.applyQuaternion(new THREE.Quaternion().slerp(to, 0.7));
+      // Far enough round to see where the turn goes, and still behind the jet.
+      const off = look.angleTo(aim);
+      if (off > 1e-4) look.applyQuaternion(new THREE.Quaternion().slerp(to, (0.46 * Math.tanh(off / 0.66)) / off));
     }
     this.bankShare += ((aim ? MOUSE_BANK : KEY_BANK) - this.bankShare) * (1 - Math.exp(-2.5 * dt));
     // Straight up or down there is no horizon to keep level, and the jet alone says which way is up.
