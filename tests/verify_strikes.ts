@@ -7,7 +7,7 @@ import { STRIKE_IDS, STRIKES } from '../src/combat/StrikeCommand';
 import { TacticalDirector } from '../src/combat/TacticalDirector';
 import { F22FlightModel } from '../src/physics/F22FlightModel';
 import { BLOC_IDS, BLOCS } from '../src/combat/Blocs';
-import { BlocId, StrikeId, TheaterId, VectorEntity } from '../src/types/sim';
+import { BlocId, NuclearLevel, StrikeId, TheaterId, VectorEntity } from '../src/types/sim';
 import { prepareHeights, sampleHeights } from '../src/world/RealTerrain';
 
 let seed = 11;
@@ -188,6 +188,34 @@ for (const m of MISSION_SCENARIOS.filter((x) => x.briefing)) {
     }
   }
   check(bad.length === 0, `${m.id}: set up for every side and place`, bad.slice(0, 3).join('; ') || 'all');
+}
+{
+  console.log('Nuclear release chosen by the player');
+  const seen: string[] = [];
+  const start = (level: NuclearLevel, side: BlocId, enemy: BlocId, mission = 'alpine_cap') => {
+    const m = make(alps, mission, side, enemy);
+    m.d.strikes.nuclear = level;
+    m.d.strikes.supply();
+    return m;
+  };
+  let ok = true;
+  for (const side of BLOC_IDS) {
+    const enemy = BLOC_IDS.find((b) => b !== side)!;
+    const stock = (['briefed', 'tactical', 'strategic', 'massive'] as const).map((l) => start(l, side, enemy).d.strikes.stock);
+    ok &&= stock[0].tactical + stock[0].strategic === 0 && stock[1].tactical === 3 && stock[1].strategic === 0 && stock[2].strategic === 2 && stock[3].strategic === 4;
+    seen.push(side);
+  }
+  check(ok, 'Every side can choose from none to massive', seen.join(', '));
+  check(start('tactical', 'nato', 'russia', 'broken_arrow').d.strikes.stock.tactical === 3, 'The choice adds to what the briefing gives', 'broken_arrow');
+  const { d, run } = start('massive', 'china_pak', 'nato');
+  order(d, 'strategic');
+  const aims = d.strikes.rounds.map((r) => r.to.clone());
+  check(aims.length > 1 && aims.every((a, i) => aims.every((b, k) => i === k || a.distanceTo(b) > 4000)), 'A massive strike goes for several places at once', `${aims.length} missiles, one order`);
+  const before = d.vectors.filter((q) => q.alive && q.faction === 'hostile' && q.isGround).length;
+  run(100, () => d.strikes.clouds.length >= aims.length);
+  run(12);
+  const after = d.vectors.filter((q) => q.alive && q.faction === 'hostile' && q.isGround).length;
+  check(d.strikes.stock.strategic === 3 && after < before / 2, 'It leaves little standing', `${before} to ${after} ground targets`);
 }
 console.log(`STRIKES: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -1,6 +1,6 @@
-import { STRIKE_IDS, STRIKES } from '../combat/StrikeCommand';
+import { NUCLEAR_LEVELS, STRIKE_IDS, STRIKES } from '../combat/StrikeCommand';
 import type { TacticalDirector } from '../combat/TacticalDirector';
-import { MissionBriefing, MissionScenario, WarForceCounts } from '../types/sim';
+import { MissionBriefing, MissionScenario, NuclearLevel, WarForceCounts } from '../types/sim';
 import type { BattleLayout } from '../world/BattleLayout';
 
 const FORCE_NAMES: Array<[keyof WarForceCounts, string, string]> = [
@@ -81,5 +81,21 @@ export function showBriefing(m: MissionScenario, layout: BattleLayout, combat: T
     return row;
   });
   el('brief-strikes').replaceChildren(...strikes);
+  document.querySelectorAll<HTMLElement>('#nuclear-pills .ac-pill').forEach((p) => p.classList.toggle('active', p.dataset.nuclear === combat.strikes.nuclear));
   el('brief-support').textContent = b.support;
+}
+
+/** The four choices of nuclear release, under the strikes in the briefing. */
+export function bindNuclearChoice(choose: (level: NuclearLevel) => void): void {
+  el('nuclear-pills').replaceChildren(
+    ...(Object.keys(NUCLEAR_LEVELS) as NuclearLevel[]).map((id) => {
+      const pill = document.createElement('button');
+      pill.className = 'ac-pill';
+      pill.dataset.nuclear = id;
+      pill.textContent = NUCLEAR_LEVELS[id].label;
+      pill.title = NUCLEAR_LEVELS[id].summary;
+      pill.addEventListener('click', () => choose(id));
+      return pill;
+    })
+  );
 }

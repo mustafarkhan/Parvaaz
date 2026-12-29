@@ -32,6 +32,7 @@ import { BLOCS, rivalOf } from './combat/Blocs';
 import { daylight, sunward } from './world/Conditions';
 import { TheatreMap } from './ui/TheatreMap';
 import { HudRenderer } from './ui/HudRenderer';
+import { bindNuclearChoice } from './ui/Briefing';
 import { TacticalMapModal } from './ui/TacticalMapModal';
 import { TheaterWorld } from './world/TheaterWorld';
 
@@ -677,6 +678,12 @@ class AlpineRaptorEngine {
       this.loadTheaterAndSortie(this.world.currentTheater.id, this.combat.activeScenario.id);
       this.sound.playAvionicsBeep(640, 0.05, 0.03);
     };
+
+    bindNuclearChoice((level) => {
+      this.combat.strikes.nuclear = level;
+      this.loadTheaterAndSortie(this.world.currentTheater.id, this.combat.activeScenario.id);
+      this.sound.playAvionicsBeep(level === 'briefed' ? 640 : 420, 0.08, 0.03);
+    });
 
     this.tacticalModal.onSelectQuality = (tier) => {
       this.applyGraphicsQuality(tier);

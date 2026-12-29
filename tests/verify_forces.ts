@@ -403,6 +403,26 @@ const flat = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z -
   check(shipOf('nato', 'destroyer', 1).label !== shipOf('nato', 'destroyer', 0).label && shipOf('world', 'carrier').label === BLOCS.world.ships.landing[0].label, 'Ship classes take turns, and a navy without a carrier sends its landing ship', shipOf('nato', 'destroyer', 1).label);
 }
 {
+  // Cruise missiles fired at the base, with and without the low layer.
+  const lost = (guarded: boolean) => {
+    let n = 0;
+    for (let i = 0; i < 12; i++) {
+      const h = new Field(LAND, 0);
+      const s = h.battery();
+      if (guarded) h.d.spawnVector({ callsign: 'SHIELD', typeLabel: 'HQ-11 POINT DEFENCE', faction: 'friendly', kind: 'sam', missileShield: 'low', position: new THREE.Vector3(1000, 104, 700), headingDeg: 0, speedMps: 0 });
+      const from = h.d.spawnVector({ callsign: 'T', typeLabel: 'TANK', faction: 'hostile', kind: 'tank', position: new THREE.Vector3(0, 104, -14000), headingDeg: 0, speedMps: 0 });
+      const hp = s.hp;
+      h.d.launchSeaSkimmer(from, s, 120);
+      h.run(70);
+      if (s.hp < hp) n++;
+    }
+    return n;
+  };
+  const open = lost(false);
+  const guarded = lost(true);
+  check(open >= 9 && guarded <= open * 0.6, 'The low missile shield also stops cruise missiles', `${open} of 12 hit without it, ${guarded} with it`);
+}
+{
   const w = MISSION_SCENARIOS.length;
   const missing = BLOC_IDS.flatMap((b) => BLOCS[b].missileForce.concat(BLOCS[b].war.ballistic));
   check(w > 0 && ['SHAHEEN-III', 'ABABEEL', 'GHAURI', 'NASR', 'GHAZNAVI', 'FATAH-II'].every((n) => missing.some((l) => l.startsWith(n))), 'Pakistan has its ballistic missile launchers', BLOCS.china_pak.missileForce.length);

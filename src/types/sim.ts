@@ -60,6 +60,9 @@ export type WeatherId = 'clear' | 'fair' | 'overcast' | 'storm' | 'fog';
 /** Strikes called in from the rest of the forces. */
 export type StrikeId = 'cruise' | 'ballistic' | 'buster' | 'antiship' | 'longsam' | 'asat' | 'tactical' | 'strategic';
 
+/** Nuclear weapons a player takes into a mission, on top of what its briefing releases. */
+export type NuclearLevel = 'briefed' | 'tactical' | 'strategic' | 'massive';
+
 export type GoalTarget = VectorKind | StructureType | 'satellite' | 'raider' | 'submarine' | 'missile_boat' | 'sea_drone' | 'uuv' | 'recon';
 export type CockpitStyle = 'panoramic_5gen' | 'canard_3mfd' | 'russian_3mfd' | 'us_4gen_3mfd';
 

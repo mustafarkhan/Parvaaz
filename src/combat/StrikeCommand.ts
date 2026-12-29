@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AircraftId, BlocId, FlightState, StrikeId, VectorEntity } from '../types/sim';
+import { AircraftId, BlocId, FlightState, NuclearLevel, StrikeId, VectorEntity } from '../types/sim';
 import { createModelInstance } from '../world/ModelLibrary';
 import { createStructure } from '../world/StructureKit';
 import { ASAT_SEC, arcPoint, BURN_SEC, isArc, ORBIT_M, STRATEGIC_SEC } from './FlightProfile';
@@ -35,6 +35,13 @@ export const STRIKES: Record<StrikeId, StrikeKind> = {
   asat: { what: 'Anti-satellite missile', route: 'GROUND TO SPACE', aim: 'space', stock: 1, rounds: 1, damage: 0, blastM: 0, intercept: 0 },
   tactical: { what: 'Tactical nuclear missile', route: 'GROUND TO GROUND', aim: 'ground', stock: 0, rounds: 1, damage: 2600, blastM: 1800, intercept: 0.1, nuclear: true },
   strategic: { what: 'Thermonuclear missile', route: 'THROUGH SPACE TO GROUND', aim: 'ground', stock: 0, rounds: 1, damage: 9000, blastM: 6500, intercept: 0, nuclear: true },
+};
+/** Warheads each choice releases. */
+export const NUCLEAR_LEVELS: Record<NuclearLevel, { label: string; summary: string; tactical: number; strategic: number }> = {
+  briefed: { label: 'AS BRIEFED', summary: 'Only what the mission itself releases.', tactical: 0, strategic: 0 },
+  tactical: { label: 'TACTICAL', summary: 'Three short-range warheads for the battlefield.', tactical: 3, strategic: 0 },
+  strategic: { label: 'STRATEGIC', summary: 'Four battlefield warheads and two thermonuclear missiles through space.', tactical: 4, strategic: 2 },
+  massive: { label: 'MASSIVE', summary: 'Eight battlefield warheads and four thermonuclear orders. Each order sends missiles at up to three places at once.', tactical: 8, strategic: 4 },
 };
 export const STRIKE_IDS = Object.keys(STRIKES) as StrikeId[];
 
@@ -135,6 +142,8 @@ const VALUE: Partial<Record<VectorEntity['kind'], number>> = { structure: 0, bun
  */
 export class StrikeCommand {
   public selected: StrikeId = 'cruise';
+  /** Chosen in the hangar. */
+  public nuclear: NuclearLevel = 'briefed';
   public stock: Record<StrikeId, number> = Object.fromEntries(STRIKE_IDS.map((k) => [k, 0])) as Record<StrikeId, number>;
   public rounds: Round[] = [];
   /** Seconds left to press again and release a nuclear weapon. */
@@ -181,6 +190,9 @@ export class StrikeCommand {
     const m = this.d.activeScenario;
     const free = m.id === 'free_mach_run';
     for (const k of STRIKE_IDS) this.stock[k] = m.strikes?.[k] ?? (free ? (STRIKES[k].nuclear ? 2 : 9) : m.id === 'first_solo' ? 0 : STRIKES[k].stock);
+    const release = NUCLEAR_LEVELS[this.nuclear];
+    this.stock.tactical = Math.max(this.stock.tactical, release.tactical);
+    this.stock.strategic = Math.max(this.stock.strategic, release.strategic);
     // What the mission is about comes up first.
     const own = m.strikes ? STRIKE_IDS.filter((k) => m.strikes![k]) : [];
     this.selected = m.goal?.targets.includes('satellite') ? 'asat' : own[0] ?? 'cruise';
@@ -300,6 +312,7 @@ export class StrikeCommand {
     this.stock[kind]--;
     const from = this.launchSite(kind);
     for (let i = 0; i < spec.rounds; i++) this.fire(kind, target, from.at, i, false);
+    if (kind === 'strategic' && this.nuclear === 'massive') this.alsoAt(target, 2).forEach((t, i) => this.fire(kind, t, from.at, (i + 1) * 2, false));
     const eta = Math.round(this.rounds.at(-1)!.totalSec);
     this.d.pushRadio(
       from.who,
@@ -311,6 +324,16 @@ export class StrikeCommand {
     // On to a weapon that is still there.
     if (this.stock[kind] === 0) this.selected = STRIKE_IDS.find((k) => this.stock[k] > 0) ?? kind;
     return 'launched';
+  }
+
+  /** Further targets for a massive strike, each outside the blast of the others. */
+  private alsoAt(first: StrikeTarget, most: number): StrikeTarget[] {
+    const chosen = [first];
+    for (const t of this.targets('strategic')) {
+      if (chosen.length > most) break;
+      if (chosen.every((c) => c.position.distanceTo(t.position) > STRIKES.strategic.blastM * 0.7)) chosen.push(t);
+    }
+    return chosen.slice(1);
   }
 
   /** The enemy's own missile leaves its silo. The mission decides what that means. */

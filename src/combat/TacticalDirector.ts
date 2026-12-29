@@ -69,6 +69,10 @@ const MISSILE_SHIELDS = {
   high: { reachM: 17000, minAltM: 1500, maxAltM: 40000, rounds: 8, reloadSec: 13, pk: 0.65, accel: 700, topSpeed: 2300 },
 } as const;
 
+/** What each layer fires at. The low one takes cruise missiles and whatever ballistic missile the high one let through. */
+const LOW_SHIELD_STOPS = new Set(['SAM', 'AIM120', 'AIM9X', 'ROCKET', 'AGM65', 'AGM88', 'BALLISTIC']);
+const HIGH_SHIELD_STOPS = new Set(['SAM', 'AIM120', 'AIM9X', 'BALLISTIC']);
+
 /** Radar cross-section in m², compressed so stealth matters without making fights invisible. */
 const FIGHTER_RCS: Partial<Record<AircraftId, number>> = {
   f22: 0.045,
@@ -2977,7 +2981,8 @@ export class TacticalDirector {
     const s = MISSILE_SHIELDS[v.missileShield];
     const inbound = this.munitions.find((m) => {
       if (!m.alive || m.faction !== 'hostile' || m.age < 1.5) return false;
-      if (m.kind !== 'SAM' && m.kind !== 'AIM120' && m.kind !== 'AIM9X' && m.kind !== (v.missileShield === 'low' ? 'ROCKET' : 'BALLISTIC')) return false;
+      const covers = v.missileShield === 'low' ? LOW_SHIELD_STOPS : HIGH_SHIELD_STOPS;
+      if (!covers.has(m.kind)) return false;
       const alt = m.position.y - v.position.y;
       return (
         alt >= s.minAltM &&
