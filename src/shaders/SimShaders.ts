@@ -714,8 +714,10 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
               float open = level * (1.0 - mown);
               vec3 dune = dunes(tXZ, px0) * open;
               // Slopes point the way the ground falls, and z counts the other way round in 'bump'.
-              bump += vec2(-dune.x, dune.y) * 1.3;
-              grain *= 1.0 + dune.z * vec3(0.16, 0.13, 0.09);
+              // From high up the steep sides ran together into dark stripes, so they flatten out with distance.
+              float duneSoft = mix(0.95, 0.38, smoothstep(0.8, 9.0, px0));
+              bump += vec2(-dune.x, dune.y) * duneSoft;
+              grain *= 1.0 + dune.z * vec3(0.16, 0.13, 0.09) * duneSoft;
               // Thin grass and thorn bushes keep to the hollows between the dunes.
               float drawn = 1.0 - smoothstep(0.8, 3.2, px0);
               if (drawn > 0.0) {
