@@ -624,6 +624,13 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           vec3 land = texture2D(tLand, uvLand).rgb;
           // Where the photo shows sea but the elevation says land, grow scrub instead of dark water.
           if (uBiome == 2) land = mix(land, uGround == 2 ? vec3(0.12, 0.1, 0.068) : vec3(0.075, 0.088, 0.036), smoothstep(-0.004, 0.006, land.b - land.g));
+          // The photo of the Thar has a few lakes in one corner, and past the edge of the map they repeat as a ring of
+          // blue patches. They become dry sand.
+          vec2 corner = 1.0 - abs(mod(uvLand, 2.0) - 1.0);
+          if (uGround == 1 && corner.x < 0.13 && corner.y < 0.16) {
+            float lake = max(1.0 - smoothstep(0.95, 1.3, land.r / max(land.g, 0.0001)), 1.0 - smoothstep(0.14, 0.24, land.r));
+            land = mix(land, vec3(0.335, 0.232, 0.108), lake);
+          }
           float green = clamp((land.g - max(land.r, land.b)) / max(land.g, 0.004) * 6.0, 0.0, 1.0);
           float snow = smoothstep(0.30, 0.62, min(land.r, min(land.g, land.b)));
           if (uBiome == 1) green = 0.0;
