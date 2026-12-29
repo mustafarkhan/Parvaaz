@@ -5,6 +5,9 @@ import { CameraMode, FlightState, MunitionEntity, VectorEntity } from '../types/
 type ViewMode = Exclude<CameraMode, 'missile' | 'hangar' | 'strike'>;
 const VIEWS: ViewMode[] = ['chase', 'wing', 'cockpit', 'hood', 'flyby'];
 const CHASE_FOV = 50;
+/** Flown by hand the view leans with the jet, flown with the mouse the horizon stays nearly level and the jet banks in front of it. */
+const KEY_BANK = 0.7;
+const MOUSE_BANK = 0.22;
 
 /** Fighters fill close to half the width of the picture, and the biggest bombers a little more. */
 export function chaseDistance(spec: PlayableAircraftSpec): number {
@@ -23,6 +26,10 @@ export class FlightCameraRig {
   public zoom = 1;
   private flyby: THREE.Vector3 | null = null;
   private smoothedQuat = new THREE.Quaternion();
+  /** Runs between the jet and the view, so the view speeds up and slows down instead of jerking after it. */
+  private leadQuat = new THREE.Quaternion();
+  /** How much of the jet's bank the view takes on. */
+  private bankShare = KEY_BANK;
   private initialized = false;
   private lossView: { pos: THREE.Vector3; vel: THREE.Vector3 } | null = null;
   private gHeadOffset = new THREE.Vector3();
@@ -104,6 +111,31 @@ export class FlightCameraRig {
     this.initialized = false;
   }
 
+  /** Where an outside view wants to look: along the nose, or most of the way to the mouse aim point. */
+  private outsideView(dt: number, state: FlightState, aim: THREE.Vector3 | null, rate: number): void {
+    const jetUp = new THREE.Vector3(0, 1, 0).applyQuaternion(state.quaternion);
+    const look = new THREE.Vector3(0, 0, -1).applyQuaternion(state.quaternion);
+    if (aim) {
+      const to = new THREE.Quaternion().setFromUnitVectors(look, aim);
+      look.applyQuaternion(new THREE.Quaternion().slerp(to, 0.7));
+    }
+    this.bankShare += ((aim ? MOUSE_BANK : KEY_BANK) - this.bankShare) * (1 - Math.exp(-2.5 * dt));
+    // Straight up or down there is no horizon to keep level, and the jet alone says which way is up.
+    const flat = (v: THREE.Vector3): THREE.Vector3 => v.addScaledVector(look, -v.dot(look));
+    const up = flat(new THREE.Vector3(0, 1, 0)).multiplyScalar(1 - this.bankShare).addScaledVector(flat(jetUp), this.bankShare);
+    if (up.lengthSq() < 1e-4) up.copy(jetUp);
+    const right = new THREE.Vector3().crossVectors(look, up).normalize();
+    up.crossVectors(right, look);
+    const want = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, look.clone().negate()));
+    if (!this.initialized) {
+      this.leadQuat.copy(want);
+      this.smoothedQuat.copy(want);
+    } else {
+      this.leadQuat.slerp(want, 1 - Math.exp(-rate * dt));
+      this.smoothedQuat.slerp(this.leadQuat, 1 - Math.exp(-rate * dt));
+    }
+  }
+
   public endLossView(): void {
     this.lossView = null;
   }
@@ -117,7 +149,9 @@ export class FlightCameraRig {
     activeMissile: MunitionEntity | null = null,
     lockedTarget: VectorEntity | null = null,
     spec: PlayableAircraftSpec = PLAYABLE_AIRCRAFT.f22,
-    inHangarBriefing = false
+    inHangarBriefing = false,
+    /** The mouse aim direction while the mouse flies the jet. */
+    aim: THREE.Vector3 | null = null
   ): void {
     // Ace Combat 7 Style 3D Interactive Hangar / High-Altitude Orbit Showcase Camera!
     if (inHangarBriefing) {
@@ -139,6 +173,7 @@ export class FlightCameraRig {
       return;
     }
 
+    if (!this.initialized) this.bankShare = aim ? MOUSE_BANK : KEY_BANK;
     const freeLookQuat = new THREE.Quaternion().setFromEuler(
       new THREE.Euler(freeLookPitch, freeLookYaw, 0, 'YXZ')
     );
@@ -168,13 +203,12 @@ export class FlightCameraRig {
 
     const alphaDeg = Math.abs(THREE.MathUtils.radToDeg(state.alphaRad));
     const buffetAmp =
-      THREE.MathUtils.clamp(Math.max((alphaDeg - 16) / 22, (state.gLoad - 6.0) / 4.0), 0, 1) * 0.028 +
-      state.afterburner * 0.009;
+      THREE.MathUtils.clamp(Math.max((alphaDeg - 16) / 22, (state.gLoad - 6.0) / 4.0), 0, 1) * 0.028;
     const shakeX = Math.sin(timeSec * 59.3) * buffetAmp;
     const shakeY = Math.cos(timeSec * 71.7) * buffetAmp;
 
     if (this.mode === 'chase' || this.mode === 'missile' || this.mode === 'strike') {
-      const targetLagX = THREE.MathUtils.clamp(state.angularVelocity.z * 0.45, -0.55, 0.55);
+      const targetLagX = THREE.MathUtils.clamp(state.angularVelocity.z * 0.12, -0.3, 0.3);
       const targetLagY = THREE.MathUtils.clamp(state.angularVelocity.x * 0.65, -0.65, 0.85);
       this.lagAngles.x += (targetLagX - this.lagAngles.x) * Math.min(1, 7 * dt);
       this.lagAngles.y += (targetLagY - this.lagAngles.y) * Math.min(1, 7 * dt);
@@ -187,15 +221,11 @@ export class FlightCameraRig {
         (0.165 - this.lagAngles.y * 0.08) * back + shakeY,
         back * (1 + surge)
       );
-      if (!this.initialized) {
-        this.offset.copy(want);
-        this.smoothedQuat.copy(state.quaternion);
-        this.initialized = true;
-      } else {
-        this.offset.lerp(want, 1 - Math.exp(-6 * dt));
-        // The view turns a moment after the jet, so a hard roll or pull shows its back and wings.
-        this.smoothedQuat.slerp(state.quaternion, 1 - Math.exp(-8.5 * dt));
-      }
+      // The view turns a moment after the jet, so a hard roll or pull shows its back and wings.
+      this.outsideView(dt, state, aim, 13);
+      if (!this.initialized) this.offset.copy(want);
+      else this.offset.lerp(want, 1 - Math.exp(-5 * dt));
+      this.initialized = true;
       this.camera.position.copy(this.offset).applyQuaternion(freeLookQuat).applyQuaternion(this.smoothedQuat).add(state.position);
       const heroTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(-4.2));
       this.camera.quaternion.copy(this.smoothedQuat).multiply(freeLookQuat).multiply(heroTilt);
@@ -206,14 +236,13 @@ export class FlightCameraRig {
     } else if (this.mode === 'wing') {
       // Low and close off the left wing, looking past the jet to where it is going.
       const back = chaseDistance(spec) * this.zoom;
-      if (!this.initialized) this.smoothedQuat.copy(state.quaternion);
+      this.outsideView(dt, state, aim, 11);
       this.initialized = true;
-      this.smoothedQuat.slerp(state.quaternion, 1 - Math.exp(-7 * dt));
       const at = new THREE.Vector3(-0.66 * back + shakeX, 0.17 * back + shakeY, 0.74 * back).applyQuaternion(freeLookQuat).applyQuaternion(this.smoothedQuat).add(state.position);
-      const aim = new THREE.Vector3(-0.09 * back, 0.02 * back, -0.3 * back).applyQuaternion(freeLookQuat).applyQuaternion(this.smoothedQuat).add(state.position);
+      const past = new THREE.Vector3(-0.09 * back, 0.02 * back, -0.3 * back).applyQuaternion(freeLookQuat).applyQuaternion(this.smoothedQuat).add(state.position);
       this.camera.position.copy(at);
       this.camera.up.set(0, 1, 0).applyQuaternion(this.smoothedQuat);
-      this.camera.lookAt(aim);
+      this.camera.lookAt(past);
       this.camera.up.set(0, 1, 0);
       this.camera.fov += (46 + state.afterburner * 3 - this.camera.fov) * Math.min(1, 6 * dt);
       this.camera.updateProjectionMatrix();

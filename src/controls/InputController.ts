@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { ControlInputs, MouseControlMode } from '../types/sim';
 
-const ease = (now: number, want: number, dt: number): number => {
-  const rate = (Math.abs(want) < Math.abs(now) || want * now < 0 ? 9 : 4.5) * dt;
+/** Small movements are finer than large ones, so a tap on a key is a nudge. */
+export const shape = (v: number): number => v * (0.35 + 0.65 * Math.abs(v));
+
+export const ease = (now: number, want: number, dt: number): number => {
+  const rate = (Math.abs(want) < Math.abs(now) || want * now < 0 ? 6.5 : 3.2) * dt;
   return now + THREE.MathUtils.clamp(want - now, -rate, rate);
 };
 
@@ -14,6 +17,9 @@ export class InputController {
   public aimYawRad = 0;
   public aimPitchRad = 0.03;
 
+  /** The keys or a gamepad fly until the mouse is moved on purpose, so letting go of a turn keeps the bank. */
+  private handFlown = false;
+  private mouseTravel = 0;
   private keyPitch = 0;
   private keyRoll = 0;
   private keyYaw = 0;
@@ -80,6 +86,7 @@ export class InputController {
     this.aimPitchRad = THREE.MathUtils.degToRad(pitchDeg);
     this.virtualStickX = 0;
     this.virtualStickY = 0;
+    this.handFlown = false;
   }
 
   public requestFlightLock(): void {
@@ -337,6 +344,9 @@ export class InputController {
       }
 
       if (this.mouseMode === 'director') {
+        this.mouseTravel += Math.hypot(e.movementX, e.movementY);
+        if (this.handFlown && this.mouseTravel < 14) return;
+        this.handFlown = false;
         this.aimYawRad -= e.movementX * sens;
         this.aimPitchRad = THREE.MathUtils.clamp(
           this.aimPitchRad - e.movementY * sens,
@@ -382,9 +392,9 @@ export class InputController {
     }
 
     // A key is all or nothing, so the stick behind it moves at a hand's pace: quickly in, faster back to the middle.
-    pitch = this.keyPitch = ease(this.keyPitch, pitch, dt);
-    roll = this.keyRoll = ease(this.keyRoll, roll, dt);
-    yaw = this.keyYaw = ease(this.keyYaw, yaw, dt);
+    pitch = shape((this.keyPitch = ease(this.keyPitch, pitch, dt)));
+    roll = shape((this.keyRoll = ease(this.keyRoll, roll, dt)));
+    yaw = shape((this.keyYaw = ease(this.keyYaw, yaw, dt)));
 
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const pad of pads) {
@@ -423,7 +433,11 @@ export class InputController {
       break;
     }
 
-    if (Math.abs(pitch) > 0.08 || Math.abs(roll) > 0.08 || Math.abs(yaw) > 0.08) {
+    if (Math.abs(pitch) > 0.02 || Math.abs(roll) > 0.02 || Math.abs(yaw) > 0.02) {
+      this.handFlown = true;
+      this.mouseTravel = 0;
+    } else this.mouseTravel *= Math.exp(-3 * dt);
+    if (this.handFlown) {
       // Whoever takes the stick also takes the aim point along, or the jet would swing back afterwards.
       this.aimYawRad = Math.atan2(-aircraftForward.x, -aircraftForward.z);
       this.aimPitchRad = Math.asin(THREE.MathUtils.clamp(aircraftForward.y, -0.95, 0.95));
@@ -460,7 +474,7 @@ export class InputController {
       deployCountermeasurePressed,
       cycleTargetPressed,
       mouseAimWorldDir: this._aimDir,
-      mouseActive: this.isPointerLocked && this.mouseMode === 'director',
+      mouseActive: this.isPointerLocked && this.mouseMode === 'director' && !this.handFlown,
       freeLookYaw: this.freeLookYaw,
       freeLookPitch: this.freeLookPitch,
     };

@@ -981,7 +981,8 @@ class AlpineRaptorEngine {
       this.combat.getActivePlayerMissile(),
       this.combat.getLockedTarget(),
       this.aircraftMesh.currentSpec,
-      inHangar
+      inHangar,
+      activeCtrl.mouseActive ? activeCtrl.mouseAimWorldDir : null
       );
     }
     // The blast wave of a big explosion shakes the picture as it passes.
