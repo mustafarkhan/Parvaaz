@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FOREST_MASK_GLSL, GLSL_TERRAIN_HEIGHT_LIB, MAX_CLEARINGS, TerrainUniforms } from '../shaders/SimShaders';
+import { FOREST_MASK_GLSL, GLSL_TERRAIN_HEIGHT_LIB, MAX_CLEARINGS, SHADE_FILL_GLSL, TerrainUniforms } from '../shaders/SimShaders';
+import { daylight } from './Conditions';
 
 const CELLS = 240;
 const CELL_M = 10;
@@ -65,6 +66,7 @@ export class Forest {
         uForestCenter: this.center,
         uBiome: terrain.uBiome,
         uReal: terrain.uReal,
+        uDaylight: daylight,
         tHeight: terrain.tHeight,
         tLand: terrain.tLand,
         tLandNormal: terrain.tLandNormal,
@@ -124,9 +126,9 @@ export class Forest {
           `
         );
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vLeaf;\nvarying float vSun;')
+        .replace('#include <common>', `#include <common>\nvarying vec3 vLeaf;\nvarying float vSun;\n${SHADE_FILL_GLSL}`)
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = vLeaf;')
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vSun;');
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vSun;\nreflectedLight.indirectDiffuse *= shadeFill(vSun);');
     };
     this.mesh = new THREE.Mesh(this.conifer, mat);
     this.mesh.frustumCulled = false;

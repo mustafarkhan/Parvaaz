@@ -114,6 +114,14 @@ export const GLSL_TERRAIN_HEIGHT_LIB = /* glsl */ `
 `;
 
 /** 1 where the satellite colour is the dark green of woodland. Shared with the terrain so the two agree. */
+/** Light in the shade: the sky plus what sunlit slopes nearby send back. More by moonlight, as the eye adapts. */
+export const SHADE_FILL_GLSL = /* glsl */ `
+  uniform vec3 uDaylight;
+  vec3 shadeFill(float lit) {
+    return mix(vec3(5.4, 3.7, 2.1) * (uDaylight.g < 0.5 ? 7.0 : 1.0), vec3(1.0), lit);
+  }
+`;
+
 export const FOREST_MASK_GLSL = /* glsl */ `
   float forestMask(vec3 land, float lightest) {
     float light = dot(land, vec3(0.333));
@@ -264,6 +272,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
     shader.uniforms.tSand = uniforms.tSand!;
     shader.uniforms.tNormal = uniforms.tNormal!;
     shader.uniforms.uReal = uniforms.uReal;
+    shader.uniforms.uDaylight = daylight;
     shader.uniforms.tHeight = uniforms.tHeight;
     shader.uniforms.tLand = uniforms.tLand;
     shader.uniforms.tLandNormal = uniforms.tLandNormal;
@@ -328,6 +337,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
         '#include <common>',
         /* glsl */ `
         #include <common>
+        ${SHADE_FILL_GLSL}
         uniform int uBiome;
         uniform float uWaterLevel;
         uniform vec3 uSunDir;
@@ -529,6 +539,11 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           float snow = smoothstep(0.30, 0.62, min(land.r, min(land.g, land.b)));
           if (uBiome == 1) green = 0.0;
           float woods = uBiome == 1 ? 0.0 : forestMask(land, uBiome == 2 ? 0.095 : 0.05);
+          // Dark patches in the photo are partly its own shadows, with little true colour left. The game casts its
+          // own, so lift them towards the colour of plain soil and grass.
+          float photoLum = dot(land, vec3(0.2126, 0.7152, 0.0722));
+          float lift = pow(max(1.0, 0.075 / max(photoLum, 0.006)), 0.55);
+          land = lift * mix(land, photoLum * (uBiome == 1 ? vec3(1.12, 1.0, 0.62) : vec3(0.86, 1.09, 0.5)), 0.85 * clamp((lift - 1.0) * 2.0, 0.0, 1.0));
 
           // Loose slopes and rock faces erode; meadows, glaciers and flat ground stay smooth.
           float px0 = max(length(dFdx(tXZ)), length(dFdy(tXZ)));
@@ -593,6 +608,10 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
             }
           }
           grain = mix(grain, mix(vec3(1.0), grain, 0.45), snow);
+          // Grass that varies towards blue reads as puddles of paint; towards yellow it reads as dry grass.
+          grain = mix(grain, vec3(max(grain.r, grain.g * 0.95), grain.g, min(grain.b, grain.g)), green);
+          // Skylight already tints shade blue, so the ground itself has to stay on the warm side.
+          land.b = mix(min(land.b, land.g * 0.72), land.b, max(snow, uBiome == 1 ? 1.0 : 0.0));
           // Fresh snow reflects about 80%; more than that loses all shape in the sun.
           if (uBiome == 1) land *= min(1.0, 0.40 / max(land.r, 0.01));
           else land = min(land, vec3(0.56, 0.575, 0.60));
@@ -640,8 +659,16 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
         #include <lights_fragment_end>
         reflectedLight.directDiffuse *= tSunlit;
         reflectedLight.directSpecular *= tSunlit;
-        reflectedLight.indirectDiffuse *= tOpen;
-        reflectedLight.indirectSpecular *= tOpen * 0.6;
+        if (uReal) {
+          // Shade is lit by the open sky and by light coming back off sunlit slopes nearby, so it is never black.
+          float litHere = tSunlit * smoothstep(0.0, 0.35, dot(tWorldNormal, normalize(uSunDir)));
+          float skySeen = mix(0.45, 1.0, tOpen);
+          reflectedLight.indirectDiffuse *= skySeen * shadeFill(litHere);
+          reflectedLight.indirectSpecular *= skySeen * 0.6;
+        } else {
+          reflectedLight.indirectDiffuse *= tOpen;
+          reflectedLight.indirectSpecular *= tOpen * 0.6;
+        }
         `
       );
   };
@@ -896,9 +923,11 @@ export const GRADE_FRAGMENT_SHADER = /* glsl */ `
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
     // Neutral whites: cloud and snow read white, not cream.
     c *= vec3(0.94, 1.0, 1.035);
-    c = max(vec3(0.0), mix(vec3(l), c, 1.2));
+    // Dark tones hold little true colour; pushing them would turn shaded grass neon green and blue.
+    c = max(vec3(0.0), mix(vec3(l), c, mix(0.6, 1.2, smoothstep(0.0, 0.14, l))));
     // Contrast around middle grey, working on linear light.
-    c = pow(c, vec3(1.3)) * 1.22;
+    // The darkest tones are left alone, so shade keeps its detail.
+    c = mix(c, pow(c, vec3(1.3)) * 1.22, smoothstep(0.0, 0.16, l));
     float shade = 1.0 - smoothstep(0.0, 0.25, l);
     c *= mix(vec3(1.012, 1.0, 0.99), vec3(0.94, 0.99, 1.07), shade);
     outputColor = vec4(c, inputColor.a);
