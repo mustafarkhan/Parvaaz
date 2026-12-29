@@ -84,6 +84,29 @@ function dive(f: F22FlightModel, deg: number): void {
   check(f.state.hp < f.state.maxHp * 0.9 || f.state.hp === 0, 'The same pull with a damaged wing tears it further', `airframe ${Math.round((f.state.hp / f.state.maxHp) * 100)}%, wing ${Math.round(f.state.damage.leftWing * 100)}%`);
 }
 {
+  // Pointing with the mouse: the jet rolls into the turn, arrives, and stays there with its wings level.
+  const aimAt = (right: number, up: number, id: AircraftId) => {
+    const f = jet(id, 'real', 5000);
+    const a = THREE.MathUtils.degToRad(right);
+    const e = THREE.MathUtils.degToRad(up);
+    const aim = new THREE.Vector3(0, 0, -1).applyQuaternion(f.state.quaternion);
+    aim.applyAxisAngle(new THREE.Vector3(0, 1, 0), -a).multiplyScalar(Math.cos(e)).setY(Math.sin(e)).normalize();
+    let slip = 0;
+    fly(f, 7, stick({ mouseActive: true, mouseAimWorldDir: aim }), () => (slip = Math.max(slip, Math.abs(f.state.betaRad))));
+    const off = THREE.MathUtils.radToDeg(new THREE.Vector3(0, 0, -1).applyQuaternion(f.state.quaternion).angleTo(aim));
+    return { off, slip: THREE.MathUtils.radToDeg(slip), roll: Math.abs(f.state.rollDeg) };
+  };
+  const all = (['f22', 'jf17', 'j10c'] as AircraftId[]).flatMap((id) => [aimAt(30, 0, id), aimAt(-40, 20, id), aimAt(0, 30, id)]);
+  check(all.every((r) => r.off < 1.5), 'The nose settles on the point the mouse shows', `worst ${Math.max(...all.map((r) => r.off)).toFixed(1)} degrees off`);
+  check(all.every((r) => r.slip < 9), 'It turns without skidding sideways', `worst ${Math.max(...all.map((r) => r.slip)).toFixed(1)} degrees`);
+  check(all.every((r) => r.roll < 4), 'The wings are level again after the turn', `worst ${Math.max(...all.map((r) => r.roll)).toFixed(1)} degrees`);
+  const f = jet('jf17', 'real', 4000);
+  const was = f.state.position.y;
+  fly(f, 0.35, stick({ roll: 1 }));
+  fly(f, 10);
+  check(Math.abs(f.state.rollDeg) > 25 && Math.abs(f.state.position.y - was) < 150, 'Let go in a turn, it holds its height', `${Math.round(f.state.rollDeg)} degrees of bank, ${Math.round(f.state.position.y - was)} m`);
+}
+{
   const speedAfter = (engine: number) => {
     const f = jet('f16', 'real', 4000);
     f.state.damage.engine = engine;

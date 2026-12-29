@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { ControlInputs, MouseControlMode } from '../types/sim';
 
+const ease = (now: number, want: number, dt: number): number => {
+  const rate = (Math.abs(want) < Math.abs(now) || want * now < 0 ? 9 : 4.5) * dt;
+  return now + THREE.MathUtils.clamp(want - now, -rate, rate);
+};
+
 export class InputController {
   public mouseMode: MouseControlMode = 'director';
   public isPointerLocked = false;
@@ -9,6 +14,10 @@ export class InputController {
   public aimYawRad = 0;
   public aimPitchRad = 0.03;
 
+  private keyPitch = 0;
+  private keyRoll = 0;
+  private keyYaw = 0;
+  private padDown = new Set<number>();
   private virtualStickX = 0;
   private virtualStickY = 0;
 
@@ -361,15 +370,19 @@ export class InputController {
       this.virtualStickY *= Math.exp(-0.4 * dt);
     }
 
-    if (Math.abs(pitch) > 0.1 || Math.abs(roll) > 0.1) {
-      this.aimYawRad = Math.atan2(-aircraftForward.x, -aircraftForward.z);
-      this.aimPitchRad = Math.asin(THREE.MathUtils.clamp(aircraftForward.y, -0.95, 0.95));
-    }
+    // A key is all or nothing, so the stick behind it moves at a hand's pace: quickly in, faster back to the middle.
+    pitch = this.keyPitch = ease(this.keyPitch, pitch, dt);
+    roll = this.keyRoll = ease(this.keyRoll, roll, dt);
+    yaw = this.keyYaw = ease(this.keyYaw, yaw, dt);
 
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const pad of pads) {
       if (!pad || !pad.connected) continue;
-      const deadzone = (v: number) => (Math.abs(v) < 0.11 ? 0 : (v - Math.sign(v) * 0.11) / 0.89);
+      // Fine near the middle, full at the edge.
+      const deadzone = (v: number) => {
+        const u = Math.abs(v) < 0.11 ? 0 : (v - Math.sign(v) * 0.11) / 0.89;
+        return u * (0.45 + 0.55 * u * u);
+      };
       const gx = deadzone(pad.axes[0] ?? 0);
       const gy = deadzone(pad.axes[1] ?? 0);
       const grx = deadzone(pad.axes[2] ?? 0);
@@ -380,8 +393,34 @@ export class InputController {
       if (pad.buttons[7]?.pressed) throttleDelta = Math.max(throttleDelta, pad.buttons[7].value);
       if (pad.buttons[6]?.pressed) throttleDelta = Math.min(throttleDelta, -pad.buttons[6].value);
       if (pad.buttons[0]?.pressed) fireGun = true;
-      if (pad.buttons[1]?.pressed && !this.launchQueued) this.launchQueued = true;
+      // Buttons that act once per press: B fires, X drops flares, Y next target, the cross picks weapons.
+      const once = (i: number, act: () => void) => {
+        const down = Boolean(pad.buttons[i]?.pressed);
+        if (down && !this.padDown.has(i)) act();
+        if (down) this.padDown.add(i);
+        else this.padDown.delete(i);
+      };
+      once(1, () => (this.launchQueued = true));
+      once(2, () => (this.flareQueued = true));
+      once(3, () => (this.cycleTargetQueued = true));
+      once(12, () => this.onSelectWeapon?.(1));
+      once(15, () => this.onSelectWeapon?.(2));
+      once(13, () => this.onSelectWeapon?.(3));
+      once(14, () => this.onSelectWeapon?.(4));
+      if (pad.buttons[4]?.pressed) yaw = -1;
+      if (pad.buttons[5]?.pressed) yaw = 1;
       break;
+    }
+
+    if (Math.abs(pitch) > 0.08 || Math.abs(roll) > 0.08 || Math.abs(yaw) > 0.08) {
+      // Whoever takes the stick also takes the aim point along, or the jet would swing back afterwards.
+      this.aimYawRad = Math.atan2(-aircraftForward.x, -aircraftForward.z);
+      this.aimPitchRad = Math.asin(THREE.MathUtils.clamp(aircraftForward.y, -0.95, 0.95));
+    } else if (Math.abs(aircraftForward.y) < 0.8) {
+      // The aim point stays where the pilot can see it, and never goes so far round that the turn flips over.
+      const nose = Math.atan2(-aircraftForward.x, -aircraftForward.z);
+      const off = Math.atan2(Math.sin(this.aimYawRad - nose), Math.cos(this.aimYawRad - nose));
+      this.aimYawRad = nose + THREE.MathUtils.clamp(off, -2, 2);
     }
 
     const cosP = Math.cos(this.aimPitchRad);

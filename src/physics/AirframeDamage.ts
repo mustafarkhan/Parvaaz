@@ -88,7 +88,7 @@ export function stepAirframe(s: FlightState, dt: number, overstress: boolean): v
     if (d.fireSec <= 0) d.events.push('Fire is out');
   }
   if (!overstress) return;
-  const limit = 6 + 4.2 * Math.min(d.leftWing, d.rightWing);
+  const limit = 4.5 + 5.7 * Math.min(d.leftWing, d.rightWing);
   const excess = s.gLoad - limit;
   if (excess > 0) {
     const side = d.leftWing <= d.rightWing ? 'leftWing' : 'rightWing';

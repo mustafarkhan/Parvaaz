@@ -23,6 +23,8 @@ const AB_THRUST_N = 312000;  // 2 x 156 kN (35,000 lbf class each) full afterbur
 const MAX_TVC_RAD = THREE.MathUtils.degToRad(20); // +/- 20 deg 2D pitch vectoring
 
 const GRAVITY = 9.80665;
+/** The damping in the control loop eats part of every pitch rate asked for. */
+const RATE_LOSS = 1.33;
 
 /** Jets that carry an automatic ground collision avoidance system in service. */
 const GCAS_FITTED = new Set<AircraftId>(['f16', 'f22', 'f35']);
@@ -44,6 +46,8 @@ export class F22FlightModel {
 
   private prevMach = 0.7;
   private bayDoorTimer = 0;
+  /** Climb angle the computer holds while the stick is centred. */
+  private heldClimbRad: number | null = null;
 
   // Scratch vectors to avoid GC churn at 120Hz
   private readonly _invQuat = new THREE.Quaternion();
@@ -140,6 +144,7 @@ export class F22FlightModel {
     this.state.onGround = false;
     this.ground.reset();
     this.gcasSec = 0;
+    this.heldClimbRad = null;
     this.state.accelMps2 = 0;
     this.state.sonicBoomPulse = 0;
     this.prevMach = startSpd / 330;
@@ -328,6 +333,8 @@ export class F22FlightModel {
     let cmdPitch = inputs.pitch;
     let cmdRoll = inputs.roll;
     let cmdYaw = inputs.yaw;
+    const currentRoll = -s.angularVelocity.z;
+    let trimPitchRate = 0;
 
     const manualStickOverride =
       Math.abs(inputs.pitch) > 0.08 ||
@@ -339,30 +346,49 @@ export class F22FlightModel {
       this._localTarget.copy(this._desiredDir).applyQuaternion(this._invQuat);
 
       // Desired target in body coordinates (Forward = -Z, Right = +X, Up = +Y)
-      const errYaw = Math.atan2(this._localTarget.x, -this._localTarget.z);   // >0 means target is to the right
-      const errPitch = Math.atan2(this._localTarget.y, -this._localTarget.z); // >0 means target is above nose
-      const totalAngleErr = Math.hypot(errYaw, errPitch);
+      const x = this._localTarget.x;
+      const y = this._localTarget.y;
+      const err = Math.acos(THREE.MathUtils.clamp(-this._localTarget.z, -1, 1));
+      const flat = Math.hypot(x, y);
+      const errRight = flat > 1e-6 ? (err * x) / flat : 0;
+      const errUp = flat > 1e-6 ? (err * y) / flat : 0;
 
-      // Compute current wings-level bank error for flat cruising when aim error is tiny
+      // The wing can only pull one way, so the jet first rolls that way towards the turn it needs.
+      // Gravity is part of the sum: a small correction gives a small bank, and none at all rolls it level.
       this._upWorld.set(0, 1, 0).applyQuaternion(this._invQuat);
-      const wingsLevelBankErr = Math.atan2(this._upWorld.x, this._upWorld.y);
+      const pull = (Math.max(speed, 90) * 1.7) / GRAVITY;
+      const liftRight = pull * errRight + this._upWorld.x;
+      let liftUp = pull * errUp + this._upWorld.y;
+      // For a gentle dive it pushes the nose down instead of rolling onto its back.
+      if (errUp < 0 && errUp > -0.6 && this._upWorld.y > 0) liftUp = Math.max(liftUp, this._upWorld.y * 0.9);
+      const rollErr = Math.atan2(liftRight, liftUp);
+      cmdRoll = THREE.MathUtils.clamp((rollErr * 3.4 - currentRoll * 0.28) / (3.2 * this.spec.rollRateMult), -1, 1);
 
-      if (totalAngleErr > 0.025) {
-        // Bank toward target vector smoothly when off-axis, blend to wings-level when aligned
-        const desiredRollRateFromTarget = THREE.MathUtils.clamp(errYaw * 2.8, -1, 1);
-        const levelWeight = THREE.MathUtils.clamp(1.0 - totalAngleErr * 2.4, 0, 0.75);
-        cmdRoll = THREE.MathUtils.clamp(
-          desiredRollRateFromTarget + wingsLevelBankErr * 0.85 * levelWeight,
-          -1,
-          1
-        );
-      } else {
-        cmdRoll = THREE.MathUtils.clamp(wingsLevelBankErr * 1.15, -0.65, 0.65);
-      }
-
-      cmdPitch = THREE.MathUtils.clamp(errPitch * 2.45, -1, 1);
-      cmdYaw = THREE.MathUtils.clamp(-errYaw * 0.85, -0.55, 0.55); // note: yaw input +1 = right rudder -> -Y torque
-    }
+      const aligned = THREE.MathUtils.clamp(Math.cos(rollErr), 0, 1);
+      cmdPitch = THREE.MathUtils.clamp(errUp * 3.6, -1, 1) * (errUp > 0 ? 0.25 + 0.75 * aligned : 1);
+      // Rudder only takes out the last few degrees.
+      cmdYaw = THREE.MathUtils.clamp(errRight * 2.2, -0.35, 0.35) * THREE.MathUtils.clamp(1.4 - err * 5, 0, 1);
+      this.heldClimbRad = null;
+    } else if (!s.onGround && s.fccMode === 'FBW' && speed > 70 && s.hp > 0) {
+      // Hands on the stick: the computer trims. Let go and the jet keeps its climb angle, level or in a turn.
+      this._upWorld.set(0, 1, 0).applyQuaternion(this._invQuat);
+      const bank = Math.atan2(-this._upWorld.x, this._upWorld.y);
+      const upright = Math.abs(bank) < 1.25 && Math.abs(this._upWorld.z) < 0.85;
+      const climb = Math.asin(THREE.MathUtils.clamp(s.velocity.y / Math.max(1, speed), -1, 1));
+      if (upright) {
+        const steady = (GRAVITY / speed) * Math.tan(bank) * Math.sin(bank);
+        let hold = 0;
+        if (Math.abs(inputs.pitch) < 0.05) {
+          // Wait for the last pull to die down before taking the climb angle to hold.
+          if (this.heldClimbRad === null && Math.abs(s.angularVelocity.x - steady) < 0.05) this.heldClimbRad = climb;
+          if (this.heldClimbRad !== null) hold = THREE.MathUtils.clamp((this.heldClimbRad - climb) * 1.4, -0.25, 0.25) / Math.max(0.35, Math.cos(bank));
+        } else this.heldClimbRad = null;
+        trimPitchRate = steady + hold;
+        // A torn wing drops faster than the trim can catch it.
+        const even = Math.abs(s.damage.leftWing - s.damage.rightWing) < 0.1;
+        if (even && Math.abs(inputs.roll) < 0.05 && Math.abs(bank) < 0.14) cmdRoll = -bank * 1.6;
+      } else this.heldClimbRad = null;
+    } else this.heldClimbRad = null;
 
     // 4. Aerodynamic Coefficients (Nonlinear Trapezoidal Delta + Chines + Post-Stall Lift)
     const alphaDeg = THREE.MathUtils.radToDeg(alpha);
@@ -449,7 +475,13 @@ export class F22FlightModel {
     }
 
     const grip = 0.3 + 0.7 * s.damage.controls;
-    const targetPitchRate = cmdPitch * maxPitchRateCmd * grip;
+    let targetPitchRate = cmdPitch * maxPitchRateCmd * grip;
+    if (s.fccMode === 'FBW') {
+      // Never asks for more than the airframe may take, so a full pull is always safe to hold.
+      const most = ((8.7 * GRAVITY) / Math.max(speed, 60)) * RATE_LOSS + THREE.MathUtils.clamp(8.7 - s.gLoad, 0, 4) * 0.11;
+      const least = ((-3 * GRAVITY) / Math.max(speed, 60)) * RATE_LOSS;
+      targetPitchRate = THREE.MathUtils.clamp(targetPitchRate, least, most) + trimPitchRate * RATE_LOSS;
+    }
     const targetRollRate = cmdRoll * (s.fccMode === 'PSM' ? 3.2 : 3.8) * this.spec.rollRateMult * grip;
     const targetYawRate = -cmdYaw * (s.fccMode === 'PSM' ? 0.95 : 0.62);
 
