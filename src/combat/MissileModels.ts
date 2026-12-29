@@ -3,7 +3,7 @@ import { MunitionCode } from '../types/sim';
 import { createModelInstance } from '../world/ModelLibrary';
 
 /** Airframe shapes available for rounds in flight. Real missiles map to the closest one. */
-export type MissileShape = 'short' | 'medium' | 'long' | 'strake' | 'cruise';
+export type MissileShape = 'short' | 'medium' | 'long' | 'strake' | 'cruise' | 'aim120' | 'grom' | 'kh555' | 'fab3000' | 'b28';
 
 const SHAPES: Partial<Record<MunitionCode, MissileShape>> = {
   'AIM-9X': 'short',
@@ -17,7 +17,11 @@ const SHAPES: Partial<Record<MunitionCode, MissileShape>> = {
   'AGM-65G': 'long',
   'AGM-88G': 'medium',
   'CM-400AKG': 'cruise',
-  'KH-38MLE': 'cruise',
+  'AIM-120D': 'aim120',
+  'KH-38MLE': 'grom',
+  'FAB-3000': 'fab3000',
+  'KH-555': 'kh555',
+  B28FI: 'b28',
   'KH-31PD': 'long',
   'YJ-91': 'long',
   'AGM-158C': 'cruise',

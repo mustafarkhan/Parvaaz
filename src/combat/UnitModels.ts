@@ -170,3 +170,17 @@ export function createTorpedoModel(): THREE.Group {
   g.add(chute);
   return g;
 }
+
+/** Keeps the rotors of a helicopter model turning. The bake tool stores them as parts named after their hub. */
+export function spinRotors(model: THREE.Object3D): void {
+  model.traverse((o) => {
+    if (!o.name.startsWith('rotor_')) return;
+    const tail = o.name.startsWith('rotor_tail');
+    const phase = Math.random() * 6;
+    o.onBeforeRender = () => {
+      const a = phase + performance.now() * (tail ? 0.031 : 0.023);
+      if (tail) o.rotation.x = a;
+      else o.rotation.y = a;
+    };
+  });
+}

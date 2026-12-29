@@ -48,7 +48,7 @@ interface Shell {
 
 /**
  * Ground, sea, undersea and drone units: rocket artillery, ballistic missiles, shoulder-launched missiles, flak,
- * convoys, tank battles, missile boats, sea drones, submarines that dive, and the sonar and torpedoes that hunt them.
+ * convoys, tank battles, helicopters, missile boats, sea drones, submarines that dive, and the sonar and torpedoes that hunt them.
  */
 export class WarForces {
   public buoysLeft = BUOYS_CARRIED;
@@ -110,7 +110,7 @@ export class WarForces {
       this.d.spawnVector({ callsign: `HAIL ${wave}-${i + 1}`, typeLabel: foe.rockets, rwrCode: 'RA', faction: 'hostile', kind: 'artillery', position: land(10800 + i * 250, fan(i, 700), true), headingDeg: back, speedMps: 0 })
     );
     each(n.ballisticLaunchers, (i) =>
-      this.d.spawnVector({ callsign: `ANVIL ${wave}-${i + 1}`, typeLabel: foe.ballistic, rwrCode: 'BM', faction: 'hostile', kind: 'ballistic', position: land(12500 + (i % 2) * 2200, fan(i, 2600), true), headingDeg: back, speedMps: 0 })
+      this.d.spawnVector({ callsign: `ANVIL ${wave}-${i + 1}`, typeLabel: foe.ballistic[(i + wave - 1) % foe.ballistic.length], rwrCode: 'BM', faction: 'hostile', kind: 'ballistic', position: land(12500 + (i % 2) * 2200, fan(i, 2600), true), headingDeg: back, speedMps: 0 })
         .fireCooldown = (130 + i * 45) * Math.max(0.8, this.d.difficulty.enemyPause)
     );
     const column = (n.ifvs ?? 0) + (n.convoyTrucks ?? 0);
@@ -125,8 +125,22 @@ export class WarForces {
     each(n.reconDrones, (i) => {
       const p = at(6200 + i * 1800, fan(i, 2200));
       p.y = Math.max(water, ground(p.x, p.z)) + 2100;
-      this.d.spawnVector({ callsign: `WATCHER ${wave}-${i + 1}`, typeLabel: foe.recon, rwrCode: 'RD', faction: 'hostile', kind: 'drone', role: 'recon', position: p, headingDeg: 90, speedMps: 62, orbitRadiusM: 2300 });
+      this.d.spawnVector({ callsign: `WATCHER ${wave}-${i + 1}`, typeLabel: foe.recon[(i + wave - 1) % foe.recon.length], rwrCode: 'RD', faction: 'hostile', kind: 'drone', role: 'recon', position: p, headingDeg: 90, speedMps: 62, orbitRadiusM: 2300 });
     });
+
+    const flight = (hostile: boolean, transport: boolean, i: number, ahead: number, right: number): void => {
+      const p = at(ahead, right);
+      p.y = Math.max(water, ground(p.x, p.z)) + 90;
+      const names = transport ? foe.transportHelo : (hostile ? foe : own).attackHelo;
+      this.d.spawnVector({
+        callsign: hostile ? `${transport ? 'STORK' : 'HORNET'} ${wave}-${i + 1}` : `LONGBOW ${i + 1}`,
+        typeLabel: names[(i + wave - 1) % names.length], rwrCode: hostile ? 'HE' : 'FH', faction: hostile ? 'hostile' : 'friendly', kind: 'helo',
+        role: transport ? 'transport' : undefined, position: p, headingDeg: hostile ? back : headingDeg, speedMps: transport ? 62 : 70,
+      }).slot = i;
+    };
+    each(n.attackHelos, (i) => flight(true, false, i, 9600 + i * 260, fan(i, 420) + 500));
+    each(n.transportHelos, (i) => flight(true, true, i, 11800 + i * 320, fan(i, 380) - 400));
+    each(n.friendlyHelos, (i) => flight(false, false, i, 900 - i * 200, fan(i, 260) - 700));
 
     each(n.friendlyArmor, (i) =>
       this.d.spawnVector({ callsign: `HAMMER 2-${i + 2}`, typeLabel: BLOCS[this.d.side].tanks[(i + 1) % BLOCS[this.d.side].tanks.length], rwrCode: 'FR', faction: 'friendly', kind: 'tank', position: land(3800 + (i % 2) * 120, fan(i, 160) - 600, false), headingDeg, speedMps: 9 })
@@ -233,6 +247,9 @@ export class WarForces {
       return true;
     }
     switch (v.kind) {
+      case 'helo':
+        this.flyHelicopter(v, dt, player);
+        return true;
       case 'aaa':
         this.settle(v);
         if (v.faction === 'hostile') this.fireFlak(v, player);
@@ -451,23 +468,129 @@ export class WarForces {
   }
 
   /** Unguided flight: the launch speed is solved so that the round comes down on the point aimed at. */
-  private lob(from: VectorEntity, at: THREE.Vector3, kind: 'ROCKET' | 'BALLISTIC'): void {
+  private lob(from: VectorEntity, at: THREE.Vector3, kind: 'ROCKET' | 'BALLISTIC', fromAir = false): void {
     const big = kind === 'BALLISTIC';
-    const start = from.position.clone().add(new THREE.Vector3(0, big ? 8 : 3, 0));
+    const start = from.position.clone().add(new THREE.Vector3(0, big ? 8 : fromAir ? -1.5 : 3, 0));
     const flat = Math.hypot(at.x - start.x, at.z - start.z);
-    const T = big ? 58 : THREE.MathUtils.clamp(flat / 430, 9, 30);
+    const T = big ? 58 : fromAir ? THREE.MathUtils.clamp(flat / 420, 1.5, 9) : THREE.MathUtils.clamp(flat / 430, 9, 30);
     const velocity = at.clone().sub(start).divideScalar(T);
     velocity.y += 0.5 * G * T;
     const mesh = createMissileModel(big ? 'long' : 'medium');
     if (big) mesh.scale.setScalar(2);
     mesh.position.copy(start);
     this.d.group.add(mesh);
-    this.d.effects.launchBlast(start);
+    if (!fromAir) this.d.effects.launchBlast(start);
     this.d.munitions.push({
       id: this.d.newId('arty'), kind, ownerId: from.id, faction: from.faction, position: start, prevPosition: start.clone(), velocity,
       quaternion: new THREE.Quaternion(), targetId: null, pitbull: false, datalinkSupported: false, damage: big ? 170 : from.faction === 'hostile' ? 13 : 34,
-      age: 0, maxLifetime: 90, motorBurnTime: big ? 11 : 2.2, alive: true, mesh,
+      age: 0, maxLifetime: 90, motorBurnTime: big ? 11 : fromAir ? 1.1 : 2.2, alive: true, mesh,
     });
+  }
+
+  // ---------------------------------------------------------------- helicopters
+
+  /** Low over the ground to the fight. Gunships stop short and fire rockets; transports land soldiers and go back for more. */
+  private flyHelicopter(v: VectorEntity, dt: number, player: FlightState): void {
+    const p = v.position;
+    const enemy = v.faction === 'hostile';
+    v.courseRad ??= Math.atan2(v.velocity.x, -v.velocity.z);
+    const threat = this.d.munitions.find((m) => m.alive && m.targetId === v.id && m.position.distanceTo(p) < 3500);
+    if (threat && (v.flaresLeft ?? 0) > 0 && v.aiTimer % 0.8 < dt) {
+      v.flaresLeft = (v.flaresLeft ?? 0) - 1;
+      this.d.releaseCountermeasures(v.id, enemy ? 'hostile' : 'friendly', p, v.quaternion, v.velocity);
+    }
+
+    const carrier = v.role === 'transport';
+    const foe = this.nearest(v, 30000, (o) => o.isGround && o.kind !== 'manpad');
+    const landingZone = foe ? foe.position.clone().add(v.waypointOrigin.clone().sub(foe.position).setY(0).normalize().multiplyScalar(1500)) : v.waypointOrigin;
+    // `salvoShot` counts the loads landed; an odd phase is the way back.
+    const empty = carrier && (v.phaseSec ?? 0) < 0;
+    const goal = empty ? v.waypointOrigin : carrier ? landingZone : (foe?.position ?? v.waypointOrigin);
+    const dist = Math.hypot(goal.x - p.x, goal.z - p.z);
+    const standOff = carrier ? 0 : foe ? 1900 : 300;
+    const want = Math.atan2(goal.x - p.x, p.z - goal.z);
+    const turn = Math.atan2(Math.sin(want - v.courseRad), Math.cos(want - v.courseRad));
+    const turned = THREE.MathUtils.clamp(turn, -0.7 * dt, 0.7 * dt);
+    v.courseRad += turned;
+
+    // Slows for the last stretch, and breaks sideways while a missile is on its way.
+    let speed = THREE.MathUtils.clamp((dist - standOff) * 0.09, 0, v.speedMps) * (Math.abs(turn) > 1 ? 0.35 : 1);
+    const nose = new THREE.Vector3(Math.sin(v.courseRad), 0, -Math.cos(v.courseRad));
+    const side = new THREE.Vector3(-nose.z, 0, nose.x);
+    let slide = !carrier && foe && dist < standOff + 500 ? Math.sin(v.aiTimer * 0.22 + (v.slot ?? 0) * 2) * 13 : 0;
+    if (threat) {
+      slide = (v.slot ?? 0) % 2 ? 34 : -34;
+      speed = Math.max(speed, 24);
+    }
+    let landed = false;
+    let height = carrier ? 55 : dist < standOff + 700 ? 85 : 45;
+    if (carrier && dist < 260) {
+      // Down to the ground, wheels at 3 m below the middle.
+      height = dist < 45 ? 3 : 3 + dist * 0.2;
+      landed = !empty && dist < 45 && p.y - Math.max(this.water, this.ground(p.x, p.z)) < 6;
+      if (dist < 45) speed = 0;
+    }
+    const wish = nose.clone().multiplyScalar(speed).addScaledVector(side, slide);
+    const flat = new THREE.Vector3(v.velocity.x, 0, v.velocity.z);
+    const push = wish.sub(flat).clampLength(0, 9 * dt);
+    flat.add(push);
+    let floor = Math.max(this.water, this.ground(p.x, p.z));
+    const low = floor;
+    for (const t of [2, 4, 7]) floor = Math.max(floor, this.ground(p.x + flat.x * t, p.z + flat.z * t));
+    const climb = THREE.MathUtils.clamp((floor + height - p.y) * 0.7, -8, 16);
+    const lift = v.velocity.y + THREE.MathUtils.clamp(climb - v.velocity.y, -10 * dt, 14 * dt);
+    v.velocity.set(flat.x, lift, flat.z);
+    p.addScaledVector(v.velocity, dt);
+    p.y = Math.max(p.y, low + 2.9);
+
+    const ahead = flat.dot(nose);
+    v.pitchRad = (v.pitchRad ?? 0) + ((landed ? 0 : -0.0034 * ahead - (push.dot(nose) / dt) * 0.014) - (v.pitchRad ?? 0)) * Math.min(1, dt * 1.6);
+    v.rollRad = (v.rollRad ?? 0) + ((landed ? 0 : -flat.dot(side) * 0.009 - (turned / dt) * ahead * 0.007) - (v.rollRad ?? 0)) * Math.min(1, dt * 1.8);
+    v.quaternion.setFromEuler(new THREE.Euler(v.pitchRad, -v.courseRad, v.rollRad, 'YXZ'));
+    v.mesh?.position.copy(p);
+    v.mesh?.quaternion.copy(v.quaternion);
+    if (p.y - low < 22 && low > this.water && v.aiTimer % 0.3 < dt) this.d.effects.dust(new THREE.Vector3(p.x, low + 1, p.z), side.clone().multiplyScalar(v.aiTimer % 0.6 < 0.3 ? 9 : -9));
+
+    if (carrier) {
+      if (empty) {
+        if (dist < 300) v.phaseSec = 0;
+        return;
+      }
+      v.phaseSec = landed ? (v.phaseSec ?? 0) + dt : 0;
+      if (v.phaseSec < 9) return;
+      v.phaseSec = -1;
+      const load = v.salvoShot ?? 0;
+      v.salvoShot = load + 1;
+      if (load >= 2) return;
+      const spot = p.clone().addScaledVector(side, 16);
+      spot.y = this.ground(spot.x, spot.z) + RIDE_M;
+      this.d.spawnVector({ callsign: `${v.callsign} TEAM ${load + 1}`, typeLabel: BLOCS[this.d.enemy].war.manpad, rwrCode: 'MP', faction: 'hostile', kind: 'manpad', position: spot, headingDeg: THREE.MathUtils.radToDeg(v.courseRad), speedMps: 0 });
+      this.d.pushRadio('JTAC REAPER 4-1', `<< ${v.callsign} is down and unloading troops with missiles. Stop the next one before it lands! >>`, 'warn');
+      return;
+    }
+
+    if (enemy) this.shootFromHelicopter(v, player, nose);
+    v.strikeTimer = (v.strikeTimer ?? 6 + (v.slot ?? 0) * 3) - dt;
+    if (!foe || v.strikeTimer > 0 || dist > 2700 || Math.abs(turn) > 0.25 || threat || !this.d.hasLineOfSight(p, foe.position, this.ground, this.water)) return;
+    if ((v.salvoLeft ?? 0) <= 0) v.salvoLeft = 6;
+    v.salvoLeft = (v.salvoLeft ?? 6) - 1;
+    v.strikeTimer = v.salvoLeft > 0 ? 0.35 : (17 + Math.random() * 8) * (enemy ? this.d.difficulty.enemyPause : 1);
+    const scatter = 34;
+    this.lob(v, foe.position.clone().addScaledVector(foe.velocity, 5).add(new THREE.Vector3((Math.random() + Math.random() - 1) * scatter, -RIDE_M, (Math.random() + Math.random() - 1) * scatter)), 'ROCKET', true);
+  }
+
+  private shootFromHelicopter(v: VectorEntity, player: FlightState, nose: THREE.Vector3): void {
+    v.lockingPlayer = false;
+    if (v.fireCooldown > 0 || (v.roundsLeft ?? 0) <= 0 || this.d.playerDown || v.terrainMaskedFromPlayer) return;
+    const to = player.position.clone().sub(v.position);
+    const dist = to.length();
+    if (dist > 3800 * this.d.conditions.heatRange || dist < 500 || to.normalize().dot(nose) < 0.6 || !this.d.mayEngagePlayer()) return;
+    v.fireCooldown = 20 * this.d.difficulty.enemyPause;
+    v.roundsLeft = (v.roundsLeft ?? 1) - 1;
+    const aim = v.quaternion.clone();
+    v.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), to, UP));
+    this.d.launchHostileMissile(v, 'player', dist, true);
+    v.quaternion.copy(aim);
   }
 
   // ---------------------------------------------------------------- munitions of this class

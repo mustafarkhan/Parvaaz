@@ -41,7 +41,7 @@ import { SpaceLayer } from './SpaceLayer';
 import { BLOCS, shipOf, rivalOf } from './Blocs';
 import { MISSION_SCENARIOS } from './Missions';
 import { WarForces } from './WarForces';
-import { createLoyalWingman, createMissileTeam, createRocketPack } from './UnitModels';
+import { spinRotors, createLoyalWingman, createMissileTeam, createRocketPack } from './UnitModels';
 
 export { MISSION_SCENARIOS };
 
@@ -93,10 +93,20 @@ const FIGHTER_RCS: Partial<Record<AircraftId, number>> = {
   j15: 7,
   b1b: 9,
   mirage4: 14,
+  su30mkm: 7,
+  f16a: 2.6,
+  f16i: 2.6,
+  tu160: 15,
 };
 
 /** Longer names first: the first one found in the label wins. */
-const TANK_MODELS: Array<[string, string]> = [['LEOPARD 2A6M', 'leo2a6m'], ['LEOPARD 2A4M', 'leo2a4m'], ['LEOPARD 2A4', 'leo2a4'], ['LEOPARD 2 REV', 'leo2rev'], ['M1A1', 'tank_m1a1'], ['M1A2', 'tank_m1'], ['ZTZ-99A', 'ztz99a']];
+const TANK_MODELS: Array<[string, string]> = [['LEOPARD 2A6M', 'leo2a6m'], ['LEOPARD 2A4M', 'leo2a4m'], ['LEOPARD 2A4', 'leo2a4'], ['LEOPARD 2 REV', 'leo2rev'], ['M1A1', 'tank_m1a1'], ['M1A2', 'tank_m1'], ['ZTZ-99A2', 'ztz99a2'], ['ZTZ-99A', 'ztz99a'], ['CHALLENGER 2', 'chall2'], ['CHALLENGER 3', 'chall3'], ['ALTAY', 'altay'], ['MERKAVA MK.1', 'merkava1b'], ['MERKAVA MK.2', 'merkava2d'], ['T-80BVM', 't80bvm'], ['T-90A', 't90a']];
+/** The troop carrier flies without missiles, so it comes before the armed Mi-35M. */
+const HELO_MODELS: Array<[string, string]> = [['AH-64', 'ah64e'], ['Z-10', 'z10'], ['MI-28NM', 'mi28nm'], ['MI-28N', 'mi28n'], ['TROOP CARRIER', 'mi35d'], ['MI-35', 'mi35'], ['MI-', 'mi8']];
+const DRONE_MODELS: Array<[string, string]> = [['SHAHED-107', 'shahed107'], ['SHAHED', 'shahed136'], ['LUCAS', 'shahed136'], ['ASN-301', 'shahed136'], ['SUPERCAM', 'supercam'], ['MQ-1', 'mq1'], ['WING LOONG', 'wingloong'], ['SPOTTER', 'tb2']];
+const modelIn = (table: Array<[string, string]>, label: string): string | undefined => table.find(([name]) => label.includes(name))?.[1];
+/** Models that are never near the ground in one piece, so they need no painted shadow. */
+const AIRBORNE_MODELS = /awacs|e3a|e767|kj2000|reaper|burke|carrier|tb2|ah64e|z10|mi28|mi35|mi8|shahed|supercam|mq1|wingloong|orion/;
 
 const PROXIMITY_FUZE_M = 18;
 const PLAYER_RCS_STEALTH = 88;
@@ -179,6 +189,8 @@ export class TacticalDirector {
   private crashShown = false;
   private fires: Array<{ pos: THREE.Vector3; scale: number; age: number; next: number }> = [];
   private radarHealth = 1;
+  /** Harm from the player's own big warheads, dealt at the end of the step. */
+  private blastOnPlayer = 0;
   private readonly homePos = new THREE.Vector3();
   private homeHeadingDeg = 0;
   public shotDownCount = 0;
@@ -853,6 +865,7 @@ export class TacticalDirector {
       drone: opts.raidTargetId ? 24 : 60,
       awacs: 280,
       uav: 90,
+      helo: opts.role === 'transport' ? 95 : 85,
       carrier: 800,
       c2_radar: 145,
       ew_jammer: 120,
@@ -880,7 +893,8 @@ export class TacticalDirector {
           : opts.kind === 'manpad'
             ? createMissileTeam(opts.faction === 'friendly')
             : this.createVectorMesh(opts.faction, opts.kind, opts.typeLabel, opts.aircraftGlbKey, opts.role);
-    if (opts.raidTargetId) mesh.scale.setScalar(0.3);
+    // Drones without a model of their own borrow a jet's.
+    if (opts.raidTargetId && !modelIn(DRONE_MODELS, opts.typeLabel)) mesh.scale.setScalar(0.3);
     mesh.position.copy(opts.position);
     mesh.quaternion.copy(q);
     this.group.add(mesh);
@@ -905,13 +919,13 @@ export class TacticalDirector {
       isGround,
       isNaval,
       roundsLeft:
-        opts.missileShield ? MISSILE_SHIELDS[opts.missileShield].rounds : opts.shipClass === 'missile_boat' ? 4 : opts.depthM !== undefined ? 6 : opts.kind === 'ship' ? 24 : opts.kind === 'sam' ? 8 : opts.kind === 'shorad' ? 60 : opts.role === 'loyal' ? 2 : opts.kind === 'fighter' || opts.kind === 'manpad' ? 4 : opts.kind === 'ballistic' ? 2 : undefined,
+        opts.missileShield ? MISSILE_SHIELDS[opts.missileShield].rounds : opts.shipClass === 'missile_boat' ? 4 : opts.depthM !== undefined ? 6 : opts.kind === 'ship' ? 24 : opts.kind === 'sam' ? 8 : opts.kind === 'shorad' ? 60 : opts.role === 'loyal' ? 2 : opts.kind === 'fighter' || opts.kind === 'manpad' ? 4 : opts.kind === 'ballistic' || (opts.kind === 'helo' && opts.role !== 'transport') ? 2 : undefined,
       shipClass: opts.shipClass,
       depthM: opts.depthM,
       submerged: (opts.depthM ?? 0) > 9,
       role: opts.role,
       courseRad: THREE.MathUtils.degToRad(opts.headingDeg),
-      flaresLeft: opts.role === 'loyal' ? 4 : opts.kind === 'fighter' ? 14 : 0,
+      flaresLeft: opts.role === 'loyal' ? 4 : opts.kind === 'fighter' ? 14 : opts.kind === 'helo' ? 6 : 0,
       radarSilentSec: 0,
       pointDefenceCooldown: 0,
       crankSec: 0,
@@ -940,7 +954,7 @@ export class TacticalDirector {
             ? (opts.aircraftGlbKey && FIGHTER_RCS[opts.aircraftGlbKey]) || 2.2
             : opts.kind === 'awacs'
               ? 40
-              : opts.role === 'recon' ? 0.8 : 0.4,
+              : opts.kind === 'helo' ? 9 : opts.role === 'recon' ? 0.8 : 0.4,
       irSignature: opts.kind === 'fighter' ? 1.2 : 0.7,
       radarEmitting: ['fighter', 'sam', 'c2_radar', 'ew_jammer', 'shorad', 'awacs', 'ship'].includes(opts.kind) && opts.role !== 'loyal' && opts.shipClass !== 'sea_drone' && opts.depthM === undefined,
       terrainMaskedFromPlayer: false,
@@ -993,7 +1007,7 @@ export class TacticalDirector {
       pos.y = victim.position.y + 420 + (i % 3) * 130;
       this.spawnVector({
         callsign: `LANCE ${this.waveNumber}-${i + 1}`,
-        typeLabel: pkg.raiderDroneLabel,
+        typeLabel: pkg.raiderDroneLabels[i % pkg.raiderDroneLabels.length],
         rwrCode: 'DR',
         faction: 'hostile',
         kind: 'drone',
@@ -1319,7 +1333,7 @@ export class TacticalDirector {
       if (i === 0) {
         this.spawnVector({
           callsign: 'SHORAD-1',
-          typeLabel: pkg.shoradLabel,
+          typeLabel: pkg.shoradLabels[(this.waveNumber - 1) % pkg.shoradLabels.length],
           rwrCode: 'SH',
           faction: 'hostile',
           kind: 'shorad',
@@ -1415,25 +1429,30 @@ export class TacticalDirector {
       case 'ew_jammer':
         return [{ key: 'truck', pos: [0, -0.6, 0], scale: 1.1 }];
       case 'shorad':
+        if (typeLabel.includes('TOR')) return [{ key: 'tor', pos: [0, -2.5, 0] }];
         return [{ key: 'shorad', pos: [0, -2.5, 0], tint: friendly ? sandTint : undefined }];
       case 'tank':
-        return [{ key: TANK_MODELS.find(([name]) => typeLabel.includes(name))?.[1] ?? 'tank_t90', pos: [0, -2.5, 0] }];
+        return [{ key: modelIn(TANK_MODELS, typeLabel) ?? 'tank_t90', pos: [0, -2.5, 0] }];
       case 'awacs':
-        return [{ key: typeLabel.includes('E-3') ? 'e3a' : typeLabel.includes('E-767') ? 'e767' : 'awacs', pos: [0, 0, 0] }];
+        return [{ key: typeLabel.includes('E-3') ? 'e3a' : typeLabel.includes('E-767') ? 'e767' : typeLabel.includes('KJ-2000') ? 'kj2000' : 'awacs', pos: [0, 0, 0] }];
       case 'uav':
-        return [{ key: 'reaper', pos: [0, 0, 0] }];
+        return [{ key: /ORION/.test(typeLabel) ? 'orion' : /WING LOONG/.test(typeLabel) ? 'wingloong' : /PREDATOR/.test(typeLabel) ? 'mq1' : 'reaper', pos: [0, 0, 0] }];
+      case 'helo':
+        return [{ key: modelIn(HELO_MODELS, typeLabel) ?? 'mi8', pos: [0, 0, 0] }];
       case 'artillery':
         return typeLabel.includes('HIMARS') ? [{ key: 'himars', pos: [0, -2.5, 0] }] : [{ key: 'truck', pos: [0, -2.5, 0], tint: oliveTint, hide: 'skin_4' }];
       case 'ballistic':
-        return typeLabel.includes('ATACMS') ? [{ key: 'himars', pos: [0, -2.5, 0], rotY: 0 }] : [{ key: 'scud', pos: [0, -2.5, 0] }];
+        return [{ key: /ATACMS/.test(typeLabel) ? 'himars' : /ISKANDER/.test(typeLabel) ? 'iskander' : /HWASONG/.test(typeLabel) ? 'hwasong' : /ZOLFAGHAR/.test(typeLabel) ? 'zolfaghar' : 'scud', pos: [0, -2.5, 0] }];
       case 'aaa':
         return [{ key: typeLabel.includes('PHALANX') ? 'phalanx' : 'bofors', pos: [0, -2.5, 0] }];
       case 'ifv':
         return [{ key: /BMP|ZBD/.test(typeLabel) ? 'bmp2' : 'boxer', pos: [0, -2.5, 0] }];
       case 'truck':
         return [{ key: /HUMVEE/.test(typeLabel) ? 'humvee' : 'truck', pos: [0, -2.5, 0] }];
-      case 'drone':
-        return typeLabel.includes('SPOTTER') ? [{ key: 'tb2', pos: [0, 0, 0] }] : null;
+      case 'drone': {
+        const key = modelIn(DRONE_MODELS, typeLabel);
+        return key ? [{ key, pos: [0, 0, 0] }] : null;
+      }
       default:
         return null;
     }
@@ -1507,12 +1526,13 @@ export class TacticalDirector {
             if (mesh.isMesh) mesh.material = this.getUnitTintMaterial(mesh.material as THREE.Material, p.tint!);
           });
         }
-        if (this.terrain && !/awacs|e3a|e767|reaper|burke|carrier|tb2/.test(p.key)) {
+        if (this.terrain && !AIRBORNE_MODELS.test(p.key)) {
           clone.updateMatrixWorld(true);
           const model = this.unitGlbCache.get(p.key)!;
           model.updateMatrixWorld(true);
           clone.add(createGroundShadow(new THREE.Box3().setFromObject(model), this.terrain.uSunDir));
         }
+        spinRotors(clone);
         g.add(clone);
       }
       fallback.visible = false;
@@ -1684,7 +1704,7 @@ export class TacticalDirector {
       turret.position.set(0, 2.3, -0.4);
 
       g.add(hull, tracksL, tracksR, turret);
-      if (kind === 'shorad') g.add(this.createGunMissileTurret(armorMat, darkMat));
+      if (kind === 'shorad' && !typeLabel.includes('TOR')) g.add(this.createGunMissileTurret(armorMat, darkMat));
       if (kind === 'shorad') {
         // Pantsir-S1 / Skyranger twin autocannons + 12 SAM tubes + spinning tracking radar
         for (const sx of [-1.8, 1.8]) {
@@ -2228,9 +2248,9 @@ export class TacticalDirector {
       this.spawnSpecials(player.position, player.headingDeg);
       if (this.activeScenario.forces) {
         // Allies who survived are not doubled.
-        const { loyalWingmen, friendlyArmor, friendlyRockets, ...foes } = this.activeScenario.forces;
+        const { loyalWingmen, friendlyArmor, friendlyRockets, friendlyHelos, ...foes } = this.activeScenario.forces;
         const lost = (want = 0, is: (v: VectorEntity) => boolean) => Math.max(0, want - this.vectors.filter((v) => v.alive && v.faction === 'friendly' && is(v)).length);
-        const again = { ...foes, loyalWingmen: lost(loyalWingmen, (v) => v.role === 'loyal'), friendlyArmor: lost(friendlyArmor, (v) => v.kind === 'tank'), friendlyRockets: lost(friendlyRockets, (v) => v.kind === 'artillery') };
+        const again = { ...foes, loyalWingmen: lost(loyalWingmen, (v) => v.role === 'loyal'), friendlyArmor: lost(friendlyArmor, (v) => v.kind === 'tank'), friendlyRockets: lost(friendlyRockets, (v) => v.kind === 'artillery'), friendlyHelos: lost(friendlyHelos, (v) => v.kind === 'helo') };
         this.war.spawn(again, player.position, player.headingDeg, sampleTerrain, waterLevelM);
       }
       this.assignAwacsPriorityTarget(player.position, false);
@@ -2595,7 +2615,7 @@ export class TacticalDirector {
   }
 
   /** One flare and one chaff bundle to each side. Each inbound seeker judges them in updateMunitions. */
-  private releaseCountermeasures(
+  public releaseCountermeasures(
     ownerId: string,
     faction: VectorFaction,
     position: THREE.Vector3,
@@ -2742,7 +2762,7 @@ export class TacticalDirector {
       const nose = new THREE.Vector3(0, 0, -1).applyQuaternion(from.quaternion);
       for (const v of this.vectors) {
         if (!v.alive || v.faction !== 'friendly') continue;
-        if (v.kind !== 'fighter' && (allies !== 'everything' || (v.kind !== 'awacs' && v.kind !== 'uav'))) continue;
+        if (v.kind !== 'fighter' && (allies !== 'everything' || (v.kind !== 'awacs' && v.kind !== 'uav' && v.kind !== 'helo'))) continue;
         const to = v.position.clone().sub(from.position);
         // The player stays the main threat: allies are chosen only when clearly nearer.
         const d = to.length() * 1.5;
@@ -2989,7 +3009,14 @@ export class TacticalDirector {
             (v.roundsLeft ?? 0) > 0
           ) {
             v.lockingPlayer = true;
-            if (v.isNaval ? v.aiTimer % 1.8 < dt : v.fireCooldown <= 0) {
+            if (v.typeLabel.includes('TOR')) {
+              // The Tor has no guns. It sends one radar-guided missile at a time.
+              if (v.fireCooldown <= 0 && this.mayEngagePlayer()) {
+                v.fireCooldown = 13 * this.difficulty.enemyPause;
+                v.roundsLeft = (v.roundsLeft ?? 1) - 4;
+                this.launchSam(v, 'player');
+              }
+            } else if (v.isNaval ? v.aiTimer % 1.8 < dt : v.fireCooldown <= 0) {
               if (!v.isNaval) {
                 v.fireCooldown = 1.65;
                 v.roundsLeft = (v.roundsLeft ?? 1) - 1;
@@ -3007,7 +3034,9 @@ export class TacticalDirector {
               h.faction === 'hostile' &&
               !h.isGround &&
               !h.isNaval &&
-              h.position.distanceTo(v.position) < (v.adsBaseRangeM ?? 18500)
+              h.position.distanceTo(v.position) < Math.min(h.kind === 'helo' ? 4200 : Infinity, v.adsBaseRangeM ?? 18500) &&
+              // Helicopters come in behind the hills.
+              (h.kind !== 'helo' || this.hasLineOfSight(v.position, h.position, sampleTerrain, waterLevelM))
           );
           if (intruder) {
             v.fireCooldown = 16;
@@ -3755,6 +3784,10 @@ export class TacticalDirector {
     if (closing && nearestD > 5) return;
 
     const falloff = nearestD <= 7 ? 1 : THREE.MathUtils.lerp(1, 0.35, (nearestD - 7) / (PROXIMITY_FUZE_M - 7));
+    if (target !== 'player' && this.blast(m, player.position)) {
+      this.destroyMunition(m);
+      return;
+    }
     if (target === 'player') {
       this.hurtPlayer(player, m, (m.damage ?? 60) * falloff);
       this.spawnExplosion(m.position, 16, player.position);
@@ -3766,7 +3799,24 @@ export class TacticalDirector {
     this.destroyMunition(m);
   }
 
+  /** Big warheads hurt everything around them, on both sides. Returns false for ordinary ones. */
+  private blast(m: MunitionEntity, playerPos: THREE.Vector3): boolean {
+    const reach = m.munitionCode && MUNITION_REGISTRY[m.munitionCode].blastM;
+    if (!reach) return false;
+    this.spawnExplosion(m.position, Math.min(reach * 0.45, 120), playerPos);
+    if (reach > 1000) this.effects.mushroomCloud(m.position);
+    for (const v of [...this.vectors]) {
+      if (!v.alive || v.submerged || v.kind === 'decoy') continue;
+      const d = v.position.distanceTo(m.position);
+      if (d < reach) this.damageVector(v, (m.damage ?? 400) * (1 - 0.8 * (d / reach)), playerPos, m.munitionCode!, m.faction === 'player' && v.faction === 'hostile');
+    }
+    const near = playerPos.distanceTo(m.position);
+    if (near < reach * 1.2 && !this.playerDown) this.blastOnPlayer = Math.max(this.blastOnPlayer, 160 * (1 - near / (reach * 1.2)));
+    return true;
+  }
+
   private detonateOnSurface(m: MunitionEntity, playerPos: THREE.Vector3, onWater: boolean): void {
+    if (this.blast(m, playerPos)) return;
     if (onWater) this.effects.waterSplash(m.position, 14);
     this.spawnExplosion(m.position, onWater ? 8 : 20, playerPos);
     if (m.faction === 'hostile' || (m.kind !== 'AGM65' && m.kind !== 'AGM88')) return;
@@ -3783,6 +3833,12 @@ export class TacticalDirector {
     const d = player.damage;
     for (const e of d.events.splice(0)) this.pushRadio('CAUTION', `<< ${e}. >>`, e.startsWith('Fire is') ? 'info' : 'alert');
 
+    if (this.blastOnPlayer > 0) {
+      hitAirframe(player, this.playerSpec.id, player.position.clone().add(new THREE.Vector3(0, -10, 0)), this.blastOnPlayer, this.difficulty.systemsDamage);
+      if (player.hp <= 0) this.lossCause = 'CAUGHT IN YOUR OWN BLAST';
+      else this.pushRadio('CAUTION', '<< Shock wave! That was too close. >>', 'alert');
+      this.blastOnPlayer = 0;
+    }
     if (!player.crashed && !this.playerDown && player.hp > 0) {
       for (const v of this.vectors) {
         if (!v.alive || v.isGround || v.submerged || v.kind === 'decoy') continue;

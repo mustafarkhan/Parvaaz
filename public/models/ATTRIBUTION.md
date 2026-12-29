@@ -173,6 +173,48 @@ Ground, sea and drone units added on the `DEVELOPMENT` branch, all CC BY 4.0 thr
 | `units/sinpo.glb` | [Sinpo-class submarine](https://sketchfab.com/3d-models/88c903a4cc814abebf26ee8804eae199) | ArtBlender |
 | `units/tb2.glb` | [Bayraktar TB2 Military Ukrainian Navi](https://sketchfab.com/3d-models/0f888399a49444ad84cc8d6b89b449e7) | idmental.id |
 
+### Second upload (tanks, launchers, helicopters, drones, jets and weapons)
+Resized, turned and lightened for the game. Rows with a remark must be replaced or cleared before any public release:
+several models come out of other games, and three licences do not allow commercial use or changed copies.
+
+| File | Title | Author | Licence | Remark |
+|---|---|---|---|---|
+| `f-16-barak.glb` | [F-16C Barak II](https://sketchfab.com/3d-models/f-16c-barak-ii-254d71878cd24eb0915c0bb04147bcba) | Jeyhun1985 | CC-BY-4.0 | War Thunder |
+| `f-16a.glb` | [F-16A MLU with GBU-12 Paveway II](https://sketchfab.com/3d-models/f-16a-mlu-with-gbu-12-paveway-ii-e843cee9ca974ed4ad85bcd0f94aa482) | Jeyhun1985 | CC-BY-4.0 | War Thunder |
+| `su-30mkm.glb` | [Su-30MKM with R-73 and R-77](https://sketchfab.com/3d-models/su-30mkm-with-r-73-and-r-77-85d5fcdaa995450bbcc2fe998f8fceb3) | Jeyhun1985 | CC-BY-4.0 | War Thunder |
+| `tu-160.glb` | [Tupolev TU-160](https://sketchfab.com/3d-models/tupolev-tu-160-d3af9e67f8024dcc9b23a3e91d492e40) | KOG_THORNS | CC-BY-4.0 |  |
+| `units/ah64e.glb` | [AH-64E with AGM-114K Hellfire](https://sketchfab.com/3d-models/ah-64e-with-agm-114k-hellfire-735514a9dcbd4ab99a661212adeb0f02) | Jeyhun1985 | CC-BY-4.0 | War Thunder |
+| `units/altay.glb` | [Altay main battle tank (FBX)](https://sketchfab.com/3d-models/altay-main-battle-tank-fbx-84e0469f7d114099a00ff5696b883652) | Jeyhun1985 | CC-BY-4.0 |  |
+| `units/chall2.glb` | [Challenger 2 CUP 2019](https://sketchfab.com/3d-models/challenger-2-cup-2019-75a2493648c84723afc33538dbd6bf3f) | Jeyhun1985 | CC-BY-4.0 | War Thunder |
+| `units/chall3.glb` | [Challenger 3 TD MBT](https://sketchfab.com/3d-models/challenger-3-td-mbt-4deed3c5fafc4b7cbecc8fd51a4c7142) | Jeyhun1985 | CC-BY-4.0 | War Thunder |
+| `units/hwasong.glb` | [Hwasong-16B Missile](https://sketchfab.com/3d-models/hwasong-16b-missile-fce7af188e2a443dba02f5bdc77b4d1a) | Chenzoss | CC-BY-4.0 |  |
+| `units/iskander.glb` | [Chinese 9K720 Iskander TELAR](https://sketchfab.com/3d-models/chinese-9k720-iskander-telar-1fff10b191114e638a1a261e70480fb1) | 42manako | CC-BY-4.0 | uploader says it is not their model |
+| `units/kj2000.glb` | [KJ-2000 AWACS](https://sketchfab.com/3d-models/kj-2000-awacs-b0eb176b53554f16b27994b7289ab9e2) | SB-129 | CC-BY-4.0 |  |
+| `units/merkava1b.glb` | [Merkava Mk.1B](https://sketchfab.com/3d-models/merkava-mk1b-3d79a0c72aba4d619a19032d6151354a) | Jeyhun1985 | CC-BY-4.0 | War Thunder |
+| `units/merkava2d.glb` | [Merkava Mk.2D](https://sketchfab.com/3d-models/merkava-mk2d-0f354a57f4fe4902bd7f48a9f3ec793d) | Jeyhun1985 | CC-BY-4.0 | War Thunder |
+| `units/mi28n.glb` | [Mi-28N Havoc – Russian Army (WARNO mod)](https://sketchfab.com/3d-models/mi-28n-havoc-russian-army-warno-mod-ab362e565a814494b72d4ab875211e3f) | rran81 | SKETCHFAB Standard | WARNO mod |
+| `units/mi28nm.glb` | [Mil Mi-28NM Havoc](https://sketchfab.com/3d-models/mil-mi-28nm-havoc-45781f565fa646d9bfddc8e6b5d3627e) | VTX | CC-BY-NC-SA-4.0 | War Thunder, non-commercial |
+| `units/mi35.glb` | [Mi-35M Hind AT – Russian Army (WARNO mod)](https://sketchfab.com/3d-models/mi-35m-hind-at-russian-army-warno-mod-779496769860426e88f3bde2900865c0) | rran81 | SKETCHFAB Standard | WARNO mod |
+| `units/mi35d.glb` | [Mi-35M Hind Desant – Russian Army (WARNO mod)](https://sketchfab.com/3d-models/mi-35m-hind-desant-russian-army-warno-mod-07ea47e84bed4cb8a875af624a554e81) | rran81 | SKETCHFAB Standard | WARNO mod |
+| `units/mi8.glb` | [Mi-8AMTSh Transport – Russian Army (WARNO mod)](https://sketchfab.com/3d-models/mi-8amtsh-transport-russian-army-warno-mod-ec83834c3e014968b1a4ccbbd88131cb) | rran81 | SKETCHFAB Standard | WARNO mod |
+| `units/mq1.glb` | [MQ-1 Predator UCAV](https://sketchfab.com/3d-models/mq-1-predator-ucav-7f70ef747e6d4c27a9555cfff0671923) | Jeyhun1985 | CC-BY-4.0 | War Thunder |
+| `units/orion.glb` | [Orion UCAV](https://sketchfab.com/3d-models/orion-ucav-ff30b27a524547d9a6f6099ec91f8928) | Jeyhun1985 | CC-BY-4.0 | War Thunder |
+| `units/shahed107.glb` | [Shahed-107](https://sketchfab.com/3d-models/shahed-107-78fd1e14eb7d473a8b86147f12f968ca) | Ph4n1omch1ik | CC-BY-4.0 |  |
+| `units/shahed136.glb` | [Shahed 136](https://sketchfab.com/3d-models/shahed-136-bfc7a02b26814f51a265e57fcf2babc6) | harry | CC-BY-NC-ND-4.0 | non-commercial, no derivatives |
+| `units/supercam.glb` | [Supercam UAV – Russian Army (WARNO mod)](https://sketchfab.com/3d-models/supercam-uav-russian-army-warno-mod-bb283fae4de44cf0a46f75932864b78f) | rran81 | SKETCHFAB Standard | WARNO mod |
+| `units/t80bvm.glb` | [T-80BVM Main Battle Tank](https://sketchfab.com/3d-models/t-80bvm-main-battle-tank-19afe7688e5e41329ab62652bdd8d0d2) | Jeyhun1985 | CC-BY-4.0 | War Thunder |
+| `units/t90a.glb` | [T-90A MBT – Russian Army (WARNO mod)](https://sketchfab.com/3d-models/t-90a-mbt-russian-army-warno-mod-1e34c6f534c149c18e752ac4a2c50faa) | rran81 | SKETCHFAB Standard | WARNO mod |
+| `units/tor.glb` | [Tor-M2 SAM – Russian Army (WARNO mod)](https://sketchfab.com/3d-models/tor-m2-sam-russian-army-warno-mod-0fc2b4788fc8478fa0f6aa5d6ff862e0) | rran81 | SKETCHFAB Standard | WARNO mod |
+| `units/wingloong.glb` | [Wing Loong I UCAV](https://sketchfab.com/3d-models/wing-loong-i-ucav-66de1923f02144d9abfdb2ea9db2b159) | Jeyhun1985 | CC-BY-4.0 | War Thunder |
+| `units/z10.glb` | [Changhe Z-10W](https://sketchfab.com/3d-models/changhe-z-10w-617cb4a91dfd4eaaa59161e06691df7f) | 42manako | CC-BY-4.0 | Battlefield 3 |
+| `units/zolfaghar.glb` | [Iranian Zolfaghar TELAR](https://sketchfab.com/3d-models/iranian-zolfaghar-telar-8c147470b49b44edb48623d2268843e1) | 42manako | CC-BY-4.0 | uploader says it is not their model |
+| `units/ztz99a2.glb` | [ZTZ-99A2](https://sketchfab.com/3d-models/ztz-99a2-6d0a293a050347fe81c405b7c0f21e64) | 42manako | CC-BY-4.0 | uploader says it is not their model |
+| `weapons/aim120.glb` | [AIM-120C AMRAAM](https://sketchfab.com/3d-models/aim-120c-amraam-838fa923340a4d108e05c99bf0146ff6) | Jeyhun1985 | CC-BY-4.0 | War Thunder |
+| `weapons/b28.glb` | [B28FI thermonuclear bomb](https://sketchfab.com/3d-models/b28fi-thermonuclear-bomb-58780e51d08e42cfb60bab9e40c1877d) | Jeyhun1985 | CC-BY-4.0 | War Thunder |
+| `weapons/fab3000.glb` | [FAB-3000 UMPK](https://sketchfab.com/3d-models/fab-3000-umpk-007e1f87d3b340f2aa30e507716e5805) | Jeyhun1985 | CC-BY-4.0 | War Thunder |
+| `weapons/grom.glb` | [Grom-E1 missile](https://sketchfab.com/3d-models/grom-e1-missile-e09c38bbed05442da26fde02631507a6) | Jeyhun1985 | CC-BY-4.0 | War Thunder |
+| `weapons/kh555.glb` | [Russian X-555 air-launched cruise missile](https://sketchfab.com/3d-models/russian-x-555-air-launched-cruise-missile-204c992ab27c4c1cad6a60b7c20b8c01) | Dmitriy Mitroshin | CC-BY-NC-4.0 | non-commercial |
+
 ## 7. Terrain (`public/terrain`)
 - **Colour:** [Sentinel-2 cloudless](https://s2maps.eu) by [EOX IT Services GmbH](https://eox.at) (contains modified
   Copernicus Sentinel data 2016), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Resampled and cropped.

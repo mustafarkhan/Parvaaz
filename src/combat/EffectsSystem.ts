@@ -255,6 +255,35 @@ export class EffectsSystem {
     }
   }
 
+  /** The one huge weapon: a flash, a fireball that climbs, a ring of dust along the ground and a mushroom cloud that stays. */
+  public mushroomCloud(pos: THREE.Vector3): void {
+    const at = (x: number, y: number, z: number) => pos.clone().add(new THREE.Vector3(x, y, z));
+    this.add({ pos: at(0, 200, 0), life: 0.9, size0: 4200, size1: 2600, r: 1.8, g: 1.6, b: 1.3, alpha: 1, smoke: 0 });
+    const ring = (count: number, each: (a: number, u: number) => void) => {
+      for (let i = 0; i < count; i++) each(((i + Math.random()) / count) * Math.PI * 2, Math.random());
+    };
+    // Dust driven outwards along the ground.
+    ring(34, (a, u) => {
+      const t = 0.1 + u * 0.05;
+      this.add({ pos: at(Math.cos(a) * 160, 40, Math.sin(a) * 160), vel: new THREE.Vector3(Math.cos(a), 0.03, Math.sin(a)).multiplyScalar(520 + u * 160), life: 11 + u * 6, size0: 170, size1: 560, r: t, g: t * 0.86, b: t * 0.7, alpha: 0.6, drag: 0.55, rise: 4 });
+    });
+    // Stem, slower towards the bottom.
+    for (let i = 0; i < 30; i++) {
+      const h = i / 30;
+      const t = 0.07 + Math.random() * 0.04;
+      this.add({ pos: at((Math.random() - 0.5) * 130, h * 160, (Math.random() - 0.5) * 130), vel: new THREE.Vector3(0, 40 + h * 300, 0), life: 21 + Math.random() * 7, size0: 190, size1: 400, r: t * 1.1, g: t * 0.9, b: t * 0.76, alpha: 0.8, drag: 0.25, rise: 3 });
+    }
+    // Cap: a cloud that rolls outwards as it climbs, with the fire inside it.
+    ring(40, (a, u) => {
+      const t = 0.1 + u * 0.07;
+      const out = 0.35 + u * 0.65;
+      this.add({ pos: at(Math.cos(a) * 120, 260 + u * 120, Math.sin(a) * 120), vel: new THREE.Vector3(Math.cos(a) * 130 * out, 330 + (1 - out) * 90, Math.sin(a) * 130 * out), life: 23 + u * 7, size0: 300, size1: 820, r: t, g: t * 0.86, b: t * 0.76, alpha: 0.85, drag: 0.25, rise: 4 });
+    });
+    ring(30, (a, u) => {
+      this.add({ pos: at(Math.cos(a) * 150 * u, 230 + u * 100, Math.sin(a) * 150 * u), vel: new THREE.Vector3(Math.cos(a) * 95 * u, 345, Math.sin(a) * 95 * u), life: 3.5 + u * 4, size0: 380, size1: 620, r: 1.7, g: 0.55 + u * 0.3, b: 0.14, alpha: 0.9, smoke: 0.2, drag: 0.25 });
+    });
+  }
+
   public explosion(pos: THREE.Vector3, radius: number): void {
     this.add({ pos: pos.clone(), life: 0.13, size0: radius * 2.1, r: 1.5, g: 1.0, b: 0.5, alpha: 0.9, smoke: 0 });
     const rnd = () => new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.35, Math.random() - 0.5);

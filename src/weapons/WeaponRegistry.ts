@@ -13,6 +13,8 @@ export interface MunitionSpec {
   motorBurnSec: number;
   maxG: number;
   damage: number;
+  /** Everything within this distance of the explosion is hurt, whichever side it is on. */
+  blastM?: number;
   hojCapable: boolean; // Home-On-Jam capability against active EW jammers!
   brevityCall: string;
 }
@@ -344,6 +346,58 @@ export const MUNITION_REGISTRY: Record<MunitionCode, MunitionSpec> = {
     brevityCall: 'Rifle! Kh-38MLE',
   },
 
+  'FAB-3000': {
+    code: 'FAB-3000',
+    name: 'FAB-3000 M-54 with UMPK Wing Kit',
+    shortHud: 'FAB-3000',
+    slotType: 'AGM65',
+    originTag: 'RUS',
+    seekerDesc: 'Three-tonne satellite-guided glide bomb',
+    maxRangeKm: 22,
+    noEscapeKm: 12,
+    maxSpeedMps: 520,
+    motorBurnSec: 0,
+    maxG: 9,
+    damage: 620,
+    blastM: 170,
+    hojCapable: false,
+    brevityCall: 'Pickle! FAB-3000',
+  },
+  'KH-555': {
+    code: 'KH-555',
+    name: 'Kh-555 Air-Launched Cruise Missile',
+    shortHud: 'KH-555',
+    slotType: 'AGM65',
+    originTag: 'RUS',
+    seekerDesc: 'Satellite + optical, long-range land attack',
+    maxRangeKm: 42,
+    noEscapeKm: 26,
+    maxSpeedMps: 270,
+    motorBurnSec: 150,
+    maxG: 12,
+    damage: 430,
+    blastM: 90,
+    hojCapable: false,
+    brevityCall: 'Missile away! Kh-555',
+  },
+  'B28FI': {
+    code: 'B28FI',
+    name: 'B28FI Thermonuclear Bomb',
+    shortHud: 'B28FI',
+    slotType: 'AGM65',
+    originTag: 'USA',
+    seekerDesc: 'Parachute-slowed free-fall bomb. Be far away when it goes off',
+    maxRangeKm: 14,
+    noEscapeKm: 7,
+    maxSpeedMps: 420,
+    motorBurnSec: 0,
+    maxG: 6,
+    damage: 2400,
+    blastM: 1500,
+    hojCapable: false,
+    brevityCall: 'Special weapon away! B28',
+  },
+
   // ======================== SLOT 3: ANTI-SHIP ========================
   'AGM-158C': {
     code: 'AGM-158C',
@@ -536,9 +590,9 @@ export interface MunitionBehavior {
   antiShip: boolean;
 }
 
-const BOMBS: MunitionCode[] = ['GBU-39', 'LS-6'];
+const BOMBS: MunitionCode[] = ['GBU-39', 'LS-6', 'FAB-3000', 'B28FI'];
 const ANTI_SHIP: MunitionCode[] = ['AGM-158C', 'YJ-83K', 'C-802AK', 'EXOCET-AM39', 'KH-35U', 'MARTE-ER'];
-const SATELLITE_GUIDED: MunitionCode[] = ['GBU-39', 'LS-6', 'AASM-HAMMER', 'CM-400AKG'];
+const SATELLITE_GUIDED: MunitionCode[] = ['GBU-39', 'LS-6', 'AASM-HAMMER', 'CM-400AKG', 'FAB-3000', 'KH-555', 'B28FI'];
 
 export function getMunitionBehavior(code: MunitionCode): MunitionBehavior {
   const slot = MUNITION_REGISTRY[code].slotType;

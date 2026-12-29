@@ -17,7 +17,7 @@ export interface ShipType {
 /** Names of the units added by WarForces. The label also picks the model. */
 export interface WarLabels {
   rockets: string;
-  ballistic: string;
+  ballistic: string[];
   manpad: string;
   flak: string;
   ifv: string;
@@ -25,7 +25,10 @@ export interface WarLabels {
   missileBoat: string;
   seaDrone: string;
   uuv: string;
-  recon: string;
+  recon: string[];
+  /** Attack helicopters, and those that carry troops. */
+  attackHelo: string[];
+  transportHelo: string[];
   loyal: string;
 }
 
@@ -42,14 +45,15 @@ export interface BlocConfig {
   awacsLabel: string;
   uavLabel: string;
   strikeDroneLabel: string;
-  raiderDroneLabel: string;
+  raiderDroneLabels: string[];
   c2Label: string;
   ewLabel: string;
   longSamLabel: string;
   longSamRangeM: number;
   medSamLabel: string;
   medSamRangeM: number;
-  shoradLabel: string;
+  /** Waves alternate between these. */
+  shoradLabels: string[];
   /** Batteries that shoot down missiles: near the ground, and high up. */
   lowShieldLabel: string;
   highShieldLabel: string;
@@ -82,20 +86,20 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
       { glb: 'su30', label: 'SU-30MKK (CHINA)', rwr: '30' },
       { glb: 'f16', label: 'F-16C (PAKISTAN)', rwr: '16' },
     ],
-    awacsLabel: 'KJ-500 AWACS',
-    uavLabel: 'WING LOONG II ISR',
+    awacsLabel: 'KJ-2000 AWACS',
+    uavLabel: 'WING LOONG I ISR',
     strikeDroneLabel: 'GJ-11 SHARP SWORD UCAV',
-    raiderDroneLabel: 'ASN-301 ATTACK DRONE',
+    raiderDroneLabels: ['ASN-301 ATTACK DRONE'],
     c2Label: 'JY-27A VHF ANTI-STEALTH C2',
     ewLabel: 'JN-1101 BROADBAND EW',
     longSamLabel: 'HQ-9B LONG-RANGE ADS',
     longSamRangeM: 20500,
     medSamLabel: 'HQ-11 (FM-3000) MEDIUM SAM',
     medSamRangeM: 13800,
-    shoradLabel: 'PGZ-09 / HQ-17A SHORAD',
+    shoradLabels: ['PGZ-09 / HQ-17A SHORAD'],
     lowShieldLabel: 'HQ-11 POINT DEFENCE',
     highShieldLabel: 'HQ-19 BATTERY',
-    tanks: ['ZTZ-99A MAIN BATTLE TANK'],
+    tanks: ['ZTZ-99A MAIN BATTLE TANK', 'ZTZ-99A2 MAIN BATTLE TANK'],
     ships: {
       destroyer: [{ label: 'TYPE 055 DESTROYER', model: 'type055' }],
       frigate: [{ label: 'TYPE 054A FRIGATE', model: 'type054a' }],
@@ -104,9 +108,9 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
       attackSub: [{ label: 'HANGOR-CLASS SUBMARINE', model: 'sinpo' }],
     },
     war: {
-      rockets: 'PHL-11 ROCKET LAUNCHER', ballistic: 'DF-15B MISSILE LAUNCHER', manpad: 'QW-2 MISSILE TEAM', flak: 'TYPE 59 FLAK GUN',
+      rockets: 'PHL-11 ROCKET LAUNCHER', ballistic: ['ISKANDER-E MISSILE LAUNCHER', 'DF-15B MISSILE LAUNCHER'], manpad: 'QW-2 MISSILE TEAM', flak: 'TYPE 59 FLAK GUN',
       ifv: 'ZBD-04 FIGHTING VEHICLE', truck: 'DONGFENG SUPPLY TRUCK', missileBoat: 'TYPE 022 MISSILE BOAT', seaDrone: 'JARI SEA DRONE',
-      uuv: 'HSU-001 UNDERWATER DRONE', recon: 'BZK-005 SPOTTER DRONE', loyal: 'FH-97A',
+      uuv: 'HSU-001 UNDERWATER DRONE', recon: ['BZK-005 SPOTTER DRONE', 'WING LOONG I SPOTTER DRONE'], attackHelo: ['Z-10W ATTACK HELICOPTER', 'MI-35M HIND (PAKISTAN)'], transportHelo: ['MI-171 TRANSPORT HELICOPTER'], loyal: 'FH-97A',
     },
     submarine: { label: 'TYPE 094 SUBMARINE', model: 'borei' },
     deckJet: 'j-15',
@@ -131,17 +135,17 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     awacsLabel: 'E-3G SENTRY AWACS',
     uavLabel: 'MQ-9B JTAC ISR',
     strikeDroneLabel: 'X-47B UCAV',
-    raiderDroneLabel: 'LUCAS ATTACK DRONE',
+    raiderDroneLabels: ['LUCAS ATTACK DRONE'],
     c2Label: 'AN/MPQ-65 PATRIOT C2',
     ewLabel: 'SCORPIUS-G DRFM EW',
     longSamLabel: 'MIM-104F PATRIOT PAC-3',
     longSamRangeM: 21000,
     medSamLabel: 'IRIS-T SLM / NASAMS-3',
     medSamRangeM: 14000,
-    shoradLabel: 'SKYRANGER 30 SHORAD',
+    shoradLabels: ['SKYRANGER 30 SHORAD'],
     lowShieldLabel: 'NASAMS-3 POINT DEFENCE',
     highShieldLabel: 'THAAD BATTERY',
-    tanks: ['LEOPARD 2A6M TANK', 'M1A2 ABRAMS TANK', 'LEOPARD 2A4M TANK', 'LEOPARD 2A4 TANK'],
+    tanks: ['LEOPARD 2A6M TANK', 'M1A2 ABRAMS TANK', 'CHALLENGER 3 TANK (UK)', 'ALTAY TANK (TÜRKIYE)', 'CHALLENGER 2 TANK (UK)', 'LEOPARD 2A4M TANK', 'LEOPARD 2A4 TANK'],
     ships: {
       destroyer: [{ label: 'ARLEIGH BURKE DESTROYER', model: 'burke' }, { label: 'ZUMWALT-CLASS DESTROYER', model: 'zumwalt' }],
       frigate: [{ label: 'FREMM FRIGATE' }],
@@ -150,9 +154,9 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
       attackSub: [{ label: 'VIRGINIA-CLASS SUBMARINE', model: 'virginia' }, { label: 'SEAWOLF-CLASS SUBMARINE', model: 'seawolf' }],
     },
     war: {
-      rockets: 'M142 HIMARS', ballistic: 'HIMARS ATACMS LAUNCHER', manpad: 'STINGER MISSILE TEAM', flak: 'CENTURION PHALANX GUN',
+      rockets: 'M142 HIMARS', ballistic: ['HIMARS ATACMS LAUNCHER'], manpad: 'STINGER MISSILE TEAM', flak: 'CENTURION PHALANX GUN',
       ifv: 'BOXER FIGHTING VEHICLE', truck: 'M1165 HUMVEE', missileBoat: 'SKJOLD MISSILE BOAT', seaDrone: 'GARC SEA DRONE',
-      uuv: 'ORCA UNDERWATER DRONE', recon: 'BAYRAKTAR TB2 SPOTTER DRONE', loyal: 'YFQ-42A',
+      uuv: 'ORCA UNDERWATER DRONE', recon: ['BAYRAKTAR TB2 SPOTTER DRONE', 'MQ-1 PREDATOR SPOTTER DRONE'], attackHelo: ['AH-64E APACHE'], transportHelo: ['MI-17 TRANSPORT HELICOPTER (POLAND)'], loyal: 'YFQ-42A',
     },
     submarine: { label: 'COLUMBIA-CLASS SUBMARINE', model: 'columbia' },
     deckJet: 'fa-18',
@@ -163,7 +167,7 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     name: 'RUSSIA, INDIA, IRAN & NORTH KOREA',
     short: 'RUS/IND',
     members: 'Russia, India, Iran, North Korea and their allies',
-    roster: ['su57', 'su35', 'su30', 'su27', 'su34', 'su25', 'mig29', 'mig31', 'tu22m', 'tu95', 'tu148', 'rafale', 'mirage2000'],
+    roster: ['su57', 'su35', 'su30', 'su27', 'su34', 'su25', 'mig29', 'mig31', 'tu22m', 'tu95', 'tu160', 'tu148', 'rafale', 'mirage2000'],
     fighters: [
       { glb: 'su57', label: 'SU-57 (RUSSIA)', rwr: '57', hasEscortEw: true },
       { glb: 'su30', label: 'SU-30MKI (INDIA)', rwr: '30', hasEscortEw: true },
@@ -178,17 +182,17 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     awacsLabel: 'A-50U AWACS',
     uavLabel: 'ORION ISR',
     strikeDroneLabel: 'S-70 OKHOTNIK UCAV',
-    raiderDroneLabel: 'SHAHED-136 ATTACK DRONE',
+    raiderDroneLabels: ['SHAHED-136 ATTACK DRONE', 'SHAHED-107 ATTACK DRONE'],
     c2Label: '91N6E BIG-BIRD C2',
     ewLabel: '1L267 KRASUKHA-4 EW',
     longSamLabel: 'S-400 TRIUMF (SA-21)',
     longSamRangeM: 21500,
     medSamLabel: 'BUK-M3 (SA-17)',
     medSamRangeM: 14200,
-    shoradLabel: 'PANTSIR-S1 (SA-22)',
+    shoradLabels: ['PANTSIR-S1 (SA-22)', 'TOR-M2 (SA-15)'],
     lowShieldLabel: 'PANTSIR-SM POINT DEFENCE',
     highShieldLabel: 'S-400 / 40N6 BATTERY',
-    tanks: ['T-90M PRORYV MBT'],
+    tanks: ['T-90M PRORYV MBT', 'T-80BVM MBT', 'T-90A MBT'],
     ships: {
       destroyer: [{ label: 'LIDER-CLASS DESTROYER', model: 'lider' }],
       frigate: [{ label: 'SOVREMENNY-CLASS DESTROYER', model: 'sovremenny' }],
@@ -197,9 +201,9 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
       attackSub: [{ label: 'KILO-CLASS SUBMARINE', model: 'sinpo' }],
     },
     war: {
-      rockets: 'BM-21 GRAD ROCKET LAUNCHER', ballistic: 'HWASONG MISSILE LAUNCHER', manpad: 'IGLA-S MISSILE TEAM', flak: 'S-60 FLAK GUN',
+      rockets: 'BM-21 GRAD ROCKET LAUNCHER', ballistic: ['HWASONG-16B MISSILE LAUNCHER', 'ISKANDER-M MISSILE LAUNCHER', 'ZOLFAGHAR MISSILE LAUNCHER'], manpad: 'IGLA-S MISSILE TEAM', flak: 'S-60 FLAK GUN',
       ifv: 'BMP-2 FIGHTING VEHICLE', truck: 'URAL SUPPLY TRUCK', missileBoat: 'KARAKURT MISSILE BOAT', seaDrone: 'IRANIAN SEA DRONE',
-      uuv: 'POSEIDON UNDERWATER DRONE', recon: 'MOHAJER-6 SPOTTER DRONE', loyal: 'CATS WARRIOR',
+      uuv: 'POSEIDON UNDERWATER DRONE', recon: ['MOHAJER-6 SPOTTER DRONE', 'SUPERCAM S350 SPOTTER DRONE'], attackHelo: ['MI-28NM HAVOC', 'MI-35M HIND', 'MI-28N HAVOC'], transportHelo: ['MI-8AMTSH TRANSPORT HELICOPTER', 'MI-35M HIND TROOP CARRIER'], loyal: 'CATS WARRIOR',
     },
     submarine: { label: 'BOREI-CLASS SUBMARINE', model: 'borei' },
     deckJet: 'su-27',
@@ -210,7 +214,7 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     name: 'REST OF THE WORLD',
     short: 'WORLD',
     members: 'Japan, South Korea, Australia, Israel, Saudi Arabia, UAE, Egypt, Brazil, Ukraine and others',
-    roster: ['f35', 'f15', 'f16', 'fa18', 'eurofighter', 'rafale', 'gripen', 'mirage2000', 'mig29', 'su27', 'su30', 'su25'],
+    roster: ['f35', 'f15', 'f16', 'fa18', 'eurofighter', 'rafale', 'gripen', 'mirage2000', 'mig29', 'su27', 'su30', 'su25', 'su30mkm', 'f16a', 'f16i'],
     fighters: [
       { glb: 'f35', label: 'F-35A (JAPAN)', rwr: '35' },
       { glb: 'f15', label: 'F-15K (SOUTH KOREA)', rwr: '15', hasEscortEw: true },
@@ -220,21 +224,24 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
       { glb: 'gripen', label: 'GRIPEN (BRAZIL)', rwr: '39' },
       { glb: 'f16', label: 'F-16E (UAE)', rwr: '16' },
       { glb: 'su27', label: 'SU-27 (UKRAINE)', rwr: '27' },
+      { glb: 'f16i', label: 'F-16C BARAK (ISRAEL)', rwr: '16', hasEscortEw: true },
+      { glb: 'su30mkm', label: 'SU-30MKM (MALAYSIA)', rwr: '30' },
+      { glb: 'f16a', label: 'F-16A MLU (TAIWAN)', rwr: '16' },
     ],
     awacsLabel: 'E-767 AWACS',
-    uavLabel: 'HERON TP ISR',
+    uavLabel: 'RQ-1E PREDATOR ISR',
     strikeDroneLabel: 'MQ-28 GHOST BAT UCAV',
-    raiderDroneLabel: 'HAROP ATTACK DRONE',
+    raiderDroneLabels: ['HAROP ATTACK DRONE'],
     c2Label: 'GREEN PINE RADAR C2',
     ewLabel: 'GROUND EW JAMMER',
     longSamLabel: 'PATRIOT PAC-3 MSE',
     longSamRangeM: 20800,
     medSamLabel: 'KM-SAM CHEONGUNG II',
     medSamRangeM: 14000,
-    shoradLabel: 'K30 BIHO SHORAD',
+    shoradLabels: ['K30 BIHO SHORAD'],
     lowShieldLabel: 'IRON DOME BATTERY',
     highShieldLabel: 'ARROW-3 BATTERY',
-    tanks: ['M1A1 ABRAMS TANK', 'LEOPARD 2 REVOLUTION TANK'],
+    tanks: ['M1A1 ABRAMS TANK', 'MERKAVA MK.2D TANK (ISRAEL)', 'LEOPARD 2 REVOLUTION TANK', 'MERKAVA MK.1B TANK (ISRAEL)'],
     ships: {
       destroyer: [{ label: 'SEJONG THE GREAT DESTROYER', model: 'sejong' }],
       frigate: [{ label: 'HUNTER-CLASS FRIGATE', model: 'hunter' }],
@@ -242,9 +249,9 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
       attackSub: [{ label: 'SOSEONGNI-CLASS SUBMARINE', model: 'sinpo' }],
     },
     war: {
-      rockets: 'HIMARS ROCKET LAUNCHER', ballistic: 'HYUNMOO MISSILE LAUNCHER', manpad: 'CHIRON MISSILE TEAM', flak: 'BOFORS FLAK GUN',
+      rockets: 'HIMARS ROCKET LAUNCHER', ballistic: ['HYUNMOO MISSILE LAUNCHER'], manpad: 'CHIRON MISSILE TEAM', flak: 'BOFORS FLAK GUN',
       ifv: 'BOXER CRV FIGHTING VEHICLE', truck: 'HUMVEE SUPPLY CAR', missileBoat: 'GUMDOKSURI MISSILE BOAT', seaDrone: 'MAGURA V5 SEA DRONE',
-      uuv: 'GHOST SHARK UNDERWATER DRONE', recon: 'BAYRAKTAR TB2 SPOTTER DRONE', loyal: 'MQ-28 GHOST BAT',
+      uuv: 'GHOST SHARK UNDERWATER DRONE', recon: ['BAYRAKTAR TB2 SPOTTER DRONE'], attackHelo: ['AH-64E APACHE (JAPAN)', 'MI-35M HIND (BRAZIL)'], transportHelo: ['MI-8 TRANSPORT HELICOPTER (UKRAINE)'], loyal: 'MQ-28 GHOST BAT',
     },
     submarine: { label: 'TAIGEI-CLASS SUBMARINE', model: 'washington' },
     deckJet: 'fa-18',

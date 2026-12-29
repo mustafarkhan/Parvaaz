@@ -36,6 +36,10 @@ export type AircraftId =
   | 'mirage4'
   | 'j15'
   | 'b1b'
+  | 'su30mkm'
+  | 'f16a'
+  | 'f16i'
+  | 'tu160'
   | 'b2';
 
 export type CoalitionId = 'us_nato' | 'eastern_dragon' | 'euro_canard' | 'russian_vks';
@@ -76,6 +80,9 @@ export type MunitionCode =
   | 'CM-400AKG'
   | 'LS-6'
   | 'KH-38MLE'
+  | 'FAB-3000'
+  | 'KH-555'
+  | 'B28FI'
   // Slot 3: Anti-Ship
   | 'AGM-158C'
   | 'YJ-83K'
@@ -198,6 +205,7 @@ export type VectorKind =
   | 'drone'
   | 'awacs'
   | 'uav'
+  | 'helo'
   | 'carrier'
   | 'c2_radar'
   | 'ew_jammer'
@@ -239,8 +247,8 @@ export interface VectorEntity {
   contactOffset?: THREE.Vector3;
   /** Seconds until a submarine goes deep or comes back up. */
   phaseSec?: number;
-  /** `loyal`: unmanned wingman. `recon`: enemy drone that watches and reports. */
-  role?: 'loyal' | 'recon';
+  /** `loyal`: unmanned wingman. `recon`: enemy drone that watches and reports. `transport`: helicopter that lands troops. */
+  role?: 'loyal' | 'recon' | 'transport';
   /** Place in the formation. */
   slot?: number;
   /** Rockets of the current salvo still to fire. */
@@ -248,6 +256,9 @@ export interface VectorEntity {
   /** Course over the ground in radians, and the one it is turning to. */
   courseRad?: number;
   steerRad?: number;
+  /** Attitude of a helicopter. */
+  pitchRad?: number;
+  rollRad?: number;
   /** Missiles left on the rails or in the cells. Undefined means the unit carries none. */
   roundsLeft?: number;
   /** Decoy programmes left (fighters). */
@@ -343,6 +354,8 @@ export interface WarForceCounts {
   convoyTrucks?: number;
   ifvs?: number;
   reconDrones?: number;
+  attackHelos?: number;
+  transportHelos?: number;
   missileBoats?: number;
   seaDrones?: number;
   attackSubs?: number;
@@ -351,6 +364,7 @@ export interface WarForceCounts {
   loyalWingmen?: number;
   friendlyArmor?: number;
   friendlyRockets?: number;
+  friendlyHelos?: number;
   alliedShips?: number;
 }
 

@@ -93,6 +93,13 @@ function dropPieces(g, low, boxes, tiny = 0, list = null) {
   const keep = []; for (let i = 0; i < p.count; i += 3) if (!gone.has(root(at[i]))) keep.push(i, i + 1, i + 2);
   g.setIndex(keep); return g.toNonIndexed();
 }
+/** The triangles that lie wholly inside one box. */
+function keepInside(g, b) {
+  const p = g.attributes.position, keep = [];
+  const inside = (i) => [p.getX(i), p.getY(i), p.getZ(i)].every((v, k) => v >= b[k] && v <= b[k + 3]);
+  for (let i = 0; i < p.count; i += 3) if (inside(i) && inside(i + 1) && inside(i + 2)) keep.push(i, i + 1, i + 2);
+  g.setIndex(keep); return g.toNonIndexed();
+}
 function cull(g, boxes) {
   const p = g.attributes.position, keep = [];
   const inside = (i, b) => [p.getX(i), p.getY(i), p.getZ(i)].every((v, k) => v >= b[k] && v <= b[k + 3]);
@@ -172,14 +179,14 @@ window.bake = async (url, cfg) => {
     const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
     if (o.matrixWorld.determinant() < 0 && g.index) { const a = g.index.array; for (let i = 0; i < a.length; i += 3) [a[i], a[i + 1]] = [a[i + 1], a[i]]; }
     g.computeBoundingBox();
-    meshes.push({ name: chain(o), g, m: o.material });
+    meshes.push({ name: chain(o), g, m: o.material, at: new THREE.Vector3().setFromMatrixPosition(o.matrixWorld) });
   });
   const pts = [];
   for (const { g } of meshes) { const p = g.attributes.position; for (let i = 0; i < p.count; i += 3) pts.push([p.getX(i), p.getZ(i)]); }
   const [err, a] = cfg.exact ? [0, Math.atan2(...cfg.nose)] : refineHeading(pts, Math.atan2(...cfg.nose));
   // Jets are stored nose to +X like the rest of public/models; ships and missiles nose to -Z.
   const turn = new THREE.Matrix4().makeRotationY(Math.PI - a);
-  for (const k of meshes) { k.g.applyMatrix4(turn); k.g.computeBoundingBox(); }
+  for (const k of meshes) { k.g.applyMatrix4(turn); k.at.applyMatrix4(turn); k.g.computeBoundingBox(); }
   if (cfg.shut) {
     const lid = meshes.filter((k) => new RegExp(cfg.shut.match, 'i').test(k.name)), b = new THREE.Box3();
     for (const k of lid) b.union(k.g.boundingBox);
@@ -209,16 +216,30 @@ window.bake = async (url, cfg) => {
   // Landing gear in files without part names. In source units with the nose to -Z.
   // `tiny` also drops specks shorter than that share of the model's length.
   const long = new THREE.Box3(); for (const { g } of meshes) long.union(g.boundingBox);
+  // `cutUp` is the same as cutLow, in metres above the lowest point.
+  if (cfg.cutUp) cfg.cutLow = long.min.y + (cfg.cutUp * (long.max.z - long.min.z)) / cfg.length;
   if (cfg.cutLow !== undefined || cfg.pieces || cfg.tiny || cfg.list) for (const k of meshes) { k.g = dropPieces(k.g.index ? k.g.toNonIndexed() : k.g, cfg.cutLow ?? -Infinity, cfg.pieces ?? [], (cfg.tiny ?? 0) * (long.max.z - long.min.z), cfg.list ? (cfg.list[k.m.name] ??= []) : null); k.g.computeBoundingBox(); }
   meshes = meshes.filter((k) => k.g.attributes.position.count);
   const box = new THREE.Box3(); for (const { g } of meshes) box.union(g.boundingBox);
   // Centre line comes from the median span midpoint so that asymmetric probes do not shift the jet.
   const size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
+  // A stopped rotor is lopsided, so helicopters are centred on its hub.
+  const mast = cfg.rotors?.[0].match && meshes.find((k) => new RegExp(cfg.rotors[0].match).test(k.name));
+  if (mast) ctr.x = mast.at.x;
   const scale = cfg.length ? cfg.length / size.z : 1;
   const fit = new THREE.Matrix4().makeScale(scale, scale, scale).multiply(new THREE.Matrix4().makeTranslation(-ctr.x, cfg.ground ? -box.min.y - (cfg.lower ?? 0) / scale : cfg.keepY ? -(cfg.lower ?? 0) / scale : -ctr.y, -ctr.z));
+  if (cfg.plain !== undefined) for (const k of meshes) k.m = Object.assign(k.m.clone(), { map: null, color: new THREE.Color(cfg.plain) });
   const groups = new Map(), fn = cfg.grade ? grade(cfg.grade) : null, tinted = new Map();
-  for (const { g, m } of meshes) {
-    const key = [m.color.getHexString(), m.map?.source.uuid, m.transparent, m.opacity.toFixed(2), m.side, m.map?.wrapS, m.normalMap?.source.uuid].join();
+  // Rotors stay separate parts that turn about their own hub: found by part name, or as what lies inside a box in metres.
+  const spins = cfg.rotors ?? [], hubs = spins.map((r) => (r.hub ? new THREE.Vector3(...r.hub) : null));
+  const whole = meshes; meshes = [];
+  for (const k of whole) {
+    const named = spins.findIndex((r) => r.match && new RegExp(r.match).test(k.name));
+    if (named >= 0) { hubs[named] ??= k.at.clone().applyMatrix4(fit); meshes.push({ ...k, spin: named }); continue; }
+    meshes.push({ ...k, spin: -1 });
+  }
+  for (const { g, m, spin } of meshes) {
+    const key = [spin, m.color.getHexString(), m.map?.source.uuid, m.transparent, m.opacity.toFixed(2), m.side, m.map?.wrapS, m.normalMap?.source.uuid].join();
     if (!groups.has(key)) {
       const mat = new THREE.MeshStandardMaterial({ color: m.color, map: m.map, transparent: m.transparent, opacity: m.opacity, side: cfg.front ? THREE.FrontSide : m.side,
         roughness: m.transparent ? 0.08 : cfg.rough ?? 0.5, metalness: cfg.metal ?? 0.25, alphaTest: m.alphaTest });
@@ -236,7 +257,7 @@ window.bake = async (url, cfg) => {
           mat.map = tinted.get(m.map.source.uuid);
         } else { const c = m.color.clone().convertLinearToSRGB(); mat.color.setRGB(...fn(c.r, c.g, c.b)).convertSRGBToLinear(); }
       }
-      groups.set(key, { mat, geos: [] });
+      groups.set(key, { mat, geos: [], spin });
     }
     g.applyMatrix4(fit);
     if (!g.attributes.normal) g.computeVertexNormals();
@@ -247,7 +268,16 @@ window.bake = async (url, cfg) => {
     const flat = n.index ? n.toNonIndexed() : n, cut = cfg.cull ? cull(flat, cfg.cull) : flat, kept = cfg.primer ? cullPrimer(cut, m.map, cfg.primer) : cut;
     if (cfg.warp) warp(kept, cfg.warp);
     for (const part of [cfg.raise ?? []].flat()) raise(kept, part);
-    if (kept.attributes.position.count) groups.get(key).geos.push(kept);
+    let rest = kept;
+    spins.forEach((r, i) => {
+      if (!r.box || spin >= 0) return;
+      const all = rest, still = cull(all.clone(), [r.box]), n = all.attributes.position.count;
+      if (still.attributes.position.count === n) return;
+      const turning = keepInside(all, r.box);
+      if (!groups.has(key + '#' + i)) groups.set(key + '#' + i, { mat: groups.get(key).mat, geos: [], spin: i });
+      groups.get(key + '#' + i).geos.push(turning); rest = still;
+    });
+    if (rest.attributes.position.count) groups.get(key).geos.push(rest);
   }
   // Extra smooth shapes: { at, size, color } ellipsoids.
   for (const [i, { at, size, color, rough = 0.5 }] of (cfg.add ?? []).entries()) {
@@ -255,7 +285,7 @@ window.bake = async (url, cfg) => {
     groups.set('add' + i, { mat: Object.assign(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.25 }), { name: 'skin_add' + i }), geos: [g.toNonIndexed()] });
   }
   const out = new THREE.Group(); let tris = 0;
-  for (const { mat, geos } of groups.values()) {
+  for (const { mat, geos, spin = -1 } of groups.values()) {
     if (!geos.length) continue;
     if (mat.map) for (const g of geos) if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     let g = mergeVertices(mergeGeometries(geos), 1e-4);
@@ -265,6 +295,7 @@ window.bake = async (url, cfg) => {
     }
     tris += g.index.count / 3;
     const mesh = new THREE.Mesh(g, mat); mesh.name = mat.name; out.add(mesh);
+    if (spin >= 0) { const h = hubs[spin]; g.translate(-h.x, -h.y, -h.z); mesh.position.copy(h); mesh.name = 'rotor_' + spins[spin].name + '_' + mat.name; }
   }
   if (cfg.noseX) for (const c of out.children) c.geometry.rotateY(-Math.PI / 2);
   window.lastModel = out;
@@ -274,7 +305,7 @@ window.bake = async (url, cfg) => {
   const u8 = new Uint8Array(buf); let s = '';
   for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode(...u8.subarray(i, i + 32768));
   const f = new THREE.Box3().setFromObject(out);
-  return { list: cfg.list, b64: btoa(s), info: { err: +err.toFixed(3), heading: +((a * 180) / Math.PI).toFixed(2), tris, parts: groups.size, removed: removed.length,
+  return { list: cfg.list, b64: btoa(s), info: { hubs: hubs.map((h) => h?.toArray().map((v) => +v.toFixed(2))), err: +err.toFixed(3), heading: +((a * 180) / Math.PI).toFixed(2), tris, parts: groups.size, removed: removed.length,
     min: f.min.toArray().map((v) => +v.toFixed(2)), max: f.max.toArray().map((v) => +v.toFixed(2)) } };
 };
 window.ready = true;

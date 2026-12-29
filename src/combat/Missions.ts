@@ -63,7 +63,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
     hasEwJammer: true,
     friendlyCapCount: 1,
     respawnWaves: true,
-    forces: { flakGuns: 1, manpadTeams: 1, rocketLaunchers: 1, reconDrones: 1, loyalWingmen: 2, friendlyArmor: 1 },
+    forces: { flakGuns: 1, manpadTeams: 1, rocketLaunchers: 1, reconDrones: 1, attackHelos: 1, loyalWingmen: 2, friendlyArmor: 1 },
   },
   {
     id: 'hawkeye_down',
@@ -126,7 +126,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
     friendlyCapCount: 1,
     respawnWaves: false,
     weather: 'overcast',
-    forces: { manpadTeams: 2, ifvs: 2, friendlyArmor: 2 },
+    forces: { manpadTeams: 2, ifvs: 2, friendlyArmor: 2, friendlyHelos: 1 },
     goal: { text: 'Destroy the tanks and their anti-aircraft vehicle', targets: ['tank', 'shorad'] },
   },
   {
@@ -244,6 +244,21 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
     goal: { text: 'Destroy the ballistic missile launchers', targets: ['ballistic'], protect: 'friendly_sam' },
   },
   {
+    id: 'rotor_storm',
+    title: 'ROTOR STORM // STOP THE AIR ASSAULT',
+    tag: 'HELICOPTER HUNT',
+    description:
+      'Gunships are coming in low behind the hills, with transports full of soldiers and shoulder-launched missiles behind them. Look down for them, use heat seekers or the cannon, and stop them before the troops land beside your battery.',
+    initialHostileFighters: 1,
+    initialDrones: 0,
+    hasIadsC2: false,
+    friendlyCapCount: 1,
+    respawnWaves: false,
+    time: 'golden',
+    forces: { attackHelos: 3, transportHelos: 3, friendlyHelos: 2, friendlyArmor: 1, loyalWingmen: 2 },
+    goal: { text: 'Shoot down every helicopter', targets: ['helo'], protect: 'friendly_sam' },
+  },
+  {
     id: 'iron_valley',
     title: 'IRON VALLEY // TANK BATTLE',
     tag: 'LAND WAR + ARTILLERY',
@@ -256,7 +271,7 @@ export const MISSION_SCENARIOS: MissionScenario[] = [
     friendlyCapCount: 1,
     respawnWaves: false,
     weather: 'overcast',
-    forces: { rocketLaunchers: 2, manpadTeams: 2, flakGuns: 1, reconDrones: 1, friendlyArmor: 4, friendlyRockets: 2, loyalWingmen: 2 },
+    forces: { rocketLaunchers: 2, manpadTeams: 2, flakGuns: 1, reconDrones: 1, friendlyArmor: 4, friendlyRockets: 2, friendlyHelos: 2, attackHelos: 1, loyalWingmen: 2 },
     goal: {
       text: 'Break the enemy armour',
       targets: ['tank', 'shorad'],

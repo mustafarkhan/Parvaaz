@@ -273,6 +273,64 @@ const flat = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z -
   check(fired >= 1, 'and fire at enemy fighters', `${fired} missiles`);
 }
 {
+  // Helicopters
+  const f = new Field(LAND, 0);
+  const b = f.battery();
+  b.hp = b.maxHp = 5000;
+  b.adsBaseRangeM = 0;
+  f.spawn({ attackHelos: 2 });
+  let low = Infinity;
+  let high = 0;
+  let steep = 0;
+  f.run(1);
+  const up = new THREE.Vector3();
+  f.run(200, () => {
+    for (const v of f.all((x) => x.kind === 'helo')) {
+      const h = v.position.y - f.ground(v.position.x, v.position.z);
+      low = Math.min(low, h);
+      high = Math.max(high, h);
+      steep = Math.max(steep, up.set(0, 1, 0).applyQuaternion(v.quaternion).angleTo(new THREE.Vector3(0, 1, 0)));
+    }
+  });
+  check(low > 20 && high < 160, 'Gunships fly low without touching the ground', `${Math.round(low)} to ${Math.round(high)} m`);
+  check(steep > 0.05 && steep < 0.8, 'and lean the way a helicopter does', `${Math.round((steep * 180) / Math.PI)} degrees at most`);
+  check(b.hp < 5000, 'Their rockets hurt the battery', `${Math.round(5000 - b.hp)} damage in 200 s`);
+  const gunship = f.all((x) => x.kind === 'helo')[0];
+  const to = b.position.clone().sub(gunship.position).setY(0).normalize();
+  f.hold(gunship.position.x + to.x * 2500, gunship.position.y + 500, gunship.position.z + to.z * 2500).run(30);
+  check(f.shots.some((m) => m.kind === 'AIM9X' && f.d.vectors.some((v) => v.id === m.ownerId && v.kind === 'helo')), 'and they shoot back at a jet in front of them', f.said.at(-1) ?? '');
+
+  const g = new Field(LAND, 0);
+  g.battery().adsBaseRangeM = 0;
+  g.spawn({ transportHelos: 1 });
+  let touched = false;
+  g.run(330, () => (touched ||= g.all((v) => v.role === 'transport').some((v) => v.position.y - g.ground(v.position.x, v.position.z) < 5)));
+  const teams = g.all((v) => v.kind === 'manpad');
+  check(touched && teams.length === 1, 'A transport lands and leaves a missile team', `${teams.length} team`);
+  const h = new Field(LAND, 0);
+  h.battery().adsBaseRangeM = 0;
+  h.spawn({ transportHelos: 1 }).run(20);
+  h.d.damageVector(h.all((v) => v.role === 'transport')[0], 500, h.p.position, 'TEST', true);
+  h.run(200);
+  check(h.all((v) => v.kind === 'manpad').length === 0, 'Shot down on the way, it lands nobody', 'no team');
+
+  const k = new Field(LAND, 0).spawn({ friendlyHelos: 2 });
+  for (let i = 0; i < 2; i++) k.d.spawnVector({ callsign: `T${i}`, typeLabel: 'T-90A MBT', faction: 'hostile', kind: 'tank', position: new THREE.Vector3(i * 60, 103, -6000), headingDeg: 180, speedMps: 0 });
+  k.run(300);
+  check(k.all((v) => v.kind === 'tank' && v.faction === 'hostile').length < 2, 'Allied gunships destroy tanks', `${k.all((v) => v.kind === 'tank').length} of 2 left`);
+}
+{
+  // The big warheads
+  const drop = (code: 'B28FI' | 'GBU-39', side: number) => {
+    const f = new Field(LAND, 0);
+    const tank = f.d.spawnVector({ callsign: 'T', typeLabel: 'T-90A MBT', faction: 'hostile', kind: 'tank', position: new THREE.Vector3(side, 103, 0), headingDeg: 0, speedMps: 0 });
+    f.d.munitions.push({ id: 'bomb', kind: 'AGM65', munitionCode: code, ownerId: 'player', faction: 'player', position: new THREE.Vector3(0, 400, 0), prevPosition: new THREE.Vector3(0, 400, 0), velocity: new THREE.Vector3(0, -200, 0), quaternion: new THREE.Quaternion(), targetId: null, pitbull: true, datalinkSupported: false, damage: 2400, age: 2, maxLifetime: 60, motorBurnTime: 0, alive: true });
+    f.run(5);
+    return !tank.alive;
+  };
+  check(drop('B28FI', 600) && !drop('GBU-39', 600), 'The B28 destroys a tank 600 m away, an ordinary bomb does not', 'as expected');
+}
+{
   // Every mission, every pair of sides, on its real landscape
   const bad: string[] = [];
   let units = 0;
@@ -295,6 +353,7 @@ const flat = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z -
         [w.ballisticLaunchers, (v) => v.kind === 'ballistic', 'launchers'],
         [w.flakGuns, (v) => v.kind === 'aaa', 'flak'],
         [w.loyalWingmen, (v) => v.role === 'loyal', 'wingmen'],
+        [(w.attackHelos ?? 0) + (w.transportHelos ?? 0) + (w.friendlyHelos ?? 0), (v) => v.kind === 'helo', 'helicopters'],
       ];
       for (const [n, is, name] of want) if ((n ?? 0) !== f.all(is).length) bad.push(`${s.id}/${side} ${name}`);
       if (s.goal && s.goal.targets.length > 0 && f.d.objectiveTotal === 0) bad.push(`${s.id}/${side} no targets`);
