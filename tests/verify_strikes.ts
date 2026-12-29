@@ -66,7 +66,10 @@ console.log('Every weapon');
     check(goal.hp < hp, `${k}: hits the ${type}`, `after ${t.toFixed(0)} s, ${hp.toFixed(0)} to ${goal.hp.toFixed(0)}`);
   }
   const satellite = d.space.satellites.find((s) => s.side === 'hostile')!;
+  const ship = d.vectors.find((v) => v.alive && v.faction === 'friendly' && v.isNaval) ?? d.spawnVector({ callsign: 'WARSHIP', typeLabel: 'ARLEIGH BURKE DESTROYER', faction: 'friendly', kind: 'ship', position: new THREE.Vector3(3000, 0, 3000), headingDeg: 0, speedMps: 0 });
   order(d, 'asat');
+  const from = d.strikes.rounds.at(-1)!.from;
+  check(Math.hypot(from.x - ship.position.x, from.z - ship.position.z) < 5, 'asat: NATO fires it from a warship when there is one', ship.typeLabel);
   run(40);
   check(satellite.deniedSec === Infinity, 'asat: the spy satellite is gone for good', satellite.name);
 }

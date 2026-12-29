@@ -20,7 +20,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = process.env.OUT ?? path.join(here, 'out');
 const need = createRequire(path.join(process.env.NODE_LIBS ?? here, 'x.js'));
 const { chromium } = need('playwright-core');
-const FILM = process.env.FILM ?? 'demo'; // 'demo', 'trailer', 'showcase' or 'intro'
+const FILM = process.env.FILM ?? 'demo'; // 'demo', 'trailer', 'showcase', 'intro' or 'domains'
 const [mode, list] = process.argv.slice(2);
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -52,8 +52,8 @@ if (mode === 'cut') {
   await page.addScriptTag({ path: path.join(here, 'shots.js') });
   await page.addScriptTag({ path: path.join(here, 'script.js') });
   // The long demo borrows some shots of the trailer, and the intro borrows from both.
-  if (FILM === 'showcase' || FILM === 'intro') await page.addScriptTag({ path: path.join(here, 'trailer.js') });
-  if (FILM === 'intro') await page.addScriptTag({ path: path.join(here, 'showcase.js') });
+  if (FILM === 'showcase' || FILM === 'intro' || FILM === 'domains') await page.addScriptTag({ path: path.join(here, 'trailer.js') });
+  if (FILM === 'intro' || FILM === 'domains') await page.addScriptTag({ path: path.join(here, 'showcase.js') });
   if (FILM !== 'demo') await page.addScriptTag({ path: path.join(here, `${FILM}.js`) });
   await page.click('#btn-resume', { timeout: 20000 });
   for (const item of list.split(',')) {

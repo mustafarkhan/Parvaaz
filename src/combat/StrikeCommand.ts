@@ -354,7 +354,8 @@ export class StrikeCommand {
     const l = this.d.layout;
     const base = l ? new THREE.Vector3(l.homeBase.x, l.homeBase.groundM + 4, l.homeBase.z) : this.d.homePos.clone().setY(this.ground(this.d.homePos.x, this.d.homePos.z) + 4);
     const ship = this.d.vectors.find((v) => v.alive && v.faction === 'friendly' && v.isNaval);
-    if (ship && (kind === 'cruise' || kind === 'antiship' || kind === 'longsam')) return { at: ship.position.clone().add(new THREE.Vector3(0, 14, 0)), who: ship.callsign };
+    // The SM-3 is a ship's missile, so NATO reaches orbit from the sea.
+    if (ship && (kind === 'cruise' || kind === 'antiship' || kind === 'longsam' || (kind === 'asat' && this.d.side === 'nato'))) return { at: ship.position.clone().add(new THREE.Vector3(0, 14, 0)), who: ship.callsign };
     if (kind === 'longsam') {
       const battery = this.d.vectors.find((v) => v.alive && v.ncwNodeRole === 'friendly_sam');
       if (battery) return { at: battery.position.clone().add(new THREE.Vector3(0, 6, 0)), who: battery.callsign };

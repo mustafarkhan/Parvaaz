@@ -205,6 +205,7 @@
   const clear = () => {
     c.activeScenario = { ...c.activeScenario, id: 'free_mach_run', respawnWaves: false, title: '' };
     c.clearAllEntities();
+    s.strikeCam.stop();
     c.fires = [];
     c.playerDown = false;
     c.missionLost = false;
@@ -212,8 +213,6 @@
     c.radarLockProgress = 0;
     c.ewMode = 'STBY';
     c.hostileCounterspaceTimer = 999;
-    c.show3dNcwLinks = false;
-    c.ncwLinksGroup.visible = false;
     c.commsFeed.length = 0;
     c.war.reset();
     c.war.ground = s.world.sampleHeight;
@@ -272,7 +271,7 @@
   window.addShots = (o) => Object.assign(shots, o);
 
   let stage = '';
-  const setStage = async ({ theater, sun, az: azimuth, clouds, side = 'nato', enemy = 'russia', time = 'day', weather = 'fair' }) => {
+  const setStage = async ({ theater, sun, az: azimuth, clouds, side = 'nato', enemy = 'russia', time = 'day', weather = 'fair', season = 'summer' }) => {
     // Choosing sides also picks the ships and jets of the home base, so the landscape is set up again.
     if (stage !== theater + side) {
       frozen = false;
@@ -285,7 +284,7 @@
     }
     s.chooseSides(side, enemy);
     s.world.currentTheater.sunAzimuthDeg = azimuth ?? s.world.currentTheater.sunAzimuthDeg;
-    s.setConditions(time, weather);
+    s.setConditions(time, weather, season);
     if (sun !== undefined) s.world.setSky(sun, clouds);
   };
 

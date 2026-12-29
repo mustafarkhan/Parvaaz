@@ -62,7 +62,7 @@ export class StrikeCamera {
     this.shot = shot;
     this.shotSec = 0;
     this.look.copy(r.pos);
-    if (shot === 'pad') this.standOff(r.from, r.kind === 'strategic' ? 210 : r.kind === 'asat' ? 130 : 95, 2.5, r.to);
+    if (shot === 'pad') this.standOff(r.from, r.kind === 'strategic' ? 210 : r.kind === 'asat' ? 130 : 95, r.kind === 'strategic' ? 38 : 2.5, r.to);
     if (shot === 'impact') {
       const spec = STRIKES[r.kind];
       if (spec.nuclear) this.standOff(r.to, spec.blastM * 1.8, spec.blastM * 0.3, r.from);
@@ -128,6 +128,10 @@ export class StrikeCamera {
       cam.copy(this.spot);
       this.look.lerp(at, 1 - Math.exp(-16 * dt));
       fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan((34 * big) / Math.max(20, cam.distanceTo(at)))), 5, 58);
+      // However fast it climbs, it stays in the picture.
+      const most = cam.distanceTo(at) * Math.tan(THREE.MathUtils.degToRad(fov * 0.26));
+      const off = this.look.distanceTo(at);
+      if (off > most) this.look.lerp(at, 1 - most / off);
       // The ground trembles.
       const shake = Math.max(0, 1 - Math.abs(r.age - 1.2) / 3.5) * 0.35;
       cam.x += Math.sin(timeSec * 61) * shake * 0.4;
