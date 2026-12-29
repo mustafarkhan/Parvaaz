@@ -115,6 +115,8 @@
     q.putImageData(px, 0, 0);
   }
   const GRADES = {
+    moon: ['brightness(1.45) contrast(1.05) saturate(0.95)', 'rgba(10,60,110,0.25)', 'rgba(30,90,120,0.15)'],
+    gloom: ['brightness(1.7) contrast(1.05) saturate(0.85)', 'rgba(20,60,90,0.25)', 'rgba(30,60,80,0.2)'],
     warm: ['contrast(1.1) saturate(1.12)', 'rgba(20,60,110,0.30)', 'rgba(255,120,40,0.26)'],
     cold: ['contrast(1.14) saturate(0.9)', 'rgba(10,60,110,0.42)', 'rgba(30,90,120,0.22)'],
     sea: ['contrast(1.12) saturate(1.06)', 'rgba(255,150,70,0.16)', 'rgba(0,90,100,0.42)'],
@@ -213,6 +215,9 @@
     c.show3dNcwLinks = false;
     c.ncwLinksGroup.visible = false;
     c.commsFeed.length = 0;
+    c.war.reset();
+    c.war.ground = s.world.sampleHeight;
+    c.war.water = s.world.currentTheater.waterLevelM;
     c.rearmPlayer();
     s.sortieSeq++;
   };
@@ -267,18 +272,21 @@
   window.addShots = (o) => Object.assign(shots, o);
 
   let stage = '';
-  const setStage = async (theater, sun, azimuth, clouds) => {
-    if (stage !== theater) {
+  const setStage = async ({ theater, sun, az: azimuth, clouds, side = 'nato', enemy = 'russia', time = 'day', weather = 'fair' }) => {
+    // Choosing sides also picks the ships and jets of the home base, so the landscape is set up again.
+    if (stage !== theater + side) {
       frozen = false;
       s.lastFrameMs = realNow();
       if (pending) { const f = pending; pending = null; raf(f); }
-      const cfg = s.world.currentTheater;
+      s.chooseSides(side, enemy);
       s.loadTheaterAndSortie(theater, 'free_mach_run');
-      if (cfg !== s.world.currentTheater || !stage) await sleep(4500);
-      stage = theater;
+      await sleep(4500);
+      stage = theater + side;
     }
+    s.chooseSides(side, enemy);
     s.world.currentTheater.sunAzimuthDeg = azimuth ?? s.world.currentTheater.sunAzimuthDeg;
-    s.world.setSky(sun, clouds);
+    s.setConditions(time, weather);
+    if (sun !== undefined) s.world.setSky(sun, clouds);
   };
 
   const draw = s.composer.render.bind(s.composer);
@@ -287,7 +295,9 @@
     if (!shot) throw new Error(`no shot ${name}`);
     let seed = shot.seed ?? 7;
     Math.random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
-    await setStage(shot.theater, shot.sun, shot.az, shot.clouds);
+    await setStage(shot);
+    s.nightVision = Boolean(shot.nightVision);
+    c.showFullBattlespaceMap = Boolean(shot.map);
     s.composer.render = draw;
     s.applyGraphicsQuality('ultra');
     s.lowerResolutionIfSlow = () => {};
@@ -309,6 +319,10 @@
     c.munitions.forEach((m) => m.mesh && c.group.remove(m.mesh));
     c.munitions.length = 0;
     c.effects.clear();
+    s.flight.ground.reset();
+    s.baseOps.reset(true);
+    p.gearDown = false;
+    p.onGround = false;
     s.aircraftMesh.root.visible = true;
     window.film.sim = 0;
     window.film.dt = DT;

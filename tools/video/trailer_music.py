@@ -14,49 +14,8 @@ ROOTS = [29, 29, 25, 27, 29, 29, 32, 24]
 CHORDS = {29: (53, 56, 60), 25: (53, 56, 61), 27: (51, 55, 58), 32: (51, 56, 60), 24: (52, 55, 60)}
 
 
-def reese(m, d, bright, bite=2.4):
-    """A growling bass: detuned saws, driven hard, with the filter snapping shut."""
-    x = saw(hz(m), d, (-17, 0, 16), 1.0) + 0.7 * saw(hz(m + 12), d, (-9, 11), 1.0)
-    t = T(d)
-    m1 = np.exp(-t * 9)
-    x = filt(x, 40, 380) * (1 - m1) + filt(x, 40, bright) * m1
-    return np.tanh(x * bite) * adsr(d, 0.004, 0.03) * 0.8 + np.sin(2 * np.pi * hz(m) * t) * adsr(d, 0.004, 0.03) * 0.9
-
-
-def clap():
-    t = T(0.5)
-    n = rng.standard_normal(len(t))
-    e = sum(np.exp(-np.abs(t - o) * 190) * (t >= o) for o in (0, 0.012, 0.024)) + np.exp(-t * 11) * 0.7
-    return filt(n, 700, 7500) * e + np.sin(2 * np.pi * 170 * t) * np.exp(-t * 22) * 0.9
-
-
-def bell(m, d=0.9):
-    t = T(d)
-    f = hz(m)
-    return (np.sin(2 * np.pi * f * t + 1.6 * np.exp(-t * 7) * np.sin(2 * np.pi * f * 3.51 * t)) * np.exp(-t * 5)) * np.clip(t / 0.002, 0, 1)
-
-
-def lead(m, d):
-    t = T(d)
-    vib = 1 + 0.005 * np.sin(2 * np.pi * 5.4 * t) * np.clip((t - 0.2) * 3, 0, 1)
-    ph = 2 * np.pi * np.cumsum(hz(m) * vib) / SR
-    x = sum(np.sin(k * ph) / k + np.sin(k * ph * 1.006) / k for k in range(1, 14))
-    return filt(np.tanh(x * 0.9), 150, 4200) * adsr(d, 0.02, 0.12)
-
-
-def reverse(d):
-    return CRASH[:int(d * SR)][::-1] * np.linspace(0, 1, int(d * SR)) ** 2
-
-
 CLAP = clap()
 stab, hit, tones, pads = {}, {}, {}, {}
-
-
-def cached(store, key, make):
-    if key not in store:
-        store[key] = make()
-    return store[key]
-
 
 # Sixteenths: 1 plays the bass, 2 jumps an octave, 0 rests.
 GROOVE = [1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 2, 0, 1, 2, 0]

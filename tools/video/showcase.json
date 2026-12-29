@@ -1,0 +1,58 @@
+{
+  "fps": 60,
+  "bitrate": 14000000,
+  "shots": [
+    { "name": "a_fleet", "from": 0, "dur": 4.8 },
+    { "name": "a_deck", "from": 0.2, "dur": 2.4, "sounds": [["jet", 1.6, 0.35, 0.1, 3, 1.6, 3]] },
+    { "name": "a_cat", "from": 0.4, "dur": 4.8, "sounds": [["launch", 0.75, 0.6, 0.2], ["jet", 2.45, 0.9, -0.1, 4.5, 1.8, 1.1]] },
+    { "name": "a_sun", "from": 0.2, "dur": 2.4 },
+    { "name": "a_title", "from": 0, "dur": 4.8, "sounds": [["blast", 0, 0.6, 0, 1.4]] },
+
+    { "name": "k_cn", "from": 0.1, "dur": 3.6, "sounds": [["jet", 0.4, 0.45, -0.3, 3, 0.9, 1.4]] },
+    { "name": "k_na", "from": 0.1, "dur": 3.6, "sounds": [["jet", 0.4, 0.45, 0.3, 3, 0.9, 1.4]] },
+    { "name": "k_ru", "from": 0.1, "dur": 3.6, "sounds": [["jet", 0.4, 0.45, -0.3, 3, 0.9, 1.4]] },
+    { "name": "k_wo", "from": 0.1, "dur": 3.6, "sounds": [["jet", 0.4, 0.45, 0.3, 3, 0.9, 1.4]] },
+
+    { "name": "b_run", "from": 0.4, "dur": 4.8, "sounds": [["jet", 3.4, 0.9, 0.2, 5, 3, 1.2]] },
+    { "name": "b_appr", "from": 0.2, "dur": 3.6, "sounds": [["jet", 1.8, 0.25, 0, 3.6, 1.8, 4]] },
+    { "name": "b_trap", "from": 0.2, "dur": 4.8, "sounds": [["blast", 2.1, 0.35, 0, 0.4], ["jet", 2.5, 0.7, 0, 4, 2.2, 1.6]] },
+
+    { "name": "w_dawn", "from": 0.1, "dur": 2.4 },
+    { "name": "w_day", "from": 0.1, "dur": 2.4 },
+    { "name": "w_storm", "from": 0.1, "dur": 2.4, "sounds": [["blast", 0.6, 0.8, 0.3, 2]] },
+    { "name": "w_fog", "from": 0.1, "dur": 2.4 },
+    { "name": "w_night", "from": 0.1, "dur": 2.4 },
+    { "name": "w_nvg", "from": 0.1, "dur": 2.4 },
+    { "name": "c_pit", "from": 0.2, "dur": 4.8, "sounds": [["jet", 2.4, 0.25, 0, 4.8, 2.4, 5]] },
+
+    { "name": "d_fox", "from": 0.2, "dur": 4.8, "sounds": [["launch", 0.3, 0.8, -0.2], ["launch", 0.9, 0.8, -0.2], ["launch", 1.5, 0.8, -0.1], ["launch", 2.1, 0.8, 0]] },
+    { "name": "seeker", "from": 0.5, "dur": 3.6, "sounds": [["launch", 0, 0.5, -0.2], ["blast", 2.55, 1.0, 0, 1.2]] },
+    { "name": "d_dodge", "from": 0.1, "dur": 3.6, "sounds": [["jet", 1.4, 0.7, 0.1, 4, 1.8, 2], ["launch", 0.4, 0.3, 0], ["launch", 1.2, 0.3, 0.2], ["launch", 2, 0.3, -0.2]] },
+    { "name": "t_kill", "from": 0.2, "dur": 2.4, "sounds": [["gun", 0.05, 0.8, 0, 0.7], ["blast", 0.2, 0.8, 0, 1], ["blast", 0.76, 1.1, 0, 1.6]] },
+
+    { "name": "e_sam", "from": 0.1, "dur": 3.6, "sounds": [["launch", 0.2, 1, 0], ["launch", 0.55, 0.9, 0.2], ["launch", 0.9, 0.9, 0.3], ["launch", 1.25, 0.9, 0], ["launch", 1.6, 0.8, 0.2], ["launch", 1.95, 0.8, 0.3], ["launch", 2.3, 0.7, 0]] },
+    { "name": "e_dome", "from": 0, "dur": 2.4, "sounds": [["launch", 0.1, 0.8, 0], ["launch", 0.55, 0.8, 0.1], ["launch", 1.0, 0.8, 0.2], ["launch", 1.45, 0.7, 0]] },
+    { "name": "e_flak", "from": 0.4, "dur": 4.8, "sounds": [["blast", 1.4, 0.5, 0.3, 0.5], ["blast", 1.8, 0.5, -0.3, 0.5], ["blast", 2.2, 0.6, 0.2, 0.5], ["blast", 2.6, 0.5, -0.2, 0.5], ["blast", 3.1, 0.6, 0.3, 0.6], ["blast", 3.5, 0.6, -0.3, 0.5], ["blast", 4, 0.7, 0, 0.7]] },
+    { "name": "e_team", "from": 0.2, "dur": 3.6, "sounds": [["launch", 0.55, 1.1, 0]] },
+
+    { "name": "f_tanks", "from": 0.4, "dur": 4.8, "sounds": [["blast", 0.3, 0.8, 0.2, 0.7], ["blast", 0.75, 0.7, 0.3, 0.7], ["blast", 1.15, 0.7, -0.2, 0.7], ["blast", 1.55, 0.8, 0.2, 0.7], ["blast", 2, 0.7, 0.3, 0.7], ["blast", 2.4, 0.7, -0.2, 0.7], ["blast", 2.8, 0.8, 0.2, 0.7], ["blast", 3.3, 0.7, 0.3, 0.7], ["blast", 3.7, 0.7, 0, 0.7]] },
+    { "name": "f_grad", "from": 0.2, "dur": 3.6, "sounds": [["launch", 0.25, 0.9, -0.2], ["launch", 0.65, 0.9, 0], ["launch", 1.05, 0.9, 0.2], ["launch", 1.45, 0.9, -0.2], ["launch", 1.85, 0.9, 0], ["launch", 2.25, 0.9, 0.2], ["launch", 2.65, 0.8, 0]] },
+    { "name": "f_ballistic", "from": 0.2, "dur": 4.8, "sounds": [["blast", 0.75, 1, 0, 2], ["launch", 0.8, 1.2, 0], ["launch", 1.6, 1, 0], ["launch", 2.5, 0.8, 0]] },
+    { "name": "f_hog", "from": 0.1, "dur": 3.6, "sounds": [["blast", 0.7, 0.9, 0, 1.2], ["blast", 1.0, 0.9, 0.2, 1.2], ["blast", 1.35, 1, -0.1, 1.4], ["jet", 3, 0.7, 0.1, 3, 1.5, 1.1]] },
+
+    { "name": "g_boats", "from": 0.4, "dur": 4.8, "sounds": [["launch", 0.6, 0.9, 0], ["launch", 1.5, 0.7, -0.4], ["launch", 2.4, 0.6, -0.6]] },
+    { "name": "g_razor", "from": 0.3, "dur": 4.8, "sounds": [["gun", 0, 0.35, 0.2, 1.6], ["blast", 1.65, 1.2, 0, 1.4], ["blast", 2.95, 1.1, 0.1, 1.6], ["blast", 4.55, 0.7, 0.1, 1]] },
+    { "name": "g_strike", "from": 0.2, "dur": 4.8, "sounds": [["jet", 1.6, 0.4, 0, 3, 1.6, 2], ["blast", 1.76, 1.2, 0, 2]] },
+
+    { "name": "h_buoy", "from": 0.2, "dur": 3.6, "sounds": [["jet", 1.5, 0.45, 0, 4, 1.8, 2.5]] },
+    { "name": "h_sub", "from": 0.2, "dur": 3.6 },
+    { "name": "h_torp", "from": 0.2, "dur": 6, "sounds": [["blast", 4.06, 1.1, 0, 2]] },
+
+    { "name": "i_wing", "from": 0.2, "dur": 3.6, "sounds": [["jet", 0.8, 0.45, 0, 3.6, 1.6, 2.2]] },
+    { "name": "i_swarm", "from": 0.2, "dur": 4.8, "sounds": [["gun", 0.2, 0.6, 0, 4], ["blast", 0.75, 0.8, 0, 0.9], ["blast", 1.3, 0.8, 0.2, 0.9], ["blast", 1.85, 0.8, -0.2, 0.9], ["blast", 2.4, 0.8, 0.1, 0.9], ["blast", 2.95, 0.8, -0.1, 0.9], ["blast", 3.5, 0.8, 0.2, 0.9], ["blast", 4.05, 0.8, 0, 0.9]] },
+    { "name": "j_map", "from": 0.2, "dur": 3.6 },
+    { "name": "j_missions", "from": 0.1, "dur": 7.2 },
+    { "name": "j_levels", "from": 0, "dur": 4.8 },
+    { "name": "z_end", "from": 0, "dur": 9.6, "sounds": [["jet", 1.2, 0.5, 0, 4, 1.2, 2]] }
+  ]
+}

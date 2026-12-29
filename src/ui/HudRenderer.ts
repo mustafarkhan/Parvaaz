@@ -1257,7 +1257,7 @@ export class HudRenderer {
     ctx.fillStyle = cyan;
     ctx.font = '600 12.5px "Saira Semi Condensed", "Inter", -apple-system, sans-serif';
     ctx.fillText(
-      `NATO LINK-16 / JTIDS C4ISR COMPLETE BATTLESPACE PICTURE (NORTH-UP 52KM) // PRESS [N] TO CLOSE`,
+      'BATTLESPACE PICTURE  /  DATA LINK  /  NORTH UP, 52 KM  /  PRESS [N] TO CLOSE',
       px0 + 14,
       py0 + 18
     );
