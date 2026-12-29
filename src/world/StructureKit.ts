@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { BASE_VEHICLES } from './BasePlan';
+import { createModelInstance } from './ModelLibrary';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { StructureType } from '../types/sim';
 import { createGroundShadow } from '../shaders/SimShaders';
@@ -663,12 +665,13 @@ function offices(k: Kit): void {
 const BUILD: Record<StructureType | 'shelters' | 'radome' | 'offices', (k: Kit) => void> = {
   hangar, tower, radar, fuel, ammo, command, power, refinery, uplink, silo, underground, shelters, radome, offices,
 };
-export type BuildingType = keyof typeof BUILD;
+export type BuildingType = keyof typeof BUILD | 'workshop';
 
 /** Models share their geometry, so a second copy costs next to nothing to make. */
-const made = new Map<BuildingType, THREE.Group>();
+const made = new Map<keyof typeof BUILD, THREE.Group>();
 
 export function createStructure(type: BuildingType, sun: Sun): THREE.Group {
+  if (type === 'workshop') return createModelInstance('units/workshop');
   let g = made.get(type);
   if (!g) {
     const k = new Kit();
@@ -678,17 +681,6 @@ export function createStructure(type: BuildingType, sun: Sun): THREE.Group {
     if (sun) made.set(type, g);
   }
   return g.clone(true);
-}
-
-/** A lorry with a tank or a box on its back. */
-function truck(k: Kit, x: number, z: number, turn: number, f: Finish): void {
-  const t = new Kit();
-  t.box('dark', 2.2, 0.4, 8.4, 0, 0.7, 0).box(f, 2.4, 1.9, 2, 0, 1, -3.3).box('glass', 2.2, 0.8, 0.1, 0, 1.9, -4.33);
-  if (f === 'olive') t.box('olive', 2.5, 2.2, 5.6, 0, 1.1, 1.3);
-  else t.add(f, new THREE.CylinderGeometry(1.15, 1.15, 5.6, 18), 0, 2.3, 1.3, 0, Math.PI / 2);
-  for (const wz of [-3.2, 1.6, 3]) for (const s of [-1, 1]) t.add('dark', new THREE.CylinderGeometry(0.55, 0.55, 0.4, 14), s * 1.05, 0.55, wz, 0, 0, Math.PI / 2);
-  k.merge(t, x, 0, z, turn);
-  k.shade(x, z, turn > 0.8 ? 8.6 : 2.5, 3, turn > 0.8 ? 2.5 : 8.6);
 }
 
 /** Lamp masts, taxiways, roads and the fence of an air base, in the base's own frame. */
@@ -704,8 +696,11 @@ export function createBaseGrounds(sun: Sun): THREE.Group {
   for (let z = -920; z <= 920; z += 60) for (const x of [92.4, 115.6]) k.box('dark', 0.3, 0.4, 0.3, x, 0, z);
   // Service road on the far side.
   k.slab('tarmac', 9, 900, -140, -20, -0.4).slab('tarmac', 46, 9, -117, 100, -0.42);
-  // Trucks and tankers on the apron.
-  for (const [x, z, turn, f] of [[128, -300, 0.2, 'olive'], [126, -180, 1.5, 'white'], [129, -40, 0.1, 'olive'], [127, 90, 1.4, 'yellow'], [-104, 120, 0, 'white'], [-137, -10, 0, 'olive'], [-142, 210, 0, 'olive']] as Array<[number, number, number, Finish]>) truck(k, x, z, turn, f);
+  // The trucks themselves are models, but their shadows are painted with the rest.
+  for (const [model, x, z, turn] of BASE_VEHICLES) {
+    const long = model === 'fuel_truck' ? 14.8 : 8.4;
+    k.shade(x, z, turn > 0.8 ? long : 2.5, 3, turn > 0.8 ? 2.5 : long);
+  }
   for (const z of [-390, -230, -70, 90, 240]) k.floodlight(124, z, 22);
   for (const z of [30, 200, 340]) k.floodlight(-100, z, 22);
   for (const [x, z] of [[200, 330], [200, -470], [-228, 420], [-228, -620]]) k.floodlight(x, z, 14);

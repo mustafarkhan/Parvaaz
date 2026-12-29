@@ -3,7 +3,7 @@ import { createModelInstance } from '../world/ModelLibrary';
 import { daylight } from '../world/Conditions';
 
 /** Real ship models in public/models/units, origin at the waterline. */
-export type ShipModelId = 'carrier_us' | 'carrier_qe' | 'carrier_vikrant' | 'gorshkov' | 'jiangwei' | 'type45' | 'visakhapatnam' | 'vanguard' | 'burke' | 'lider' | 'sejong' | 'zumwalt' | 'type055' | 'type054a' | 'type071' | 'hunter' | 'carrier_707' | 'degaulle' | 'virginia' | 'seawolf' | 'hawaii' | 'sovremenny' | 'borei' | 'columbia' | 'washington' | 'sinpo' | 'corvette' | 'carrier_baku' | 'yisunshin' | 'kilo' | 'type214' | 'cb90' | 'magura5' | 'magura3' | 'seababy' | 'seababy2';
+export type ShipModelId = 'perry' | 'steregushchiy' | 'kresta' | 'carrier_us' | 'carrier_qe' | 'carrier_vikrant' | 'gorshkov' | 'jiangwei' | 'type45' | 'visakhapatnam' | 'vanguard' | 'burke' | 'lider' | 'sejong' | 'zumwalt' | 'type055' | 'type054a' | 'type071' | 'hunter' | 'carrier_707' | 'degaulle' | 'virginia' | 'seawolf' | 'hawaii' | 'sovremenny' | 'borei' | 'columbia' | 'washington' | 'sinpo' | 'corvette' | 'carrier_baku' | 'yisunshin' | 'kilo' | 'type214' | 'cb90' | 'magura5' | 'magura3' | 'seababy' | 'seababy2';
 
 export type ShipClass = 'destroyer' | 'frigate' | 'landing' | 'carrier' | 'submarine' | 'missile_boat' | 'sea_drone' | 'uuv';
 
@@ -129,6 +129,9 @@ const SHIP_MODELS: Record<ShipModelId, { length: number; beam: number }> = {
   type45: { length: 152, beam: 21 },
   visakhapatnam: { length: 163, beam: 18 },
   vanguard: { length: 150, beam: 12 },
+  perry: { length: 138, beam: 14 },
+  steregushchiy: { length: 104, beam: 13 },
+  kresta: { length: 159, beam: 17 },
 };
 
 /** Naval paint: welded plates, salt and rust streaks, doors, and the black and red bands at the waterline. */

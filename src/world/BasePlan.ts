@@ -24,7 +24,14 @@ export const BASE_PLAN: PlannedBuilding[] = [
   { type: 'radome', x: 206, z: 300, turnDeg: 0, half: [16, 10], h: 20 },
   { type: 'fuel', x: -188, z: 190, turnDeg: 0, half: [34, 34], h: 13 },
   { type: 'radar', x: -190, z: -60, turnDeg: 0, half: [17, 15], h: 26 },
+  { type: 'workshop', x: -186, z: 60, turnDeg: 90, half: [27, 15], h: 10 },
+  { type: 'workshop', x: -186, z: -170, turnDeg: 90, half: [27, 15], h: 10 },
   { type: 'ammo', x: -192, z: -420, turnDeg: 180, half: [18, 62], h: 8 },
+];
+
+/** Lorries and fuel tankers standing about the base: model, x, z and turn in radians. */
+export const BASE_VEHICLES: Array<[model: string, x: number, z: number, turn: number]> = [
+  ['truck', 128, -300, 0.2], ['fuel_truck', 126, -180, 1.5], ['truck', 129, -40, 0.1], ['fuel_truck', 127, 90, 1.4], ['fuel_truck', -104, 120, 0], ['truck', -137, -10, 0], ['truck', -142, 210, 0],
 ];
 
 /** Buildings of the enemy base that count as targets. The rest is scenery. */

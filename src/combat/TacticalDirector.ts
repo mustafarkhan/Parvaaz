@@ -104,28 +104,29 @@ const FIGHTER_RCS: Partial<Record<AircraftId, number>> = {
   f16i: 2.6,
   tu160: 15,
   f14: 9,
+  mig21: 3,
   kf21: 0.7,
   b52: 42,
   h6k: 28,
 };
 
 /** Longer names first: the first one found in the label wins. */
-const TANK_MODELS: Array<[string, string]> = [['LEOPARD 2A6M', 'leo2a6m'], ['LEOPARD 2A4M', 'leo2a4m'], ['LEOPARD 2A4', 'leo2a4'], ['LEOPARD 2 REV', 'leo2rev'], ['M1A1', 'tank_m1a1'], ['M1A2 SEP', 'm1a2sep'], ['M1A2', 'tank_m1'], ['AL-KHALID', 'alkhalid'], ['OPLOT', 'oplot'], ['T-84', 't84'], ['T-72B3', 't72b3'], ['ZTZ-99A2', 'ztz99a2'], ['ZTZ-99A', 'ztz99a'], ['CHALLENGER 2', 'chall2'], ['CHALLENGER 3', 'chall3'], ['ALTAY', 'altay'], ['MERKAVA MK.1', 'merkava1b'], ['MERKAVA MK.2', 'merkava2d'], ['T-80BVM', 't80bvm'], ['T-90A', 't90a'], ['LECLERC', 'leclerc']];
+const TANK_MODELS: Array<[string, string]> = [['K2 BLACK', 'k2'], ['LEOPARD 2A6M', 'leo2a6m'], ['LEOPARD 2A4M', 'leo2a4m'], ['LEOPARD 2A4', 'leo2a4'], ['LEOPARD 2 REV', 'leo2rev'], ['M1A1', 'tank_m1a1'], ['M1A2 SEP', 'm1a2sep'], ['M1A2', 'tank_m1'], ['AL-KHALID', 'alkhalid'], ['OPLOT', 'oplot'], ['T-84', 't84'], ['T-72B3', 't72b3'], ['ZTZ-99A2', 'ztz99a2'], ['ZTZ-99A', 'ztz99a'], ['CHALLENGER 2', 'chall2'], ['CHALLENGER 3', 'chall3'], ['ALTAY', 'altay'], ['MERKAVA MK.1', 'merkava1b'], ['MERKAVA MK.2', 'merkava2d'], ['T-80BVM', 't80bvm'], ['T-90A', 't90a'], ['LECLERC', 'leclerc']];
 /** The troop carrier flies without missiles, so it comes before the armed Mi-35M. */
-const HELO_MODELS: Array<[string, string]> = [['AH-64', 'ah64e'], ['TIGER', 'tiger'], ['SILENT HAWK', 'mhx'], ['Z-8', 'z8'], ['Z-10ME', 'z10me'], ['Z-10', 'z10'], ['MI-28NM', 'mi28nm'], ['MI-28N', 'mi28n'], ['TROOP CARRIER', 'mi35d'], ['MI-35', 'mi35'], ['MI-8MTV', 'mi8mtv'], ['MI-', 'mi8']];
-const DRONE_MODELS: Array<[string, string]> = [['GERAN-5', 'geran5'], ['FLAMINGO', 'flamingo'], ['FPV', 'fpv'], ['SHAHED-107', 'shahed107'], ['SHAHED', 'shahed136'], ['LUCAS', 'shahed136'], ['ASN-301', 'shahed136'], ['SUPERCAM', 'supercam'], ['MQ-1', 'mq1'], ['WING LOONG', 'wingloong'], ['MOHAJER', 'mohajer6'], ['SPOTTER', 'tb2']];
+const HELO_MODELS: Array<[string, string]> = [['AH-64', 'ah64e'], ['TIGER', 'tiger'], ['SILENT HAWK', 'mhx'], ['SEAHAWK', 'seahawk'], ['OSPREY', 'v22'], ['Z-8', 'z8'], ['Z-10ME', 'z10me'], ['Z-10', 'z10'], ['MI-28NM', 'mi28nm'], ['MI-28N', 'mi28n'], ['TROOP CARRIER', 'mi35d'], ['MI-35', 'mi35'], ['MI-8MTV', 'mi8mtv'], ['MI-', 'mi8']];
+const DRONE_MODELS: Array<[string, string]> = [['GERAN-5', 'geran5'], ['FLAMINGO', 'flamingo'], ['FPV', 'fpv'], ['HAROP', 'harop'], ['SHAHED-107', 'shahed107'], ['SHAHED', 'shahed136'], ['LUCAS', 'shahed136'], ['ASN-301', 'shahed136'], ['SUPERCAM', 'supercam'], ['MQ-1', 'mq1'], ['WING LOONG', 'wingloong'], ['MOHAJER', 'mohajer6'], ['SPOTTER', 'tb2']];
 /** Without a model here, a gun and missile turret is built on a wheeled carrier. */
-const SHORAD_MODELS: Array<[string, string]> = [['TOR', 'tor'], ['PANTSIR', 'pantsir'], ['HQ-17', 'hq17'], ['FK-2000', 'fk2000'], ['CROTALE', 'crotale']];
+const SHORAD_MODELS: Array<[string, string]> = [['GEPARD', 'gepard'], ['TOR', 'tor'], ['PANTSIR', 'pantsir'], ['HQ-17', 'hq17'], ['FK-2000', 'fk2000'], ['CROTALE', 'crotale']];
 /** These have no guns. They send one radar-guided missile at a time. */
 const MISSILE_ONLY_SHORAD = /TOR|HQ-17|CROTALE/;
 /** Without a model here, rocket tubes are built on a truck. */
-const ARTILLERY_MODELS: Array<[string, string]> = [['HIMARS ROCKET LAUNCHER (UKRAINE)', 'himars_ua'], ['HIMARS', 'himars'], ['PLZ-05', 'plz05'], ['SH-15', 'sh15'], ['ZEMLEDELIYE', 'zemledeliye']];
+const ARTILLERY_MODELS: Array<[string, string]> = [['HIMARS ROCKET LAUNCHER (UKRAINE)', 'himars_ua'], ['HIMARS', 'himars'], ['PLZ-05', 'plz05'], ['M109', 'm109'], ['SH-15', 'sh15'], ['ZEMLEDELIYE', 'zemledeliye']];
 const BALLISTIC_MODELS: Array<[string, string]> = [['ATACMS', 'himars'], ['ISKANDER-E', 'iskander_cn'], ['ISKANDER', 'iskander'], ['SAPSAN', 'sapsan'], ['R-36M', 'satan_silo'], ['KHEIBAR', 'zolfaghar'], ['FATTAH', 'zolfaghar'], ['HWASONG', 'hwasong'], ['ZOLFAGHAR', 'zolfaghar'], ['FATAH', 'fatah']];
-const IFV_MODELS: Array<[string, string]> = [['BMP-3', 'bmp3'], ['BMP', 'bmp2'], ['ZBD', 'bmp2'], ['BTR-70', 'btr70'], ['BTR-3', 'btr3'], ['M1128', 'm1128'], ['M728', 'm728'], ['ZLT-11', 'zlt11'], ['GRIFFON', 'griffon']];
+const IFV_MODELS: Array<[string, string]> = [['M2A3', 'm2a3'], ['M2 BRADLEY', 'm2'], ['BMP-3', 'bmp3'], ['BMP', 'bmp2'], ['ZBD', 'bmp2'], ['BTR-70', 'btr70'], ['BTR-3', 'btr3'], ['M1128', 'm1128'], ['M728', 'm728'], ['ZLT-11', 'zlt11'], ['GRIFFON', 'griffon']];
 const TRUCK_MODELS: Array<[string, string]> = [['HUMVEE SUPPLY CAR (UKRAINE)', 'humvee_ua'], ['HUMVEE', 'humvee'], ['MAXXPRO', 'maxxpro'], ['KOZAK', 'kozak'], ['TITAN', 'titan'], ['ARMOURED', 'mrap']];
 const modelIn = (table: Array<[string, string]>, label: string): string | undefined => table.find(([name]) => label.includes(name))?.[1];
 /** Models that are never near the ground in one piece, so they need no painted shadow. */
-const AIRBORNE_MODELS = /awacs|e3a|e767|kj2000|reaper|burke|carrier|tb2|ah64e|z10|mi28|mi35|mi8|shahed|supercam|mq1|wingloong|orion|geran|flamingo|fpv|a50|mhx|tiger|z8|mohajer/;
+const AIRBORNE_MODELS = /awacs|e3a|e767|kj2000|reaper|burke|carrier|tb2|ah64e|z10|mi28|mi35|mi8|shahed|supercam|mq1|wingloong|orion|geran|flamingo|fpv|a50|mhx|tiger|z8|mohajer|harop|seahawk|v22/;
 
 const PROXIMITY_FUZE_M = 18;
 const PLAYER_RCS_STEALTH = 88;
@@ -1008,7 +1009,7 @@ export class TacticalDirector {
         : opts.role === 'loyal'
           ? createLoyalWingman()
           : opts.kind === 'manpad'
-            ? createMissileTeam(opts.faction === 'friendly', opts.typeLabel.includes('IGLA'))
+            ? createMissileTeam(opts.typeLabel)
             : this.createVectorMesh(opts.faction, opts.kind, opts.typeLabel, opts.aircraftGlbKey, opts.role);
     // Drones without a model of their own borrow a jet's.
     if (opts.raidTargetId && !modelIn(DRONE_MODELS, opts.typeLabel)) mesh.scale.setScalar(0.3);
@@ -1577,7 +1578,8 @@ export class TacticalDirector {
       case 'uav':
         return [{ key: /ORION/.test(typeLabel) ? 'orion' : /WING LOONG/.test(typeLabel) ? 'wingloong' : /PREDATOR/.test(typeLabel) ? 'mq1' : 'reaper', pos: [0, 0, 0] }];
       case 'helo':
-        return [{ key: modelIn(HELO_MODELS, typeLabel) ?? 'mi8', pos: [0, 0, 0] }];
+        // The Osprey is taller than the helicopters, whose wheels are 3 m below the middle.
+        return [{ key: modelIn(HELO_MODELS, typeLabel) ?? 'mi8', pos: [0, typeLabel.includes('OSPREY') ? 0.8 : 0, 0] }];
       case 'artillery':
         return modelIn(ARTILLERY_MODELS, typeLabel) ? [{ key: modelIn(ARTILLERY_MODELS, typeLabel)!, pos: [0, -2.5, 0] }] : [{ key: 'truck', pos: [0, -2.5, 0], tint: oliveTint, hide: 'skin_4' }];
       case 'ballistic':
@@ -3535,7 +3537,7 @@ export class TacticalDirector {
     const bvr = distM > 6500;
     const spawnPos = shooter.position.clone().add(new THREE.Vector3(0, -1.2, 0));
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(shooter.quaternion);
-    const mesh = createMissileModel(bvr ? 'medium' : 'short');
+    const mesh = createMissileModel(fromShoulder ? 'stinger' : bvr ? 'medium' : 'short');
     mesh.position.copy(spawnPos);
     mesh.quaternion.copy(shooter.quaternion);
     this.group.add(mesh);

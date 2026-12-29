@@ -31,7 +31,7 @@ function refineHeading(pts, rough) {
 function tint(img, fn, blank) {
   const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
   const g = c.getContext('2d'); g.drawImage(img, 0, 0);
-  if (blank) { const [x, y, u, v] = blank.box; g.fillStyle = blank.color; g.fillRect(x * c.width, y * c.height, (u - x) * c.width, (v - y) * c.height); }
+  if (blank) for (const [x, y, u, v] of blank.boxes ?? [blank.box]) { g.fillStyle = blank.color; g.fillRect(x * c.width, y * c.height, (u - x) * c.width, (v - y) * c.height); }
   const d = g.getImageData(0, 0, c.width, c.height);
   for (let i = 0; i < d.data.length; i += 4) {
     const o = fn(d.data[i] / 255, d.data[i + 1] / 255, d.data[i + 2] / 255);
@@ -134,6 +134,70 @@ function warp(g, { x, y, z0, z1, dz }) {
   return g;
 }
 
+/**
+ * Bends the arms of a figure that has no bones. `S`, `E` and `W` are the shoulder, elbow and wrist of its left side (+x, facing +z)
+ * in source units; `R` and `L` are where each wrist goes. Skin near a joint turns part of the way.
+ */
+function poseArms(g, { S, E, W, R, L, fat = 0.1 }) {
+  const V = (a, s) => new THREE.Vector3(a[0] * s, a[1], a[2]), p = g.attributes.position, step = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
+  for (const [s, goal] of [[1, L], [-1, R]]) {
+    const sh = V(S, s), el = V(E, s), wr = V(W, s), a = sh.distanceTo(el), b = el.distanceTo(wr), to = new THREE.Vector3(...goal).sub(sh);
+    const d = Math.min(to.length(), (a + b) * 0.985); to.normalize();
+    // The elbow hangs down and a little outwards.
+    const pole = new THREE.Vector3(0.45 * s, -1, 0); pole.addScaledVector(to, -pole.dot(to)).normalize();
+    const c = (a * a + d * d - b * b) / (2 * a * d), el2 = sh.clone().addScaledVector(to, a * c).addScaledVector(pole, a * Math.sqrt(Math.max(0, 1 - c * c)));
+    const up = el.clone().sub(sh).normalize(), low = wr.clone().sub(el).normalize();
+    const q1 = new THREE.Quaternion().setFromUnitVectors(up, el2.clone().sub(sh).normalize());
+    const q2 = new THREE.Quaternion().setFromUnitVectors(low, sh.clone().addScaledVector(to, d).sub(el2).normalize()), none = new THREE.Quaternion();
+    const v = new THREE.Vector3(), r = new THREE.Vector3(), q = new THREE.Quaternion();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      if (v.x * s < 0.12) continue;
+      r.copy(v).sub(sh); const t = r.dot(up), off = Math.sqrt(Math.max(0, r.lengthSq() - t * t));
+      r.copy(v).sub(el); const k = r.dot(low), far = Math.sqrt(Math.max(0, r.lengthSq() - k * k));
+      const onArm = Math.max(1 - step(fat, fat * 1.4, off), k > 0 ? 1 - step(fat * 1.3, fat * 1.8, far) : 0) * step(0.12, 0.2, v.x * s), w1 = step(-0.03, 0.1, t) * onArm;
+      if (w1 <= 0) continue;
+      const w2 = step(-0.05, 0.05, k);
+      q.slerpQuaternions(none, q1, w1); r.copy(v).sub(sh).applyQuaternion(q).add(sh);
+      if (w2 > 0) { q.slerpQuaternions(q1, q2, w2); r.lerp(v.clone().sub(el).applyQuaternion(q).add(el2), w2 * w1); }
+      p.setXYZ(i, r.x, r.y, r.z);
+    }
+  }
+  g.deleteAttribute('normal'); g.computeVertexNormals();
+}
+
+/** Blotched camouflage for models that come without any texture, laid on from the side, front and top. */
+function camoTexture(colors, seed = 7) {
+  const n = 1024, c = document.createElement('canvas'); c.width = c.height = n;
+  const g = c.getContext('2d'), d = g.createImageData(n, n), cells = 64, rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const grid = [0, 1, 2, 3].map(() => Float32Array.from({ length: cells * cells }, rnd));
+  const noise = (k, x, y, f) => {
+    const u = x * f, v = y * f, i = Math.floor(u), j = Math.floor(v), s = (t) => t * t * (3 - 2 * t), a = s(u - i), b = s(v - j), at = (p, q) => grid[k][(((q % f) + f) % f) * cells + (((p % f) + f) % f)];
+    return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
+  };
+  const rgb = colors.map((h) => [h >> 16, (h >> 8) & 255, h & 255]);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = x / n, v = y / n, blot = (k) => noise(k, u, v, 6) * 0.75 + noise(k, u + 0.3, v, 16) * 0.25;
+    let col = rgb[0]; rgb.slice(1).forEach((q, k) => { if (blot(k) > 0.56 + k * 0.03) col = q; });
+    const dirt = (0.86 + 0.2 * noise(3, u, v, 24)) * (0.95 + 0.1 * rnd()), o = (y * n + x) * 4;
+    for (let k = 0; k < 3; k++) d.data[o + k] = col[k] * dirt; d.data[o + 3] = 255;
+  }
+  g.putImageData(d, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+function boxUv(g, size) {
+  const p = g.attributes.position, uv = new Float32Array(p.count * 2), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < p.count; i += 3) {
+    a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); c.fromBufferAttribute(p, i + 2).sub(a);
+    const n = b.cross(c), [x, y, z] = [Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)];
+    for (let j = i; j < i + 3; j++) {
+      const [u, v] = y >= x && y >= z ? [p.getX(j), p.getZ(j)] : x >= z ? [p.getY(j) * 1.0 + 1.7, p.getZ(j)] : [p.getX(j), p.getY(j) + 0.9];
+      uv[j * 2] = u / size; uv[j * 2 + 1] = v / size;
+    }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
+}
+
 /** Thins a dense mesh towards `ratio` of its triangles, moving no surface by more than `err` of the model size. */
 function simplify(g, [ratio, err], weld) {
   const src = new Uint32Array(g.index.array), pos = new Float32Array(g.attributes.position.array);
@@ -203,6 +267,7 @@ window.bake = async (url, cfg) => {
     }
     g.applyMatrix4(o.matrixWorld);
     if (o.matrixWorld.determinant() < 0 && g.index) { const a = g.index.array; for (let i = 0; i < a.length; i += 3) [a[i], a[i + 1]] = [a[i + 1], a[i]]; }
+    if (cfg.arms) poseArms(g, cfg.arms);
     g.computeBoundingBox();
     meshes.push({ name: chain(o), g, m: o.material, at: new THREE.Vector3().setFromMatrixPosition(o.matrixWorld) });
   });
@@ -256,9 +321,14 @@ window.bake = async (url, cfg) => {
   // A stopped rotor is lopsided, so helicopters are centred on its hub.
   const mast = cfg.rotors?.[0].match && meshes.find((k) => new RegExp(cfg.rotors[0].match).test(k.name));
   if (mast) ctr.x = mast.at.x;
-  const scale = cfg.length ? cfg.length / size.z : 1;
+  const scale = cfg.tall ? cfg.tall / size.y : cfg.length ? cfg.length / size.z : 1;
   const fit = new THREE.Matrix4().makeScale(scale, scale, scale).multiply(new THREE.Matrix4().makeTranslation(-ctr.x, cfg.ground ? -box.min.y - (cfg.lower ?? 0) / scale : cfg.keepY ? -(cfg.lower ?? 0) / scale : -ctr.y, -ctr.z));
   if (cfg.plain !== undefined) for (const k of meshes) k.m = Object.assign(k.m.clone(), { map: null, color: new THREE.Color(cfg.plain) });
+  // `swap` dresses one material in another one's picture, for files that hold the same aircraft in several liveries.
+  if (cfg.swap) { let other; scene.traverse((o) => { if (o.material?.name === cfg.swap[1]) other = o.material; }); for (const k of meshes) if (k.m.name === cfg.swap[0]) k.m = other; }
+  // `paint` gives one untextured material a camouflage: { match, colors, size } with the size of the pattern in metres.
+  const camo = cfg.paint ? camoTexture(cfg.paint.colors) : null;
+  if (camo) for (const k of meshes) if (new RegExp(cfg.paint.match).test(k.m.name)) k.m = Object.assign(k.m.clone(), { map: camo, color: new THREE.Color(1, 1, 1) });
   const groups = new Map(), fn = cfg.grade ? grade(cfg.grade) : null, tinted = new Map();
   // Rotors stay separate parts that turn about their own hub: found by part name, or as what lies inside a box in metres.
   const spins = cfg.rotors ?? [], hubs = spins.map((r) => (r.hub ? new THREE.Vector3(...r.hub) : null));
@@ -295,7 +365,7 @@ window.bake = async (url, cfg) => {
     n.setAttribute('position', g.attributes.position); n.setAttribute('normal', g.attributes.normal);
     if (m.map && g.attributes.uv) n.setAttribute('uv', g.attributes.uv);
     if (g.index) n.setIndex(g.index);
-    const flat = n.index ? n.toNonIndexed() : n, cut = cfg.cull ? cull(flat, cfg.cull) : flat, kept = cfg.primer ? cullPrimer(cut, m.map, cfg.primer) : cut;
+    const bare = n.index ? n.toNonIndexed() : n, flat = camo && m.map === camo ? boxUv(bare, cfg.paint.size) : bare, cut = cfg.cull ? cull(flat, cfg.cull) : flat, kept = cfg.primer ? cullPrimer(cut, m.map, cfg.primer) : cut;
     if (cfg.warp) warp(kept, cfg.warp);
     for (const part of [cfg.raise ?? []].flat()) raise(kept, part);
     let rest = kept;

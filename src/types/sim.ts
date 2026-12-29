@@ -45,7 +45,8 @@ export type AircraftId =
   | 'f14'
   | 'kf21'
   | 'b52'
-  | 'h6k';
+  | 'h6k'
+  | 'mig21';
 
 export type CoalitionId = 'us_nato' | 'eastern_dragon' | 'euro_canard' | 'russian_vks';
 /** The four sides of the war. */
@@ -91,6 +92,7 @@ export type MunitionCode =
   | 'LS-6'
   | 'KH-38MLE'
   | 'FAB-3000'
+  | 'FAB-250'
   | 'KH-555'
   | 'B28FI'
   // Slot 3: Anti-Ship

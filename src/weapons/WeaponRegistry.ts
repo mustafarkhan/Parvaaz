@@ -379,6 +379,23 @@ export const MUNITION_REGISTRY: Record<MunitionCode, MunitionSpec> = {
     hojCapable: false,
     brevityCall: 'Pickle! FAB-3000',
   },
+  'FAB-250': {
+    code: 'FAB-250',
+    name: 'FAB-250 M-62 with UMPK Wing Kit',
+    shortHud: 'FAB-250',
+    slotType: 'AGM65',
+    originTag: 'RUS',
+    seekerDesc: 'Satellite-guided 250 kg glide bomb',
+    maxRangeKm: 20,
+    noEscapeKm: 11,
+    maxSpeedMps: 520,
+    motorBurnSec: 0,
+    maxG: 12,
+    damage: 250,
+    blastM: 70,
+    hojCapable: false,
+    brevityCall: 'Pickle! FAB-250',
+  },
   'KH-555': {
     code: 'KH-555',
     name: 'Kh-555 Air-Launched Cruise Missile',
@@ -606,9 +623,9 @@ export interface MunitionBehavior {
   antiShip: boolean;
 }
 
-const BOMBS: MunitionCode[] = ['GBU-39', 'LS-6', 'FAB-3000', 'B28FI'];
+const BOMBS: MunitionCode[] = ['GBU-39', 'LS-6', 'FAB-3000', 'FAB-250', 'B28FI'];
 const ANTI_SHIP: MunitionCode[] = ['AGM-158C', 'YJ-83K', 'C-802AK', 'EXOCET-AM39', 'KH-35U', 'MARTE-ER'];
-const SATELLITE_GUIDED: MunitionCode[] = ['GBU-39', 'LS-6', 'AASM-HAMMER', 'CM-400AKG', 'FAB-3000', 'KH-555', 'B28FI'];
+const SATELLITE_GUIDED: MunitionCode[] = ['GBU-39', 'LS-6', 'AASM-HAMMER', 'CM-400AKG', 'FAB-3000', 'FAB-250', 'KH-555', 'B28FI'];
 
 export function getMunitionBehavior(code: MunitionCode): MunitionBehavior {
   const slot = MUNITION_REGISTRY[code].slotType;

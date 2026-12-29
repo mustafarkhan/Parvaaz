@@ -311,6 +311,31 @@ before the game is shared; so must those under the Sketchfab Standard licence th
 | `weapons/prsm.glb` | [PrSM Precision Strike Missile (Low Poly)](https://sketchfab.com/3d-models/prsm-precision-strike-missile-low-poly-75065b2372e04c5a8c7266730c84e5be) | xFORTUNAx | CC-BY-4.0 |  |
 | `weapons/satan.glb` | [Strategic nuclear missile R-36M (SS-18 Satan)](https://sketchfab.com/3d-models/strategic-nuclear-missile-r-36m-ss-18-satan-de83c0d0a16144efa499b44975740d58) | Bogdan Kuznetsov | CC-BY-4.0 |  |
 
+### Fifth upload
+
+| File | Source | Author | Licence | Remark |
+|---|---|---|---|---|
+| `mig-21.glb` | [MIG-21 Fishbed - cold war era fighter - free](https://sketchfab.com/3d-models/mig-21-fishbed-cold-war-era-fighter-free-18927e007c3b47ed9e676f88b4adb578) | NETRUNNER_pl | CC-BY-4.0 |  |
+| `units/c17_raf.glb` | [Boeing C-17 Globemaster III — ZZ173](https://sketchfab.com/3d-models/boeing-c-17-globemaster-iii-zz173-b7812b066c82482e92b8cf8bf1ac82a0) | mgg8 | CC0-1.0 |  |
+| `units/fuel_truck.glb` | [Fuel Truck](https://sketchfab.com/3d-models/fuel-truck-443da3cd0f4547c980e52168bfbe7b76) | simonthedigger | CC-BY-4.0 | Oil company's name and logo painted over |
+| `units/gepard.glb` | [Low poly Flakpanzer gepard](https://sketchfab.com/3d-models/low-poly-flakpanzer-gepard-43d276c929184ad6822d9b868e1dbd26) | SIpriv | CC-BY-4.0 |  |
+| `units/harop.glb` | [Israeli IAI UAV Harop](https://sketchfab.com/3d-models/israeli-iai-uav-harop-de1e70c0ec6245d58fb4837c9ade2dee) | 𝙁𝙇𝙄𝙂𝙃𝙏𝘾𝙇𝙐𝘽 | CC-BY-4.0 |  |
+| `units/k2.glb` | [K-2 Black Panther tank](https://sketchfab.com/3d-models/k-2-black-panther-tank-8f79997ad7e14deea07a5a60c8af5308) | pejucho | CC-BY-4.0 | Camouflage paint added |
+| `units/kresta.glb` | [Kresta II-class cruiser](https://sketchfab.com/3d-models/kresta-ii-class-cruiser-31c75184266a47dd8e111115b791ce96) | SB-129 | CC-BY-4.0 |  |
+| `units/m109.glb` | [M109G Paladin SPH](https://sketchfab.com/3d-models/m109g-paladin-sph-eb61e654b2ef430797152248aa2b7db5) | Jeyhun1985 | CC-BY-4.0 | War Thunder |
+| `units/m2.glb` | [M2 Bradley IFV](https://sketchfab.com/3d-models/m2-bradley-ifv-ab022158ab5f4fbfa55d4142db7595ab) | 42manako | CC-BY-4.0 | Model by Alec Moody |
+| `units/m2a3.glb` | [M2A3 Bradley IFV – US Army (WARNO mod)](https://sketchfab.com/3d-models/m2a3-bradley-ifv-us-army-warno-mod-0d9012d6ee0545d5854e9b30ce27a544) | rran81 | SKETCHFAB Standard | WARNO mod |
+| `units/perry.glb` | [USS Oliver Hazard Perry FFG-7](https://sketchfab.com/3d-models/uss-oliver-hazard-perry-ffg-7-71b9c67448164fdeb5740ad6b3e1fa69) | Muhamad Mirza Arrafi | CC-BY-4.0 |  |
+| `units/seahawk.glb` | [SH-60B Seahawk Helicopter](https://sketchfab.com/3d-models/sh-60b-seahawk-helicopter-558373489bc145e292342efbe4b982ed) | Muhamad Mirza Arrafi | CC-BY-4.0 |  |
+| `units/soldier.glb` | [Modern soldier in full tactical gear](https://sketchfab.com/3d-models/modern-soldier-in-full-tactical-gear-26e91ab322844a1ba7d5233d89a8dbc1) | Chenzoss | CC-BY-4.0 | Arms posed for the launcher |
+| `units/soldier_b.glb` | [Modern soldier in full tactical gear](https://sketchfab.com/3d-models/modern-soldier-in-full-tactical-gear-26e91ab322844a1ba7d5233d89a8dbc1) | Chenzoss | CC-BY-4.0 | Arms posed for the launcher |
+| `units/steregushchiy.glb` | [STEREGUSHCHIY CLASS CORVETTE](https://sketchfab.com/3d-models/steregushchiy-class-corvette-9f9362ac4a6944498762b135e308d2b9) | Muhamad Mirza Arrafi | CC-BY-4.0 |  |
+| `units/v22.glb` | [Bell Boeing V-22 Osprey Military Helicopter](https://sketchfab.com/3d-models/bell-boeing-v-22-osprey-military-helicopter-cf00a682505f479a903e9600cce051f7) | Muhamad Mirza Arrafi | CC-BY-4.0 |  |
+| `units/workshop.glb` | [Aircraft Hangar](https://sketchfab.com/3d-models/aircraft-hangar-a5b17ba2e3494873abd313f720097614) | jimbogies | CC-BY-4.0 | Outer skin only |
+| `weapons/fab250.glb` | [FAB-250 M62 bomb](https://sketchfab.com/3d-models/fab-250-m62-bomb-55b7447db0604e26b20fda21c0dc232a) | Jeyhun1985 | CC-BY-4.0 | War Thunder |
+| `weapons/stinger.glb` | [FIM-92 Stinger MANPADS Launcher and Missile](https://sketchfab.com/3d-models/fim-92-stinger-manpads-launcher-and-missile-f03b574e2907406399925efb401b0073) | xFORTUNAx | CC-BY-4.0 |  |
+| `weapons/stinger_tube.glb` | [FIM-92 Stinger MANPADS Launcher and Missile](https://sketchfab.com/3d-models/fim-92-stinger-manpads-launcher-and-missile-f03b574e2907406399925efb401b0073) | xFORTUNAx | CC-BY-4.0 |  |
+
 ## 7. Terrain (`public/terrain`)
 - **Colour:** [Sentinel-2 cloudless](https://s2maps.eu) by [EOX IT Services GmbH](https://eox.at) (contains modified
   Copernicus Sentinel data 2016), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Resampled and cropped.

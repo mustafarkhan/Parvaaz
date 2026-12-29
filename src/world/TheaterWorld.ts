@@ -27,7 +27,7 @@ import { Forest } from './Forest';
 import { baseRunway, carrierRunway, createRunwaySurface, createUsDeckPaint, createWires, RunwayLights } from './Airfields';
 import { Runway } from './Runway';
 import { BASE_PAD, battleLayout, BattleLayout } from './BattleLayout';
-import { BASE_PLAN, isSceneryAtEnemyBase } from './BasePlan';
+import { BASE_PLAN, BASE_VEHICLES, isSceneryAtEnemyBase } from './BasePlan';
 import { createBaseGrounds, createStructure } from './StructureKit';
 import { BaseSite } from './BaseSite';
 import { daylight, land, setDaylight, setLand, sunPosition, TIMES, weatherFor, WeatherProfile } from './Conditions';
@@ -906,6 +906,12 @@ export class TheaterWorld {
         hawkeye.position.set(23, 22.1, 66);
         hawkeye.rotation.y = THREE.MathUtils.degToRad(60);
         carrier.add(hawkeye);
+        for (const [model, x, y, z, deg] of [['seahawk', 26, 25, 148, 90], ['v22', 26, 25.9, 122, 90]] as const) {
+          const craft = createModelInstance(`units/${model}`);
+          craft.position.set(x, y, z);
+          craft.rotation.y = THREE.MathUtils.degToRad(deg);
+          carrier.add(craft);
+        }
       }
       const deck = carrierRunway(american, carrier.position);
       const fittings = new THREE.Group();
@@ -992,6 +998,12 @@ export class TheaterWorld {
       jet.position.set(x, 2.65, z);
       jet.rotation.y = THREE.MathUtils.degToRad(deg);
       g.add(jet);
+    }
+    for (const [model, x, z, turn] of BASE_VEHICLES) {
+      const truck = createModelInstance(`units/${model}`);
+      truck.position.set(x, 0.7, z);
+      truck.rotation.y = turn;
+      g.add(truck);
     }
     bloc.parked.forEach((model, i) => {
       const plane = createModelInstance(`units/${model}`);

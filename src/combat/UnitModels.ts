@@ -13,49 +13,28 @@ function part(g: THREE.Group, geo: THREE.BufferGeometry, mat: THREE.Material, x:
   return m;
 }
 
-/** Two soldiers in a sandbag ring, one with a launch tube on the shoulder. Ground is 2.5 m below the origin. */
-export function createMissileTeam(friendly: boolean, russian = false): THREE.Group {
+/** Two soldiers in a sandbag ring, one with a launch tube on the shoulder. Ground is 2.5 m below the origin. The label picks the men and the weapon. */
+export function createMissileTeam(label: string): THREE.Group {
   const g = new THREE.Group();
-  const cloth = paint(friendly ? 0x7d7252 : 0x4a5138, 0.95, 0);
-  const vest = paint(friendly ? 0x5d5540 : 0x30362a, 0.95, 0);
-  const skin = paint(0x8a6248, 0.8, 0);
-  const dark = paint(0x1d211c, 0.6, 0.2);
   const bag = paint(0x857a5c, 1, 0);
-  const soldier = (x: number, z: number, kneel: boolean): number => {
-    const hip = -2.5 + (kneel ? 0.55 : 0.9);
-    for (const s of [-1, 1]) {
-      if (kneel) {
-        part(g, new THREE.CapsuleGeometry(0.1, 0.38, 4, 10), cloth, x + s * 0.13, hip - 0.12, z - 0.2, Math.PI / 2);
-        part(g, new THREE.CapsuleGeometry(0.085, 0.36, 4, 10), cloth, x + s * 0.13, hip - 0.33, z - (s > 0 ? 0.4 : -0.05), s > 0 ? 0 : 1.2);
-      } else {
-        part(g, new THREE.CapsuleGeometry(0.1, 0.66, 4, 10), cloth, x + s * 0.13, hip - 0.42, z + s * 0.1, s * -0.12);
-      }
-      part(g, new THREE.CapsuleGeometry(0.065, 0.42, 4, 8), cloth, x + s * 0.27, hip + 0.42, z - 0.2, 1.1);
-    }
-    part(g, new THREE.CapsuleGeometry(0.2, 0.36, 6, 14), vest, x, hip + 0.32, z);
-    part(g, new THREE.BoxGeometry(0.34, 0.42, 0.18), vest, x, hip + 0.34, z + 0.24);
-    part(g, new THREE.SphereGeometry(0.115, 16, 12), skin, x, hip + 0.76, z - 0.02);
-    part(g, new THREE.SphereGeometry(0.155, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), vest, x, hip + 0.79, z);
-    return hip;
-  };
-  let hip = -1.66;
-  if (russian) {
-    for (const [name, x, z, turn] of [['spetsnaz', 0, 0, 0], ['spetsnaz_b', 1.1, 0.7, -0.5]] as const) {
-      const man = createModelInstance(`units/${name}`);
-      man.position.set(x, -2.5, z);
-      man.rotation.y = turn;
-      g.add(man);
-    }
-  } else {
-    hip = soldier(0, 0, false);
-    soldier(1.1, 0.5, true);
+  const russian = label.includes('IGLA');
+  const [gunner, spotter] = russian ? ['spetsnaz', 'spetsnaz_b'] : ['soldier', 'soldier_b'];
+  for (const [name, x, z, turn] of [[gunner, 0, 0, 0], [spotter, 1.1, 0.7, -0.5]] as const) {
+    const man = createModelInstance(`units/${name}`);
+    man.position.set(x, -2.5, z);
+    man.rotation.y = turn;
+    g.add(man);
   }
   const tube = new THREE.Group();
-  tube.position.set(russian ? 0.17 : 0.2, hip + 0.68, russian ? -0.05 : -0.2);
-  tube.rotation.x = russian ? 0.32 : 0.55;
-  part(tube, new THREE.CylinderGeometry(0.06, 0.06, 1.6, 16), dark, 0, 0, 0, Math.PI / 2);
-  part(tube, new THREE.CylinderGeometry(0.085, 0.085, 0.12, 16), dark, 0, 0, -0.8, Math.PI / 2);
-  part(tube, new THREE.BoxGeometry(0.07, 0.24, 0.12), dark, 0, -0.13, -0.32);
+  tube.position.set(russian ? 0.17 : 0.2, russian ? -0.98 : -0.92, -0.05);
+  tube.rotation.x = 0.32;
+  if (/STINGER|CHIRON/.test(label)) tube.add(createModelInstance('weapons/stinger_tube'));
+  else {
+    const dark = paint(0x1d211c, 0.6, 0.2);
+    part(tube, new THREE.CylinderGeometry(0.06, 0.06, 1.6, 16), dark, 0, 0, 0, Math.PI / 2);
+    part(tube, new THREE.CylinderGeometry(0.085, 0.085, 0.12, 16), dark, 0, 0, -0.8, Math.PI / 2);
+    part(tube, new THREE.BoxGeometry(0.07, 0.24, 0.12), dark, 0, -0.13, -0.32);
+  }
   g.add(tube);
   const sack = new THREE.CapsuleGeometry(0.17, 0.42, 4, 10);
   for (let row = 0; row < 2; row++) {
