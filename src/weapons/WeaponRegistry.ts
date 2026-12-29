@@ -281,6 +281,23 @@ export const MUNITION_REGISTRY: Record<MunitionCode, MunitionSpec> = {
     hojCapable: false,
     brevityCall: 'Bruiser! StormBreaker SDB-II',
   },
+  'GBU-31': {
+    code: 'GBU-31',
+    name: 'GBU-31 JDAM 900 kg Bomb',
+    shortHud: 'JDAM',
+    slotType: 'AGM65',
+    originTag: 'USA',
+    seekerDesc: 'Satellite-guided 900 kg bomb. Short reach, big blast',
+    maxRangeKm: 17,
+    noEscapeKm: 9,
+    maxSpeedMps: 480,
+    motorBurnSec: 0,
+    maxG: 10,
+    damage: 480,
+    blastM: 120,
+    hojCapable: false,
+    brevityCall: 'Pickle! JDAM',
+  },
   'AASM-HAMMER': {
     code: 'AASM-HAMMER',
     name: 'Safran AASM Hammer 1000',
@@ -512,6 +529,22 @@ export const MUNITION_REGISTRY: Record<MunitionCode, MunitionSpec> = {
     hojCapable: false,
     brevityCall: 'Bruiser! Kh-35U',
   },
+  'BRAHMOS-A': {
+    code: 'BRAHMOS-A',
+    name: 'BrahMos-A Supersonic Missile',
+    shortHud: 'BRAHMOS',
+    slotType: 'AGM65',
+    originTag: 'IND/RUS',
+    seekerDesc: 'Active radar, nearly Mach 3. Hits before the ship can react',
+    maxRangeKm: 40,
+    noEscapeKm: 26,
+    maxSpeedMps: 900,
+    motorBurnSec: 60,
+    maxG: 14,
+    damage: 430,
+    hojCapable: false,
+    brevityCall: 'Bruiser! BrahMos',
+  },
   'MARTE-ER': {
     code: 'MARTE-ER',
     name: 'Marte ER',
@@ -623,9 +656,9 @@ export interface MunitionBehavior {
   antiShip: boolean;
 }
 
-const BOMBS: MunitionCode[] = ['GBU-39', 'LS-6', 'FAB-3000', 'FAB-250', 'B28FI'];
-const ANTI_SHIP: MunitionCode[] = ['AGM-158C', 'YJ-83K', 'C-802AK', 'EXOCET-AM39', 'KH-35U', 'MARTE-ER'];
-const SATELLITE_GUIDED: MunitionCode[] = ['GBU-39', 'LS-6', 'AASM-HAMMER', 'CM-400AKG', 'FAB-3000', 'FAB-250', 'KH-555', 'B28FI'];
+const BOMBS: MunitionCode[] = ['GBU-39', 'GBU-31', 'LS-6', 'FAB-3000', 'FAB-250', 'B28FI'];
+const ANTI_SHIP: MunitionCode[] = ['AGM-158C', 'YJ-83K', 'C-802AK', 'EXOCET-AM39', 'KH-35U', 'BRAHMOS-A', 'MARTE-ER'];
+const SATELLITE_GUIDED: MunitionCode[] = ['GBU-39', 'GBU-31', 'LS-6', 'AASM-HAMMER', 'CM-400AKG', 'FAB-3000', 'FAB-250', 'KH-555', 'B28FI'];
 
 export function getMunitionBehavior(code: MunitionCode): MunitionBehavior {
   const slot = MUNITION_REGISTRY[code].slotType;

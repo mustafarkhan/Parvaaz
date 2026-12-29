@@ -29,7 +29,9 @@ import {
 import { getMunitionBehavior, MUNITION_REGISTRY, MunitionSpec } from '../weapons/WeaponRegistry';
 import { createEarthwork, createGroundShadow, TerrainUniforms } from '../shaders/SimShaders';
 import { BattleLayout } from '../world/BattleLayout';
+import { Craters } from './Craters';
 import { EffectsSystem } from './EffectsSystem';
+import { Ejection } from './Ejection';
 import {
   beamFactor,
   computeImpactPoint,
@@ -105,6 +107,8 @@ const FIGHTER_RCS: Partial<Record<AircraftId, number>> = {
   tu160: 15,
   f14: 9,
   mig21: 3,
+  tejas: 1.1,
+  h20: 0.06,
   kf21: 0.7,
   b52: 42,
   h6k: 28,
@@ -114,19 +118,19 @@ const FIGHTER_RCS: Partial<Record<AircraftId, number>> = {
 const TANK_MODELS: Array<[string, string]> = [['K2 BLACK', 'k2'], ['LEOPARD 2A6M', 'leo2a6m'], ['LEOPARD 2A4M', 'leo2a4m'], ['LEOPARD 2A4', 'leo2a4'], ['LEOPARD 2 REV', 'leo2rev'], ['M1A1', 'tank_m1a1'], ['M1A2 SEP', 'm1a2sep'], ['M1A2', 'tank_m1'], ['AL-KHALID', 'alkhalid'], ['OPLOT', 'oplot'], ['T-84', 't84'], ['T-72B3', 't72b3'], ['ZTZ-99A2', 'ztz99a2'], ['ZTZ-99A', 'ztz99a'], ['CHALLENGER 2', 'chall2'], ['CHALLENGER 3', 'chall3'], ['ALTAY', 'altay'], ['MERKAVA MK.1', 'merkava1b'], ['MERKAVA MK.2', 'merkava2d'], ['T-80BVM', 't80bvm'], ['T-90A', 't90a'], ['LECLERC', 'leclerc']];
 /** The troop carrier flies without missiles, so it comes before the armed Mi-35M. */
 const HELO_MODELS: Array<[string, string]> = [['AH-64', 'ah64e'], ['TIGER', 'tiger'], ['SILENT HAWK', 'mhx'], ['SEAHAWK', 'seahawk'], ['OSPREY', 'v22'], ['Z-8', 'z8'], ['Z-10ME', 'z10me'], ['Z-10', 'z10'], ['MI-28NM', 'mi28nm'], ['MI-28N', 'mi28n'], ['TROOP CARRIER', 'mi35d'], ['MI-35', 'mi35'], ['MI-8MTV', 'mi8mtv'], ['MI-', 'mi8']];
-const DRONE_MODELS: Array<[string, string]> = [['GERAN-5', 'geran5'], ['FLAMINGO', 'flamingo'], ['FPV', 'fpv'], ['HAROP', 'harop'], ['SHAHED-107', 'shahed107'], ['SHAHED', 'shahed136'], ['LUCAS', 'shahed136'], ['ASN-301', 'shahed136'], ['SUPERCAM', 'supercam'], ['MQ-1', 'mq1'], ['WING LOONG', 'wingloong'], ['MOHAJER', 'mohajer6'], ['SPOTTER', 'tb2']];
+const DRONE_MODELS: Array<[string, string]> = [['GERAN-5', 'geran5'], ['FLAMINGO', 'flamingo'], ['FPV', 'fpv'], ['HAROP', 'harop'], ['SHAHED-107', 'shahed107'], ['SHAHED', 'shahed136'], ['LUCAS', 'shahed136'], ['ASN-301', 'shahed136'], ['SUPERCAM', 'supercam'], ['MQ-1', 'mq1'], ['WING LOONG', 'wingloong'], ['MOHAJER', 'mohajer6'], ['SPOTTER', 'tb2'], ['OKHOTNIK', 'okhotnik'], ['KIZILELMA', 'kizilelma']];
 /** Without a model here, a gun and missile turret is built on a wheeled carrier. */
 const SHORAD_MODELS: Array<[string, string]> = [['GEPARD', 'gepard'], ['TOR', 'tor'], ['PANTSIR', 'pantsir'], ['HQ-17', 'hq17'], ['FK-2000', 'fk2000'], ['CROTALE', 'crotale']];
 /** These have no guns. They send one radar-guided missile at a time. */
 const MISSILE_ONLY_SHORAD = /TOR|HQ-17|CROTALE/;
 /** Without a model here, rocket tubes are built on a truck. */
-const ARTILLERY_MODELS: Array<[string, string]> = [['HIMARS ROCKET LAUNCHER (UKRAINE)', 'himars_ua'], ['HIMARS', 'himars'], ['PLZ-05', 'plz05'], ['M109', 'm109'], ['SH-15', 'sh15'], ['ZEMLEDELIYE', 'zemledeliye']];
+const ARTILLERY_MODELS: Array<[string, string]> = [['HIMARS ROCKET LAUNCHER (UKRAINE)', 'himars_ua'], ['HIMARS', 'himars'], ['PLZ-05', 'plz05'], ['M109', 'm109'], ['SH-15', 'sh15'], ['ZEMLEDELIYE', 'zemledeliye'], ['GRAD', 'grad']];
 const BALLISTIC_MODELS: Array<[string, string]> = [['ATACMS', 'himars'], ['ISKANDER-E', 'iskander_cn'], ['ISKANDER', 'iskander'], ['SAPSAN', 'sapsan'], ['R-36M', 'satan_silo'], ['KHEIBAR', 'zolfaghar'], ['FATTAH', 'zolfaghar'], ['HWASONG', 'hwasong'], ['ZOLFAGHAR', 'zolfaghar'], ['FATAH', 'fatah']];
 const IFV_MODELS: Array<[string, string]> = [['M2A3', 'm2a3'], ['M2 BRADLEY', 'm2'], ['BMP-3', 'bmp3'], ['BMP', 'bmp2'], ['ZBD', 'bmp2'], ['BTR-70', 'btr70'], ['BTR-3', 'btr3'], ['M1128', 'm1128'], ['M728', 'm728'], ['ZLT-11', 'zlt11'], ['GRIFFON', 'griffon']];
 const TRUCK_MODELS: Array<[string, string]> = [['HUMVEE SUPPLY CAR (UKRAINE)', 'humvee_ua'], ['HUMVEE', 'humvee'], ['MAXXPRO', 'maxxpro'], ['KOZAK', 'kozak'], ['TITAN', 'titan'], ['ARMOURED', 'mrap']];
 const modelIn = (table: Array<[string, string]>, label: string): string | undefined => table.find(([name]) => label.includes(name))?.[1];
 /** Models that are never near the ground in one piece, so they need no painted shadow. */
-const AIRBORNE_MODELS = /awacs|e3a|e767|kj2000|reaper|burke|carrier|tb2|ah64e|z10|mi28|mi35|mi8|shahed|supercam|mq1|wingloong|orion|geran|flamingo|fpv|a50|mhx|tiger|z8|mohajer|harop|seahawk|v22/;
+const AIRBORNE_MODELS = /awacs|e3a|e767|kj2000|reaper|burke|carrier|tb2|ah64e|z10|mi28|mi35|mi8|shahed|supercam|mq1|wingloong|orion|geran|flamingo|fpv|a50|mhx|tiger|z8|mohajer|harop|seahawk|v22|okhotnik|kizilelma/;
 
 const PROXIMITY_FUZE_M = 18;
 const PLAYER_RCS_STEALTH = 88;
@@ -248,6 +252,8 @@ export class TacticalDirector {
   private nextMsgId = 1;
 
   public readonly effects = new EffectsSystem();
+  private readonly craters: Craters;
+  public readonly ejection: Ejection;
   public wrecks: Array<{ mesh: THREE.Object3D; age: number; naval: boolean; velocity?: THREE.Vector3; spin?: number }> = [];
   private hostileCounterspaceTimer = 70;
   private hostileCounterspaceIdx = 0;
@@ -282,6 +288,9 @@ export class TacticalDirector {
   constructor(scene: THREE.Scene) {
 
     this.group.add(this.effects.mesh);
+    this.craters = new Craters(this.group);
+    this.ejection = new Ejection(this.group);
+    this.effects.onGroundBurst = (at, radius) => this.craters.add(at, radius * 0.42);
     this.space.onIsrPass = (sat) => this.handleIsrPass(sat.side === 'friendly', sat.name);
 
     scene.add(this.group);
@@ -528,6 +537,8 @@ export class TacticalDirector {
     this.network.reset();
     this.strikes.reset();
     this.effects.clear();
+    this.craters.clear();
+    this.ejection.clear();
     this.ccipPoint = null;
     this.threat = null;
     this.playerExposedSec = 0;
@@ -1007,7 +1018,7 @@ export class TacticalDirector {
       : opts.kind === 'decoy'
         ? createMissileModel('strake')
         : opts.role === 'loyal'
-          ? createLoyalWingman()
+          ? createLoyalWingman(opts.typeLabel)
           : opts.kind === 'manpad'
             ? createMissileTeam(opts.typeLabel)
             : this.createVectorMesh(opts.faction, opts.kind, opts.typeLabel, opts.aircraftGlbKey, opts.role);
@@ -2350,11 +2361,16 @@ export class TacticalDirector {
     this.updateWrecks(dt, emitSmokeThisTick, waterLevelM, sampleTerrain);
     this.updatePlayerAirframe(player, emitSmokeThisTick, waterLevelM);
     this.effects.update(dt);
+    this.craters.ground = sampleTerrain;
+    this.ejection.update(dt, (x, z) => Math.max(waterLevelM, sampleTerrain(x, z)), (at) => this.effects.fire(at, new THREE.Vector3(0, -12, 0), 0.7));
     if (player.hp <= 0 && !this.playerDown) {
       this.playerDown = true;
       this.shotDownCount++;
       this.score = Math.max(0, this.score - 1500);
-      if (!player.crashed) this.spawnExplosion(player.position, 16, player.position);
+      if (!player.crashed) {
+        this.spawnExplosion(player.position, 16, player.position);
+        this.ejection.fire(player.position, player.quaternion, player.velocity);
+      }
       if (!this.lossCause) this.lossCause = player.crashed ? player.crashCause || 'FLEW INTO THE GROUND' : 'LOST TO DAMAGE';
       this.missionLost = this.sparesLeft <= 0;
       if (!this.missionLost) this.sparesLeft--;
@@ -3505,7 +3521,7 @@ export class TacticalDirector {
     const up = new THREE.Vector3(0, 1, 0);
     const to = ally.position.clone().sub(v.position).setY(0).normalize();
     const pos = v.position.clone().add(new THREE.Vector3(0, 24, 0));
-    const mesh = createMissileModel(missileModelFor('AGM-158C'));
+    const mesh = createMissileModel(missileModelFor(this.enemy === 'nato' ? 'AGM-158C' : 'YJ-83K'));
     mesh.position.copy(pos);
     this.group.add(mesh);
     this.munitions.push({
@@ -3537,7 +3553,7 @@ export class TacticalDirector {
     const bvr = distM > 6500;
     const spawnPos = shooter.position.clone().add(new THREE.Vector3(0, -1.2, 0));
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(shooter.quaternion);
-    const mesh = createMissileModel(fromShoulder ? 'stinger' : bvr ? 'medium' : 'short');
+    const mesh = createMissileModel(fromShoulder ? (shooter.typeLabel.includes('IGLA') ? 'igla' : 'stinger') : bvr ? 'medium' : 'short');
     mesh.position.copy(spawnPos);
     mesh.quaternion.copy(shooter.quaternion);
     this.group.add(mesh);
@@ -3652,10 +3668,15 @@ export class TacticalDirector {
     const behavior = m.munitionCode ? getMunitionBehavior(m.munitionCode) : null;
     const target = this.resolveSeeker(m, dt, player, sampleTerrain, waterLevelM);
     const accel = new THREE.Vector3();
-    const surface = Math.max(waterLevelM, sampleTerrain(m.position.x, m.position.z));
+    let surface = Math.max(waterLevelM, sampleTerrain(m.position.x, m.position.z));
+    if (behavior?.antiShip) {
+      // It sees the next few seconds of its path, so it climbs over an island instead of flying into it.
+      for (let s = 1; s <= 5; s++) surface = Math.max(surface, sampleTerrain(m.position.x + m.velocity.x * s, m.position.z + m.velocity.z * s));
+      if (surface > waterLevelM + 2) surface += 50;
+    }
 
     if (target && m.age > 0.16) {
-      const aim = shapeAimPoint(m.position, target.pos, behavior?.profile ?? 'direct', surface, new THREE.Vector3());
+      const aim = shapeAimPoint(m.position, target.pos, behavior?.profile ?? 'direct', surface, new THREE.Vector3(), m.velocity.length());
       const nav = m.kind === 'AIM9X' ? 4.9 : 4.2;
       const shaped = aim.distanceToSquared(target.pos) > 1;
       accel.copy(proNav(m.position, m.velocity, aim, shaped ? new THREE.Vector3() : target.vel, nav));

@@ -80,7 +80,8 @@ export function shapeAimPoint(
   target: THREE.Vector3,
   profile: FlightProfile,
   surfaceBelowM: number,
-  out: THREE.Vector3
+  out: THREE.Vector3,
+  speedMps = 300
 ): THREE.Vector3 {
   out.copy(target);
   const ground = Math.hypot(target.x - pos.x, target.z - pos.z);
@@ -90,8 +91,10 @@ export function shapeAimPoint(
     // Hold a shallow path, then steepen for the last stretch.
     out.y = Math.max(target.y, Math.min(pos.y, target.y + (ground - 1400) * 0.16));
   } else if (profile === 'seaskim' && ground > 1600) {
-    const lookahead = 900;
     const skim = Math.max(target.y, surfaceBelowM + 14);
+    // A fast missile let go from high up has to come down gently, or it cannot pull out above the waves.
+    // Going up over land it pulls harder.
+    const lookahead = Math.min(ground, Math.max(900, speedMps * (pos.y < skim ? 1.1 : 3), (pos.y - skim) * 2.2));
     const inv = lookahead / Math.max(1, ground);
     out.set(pos.x + (target.x - pos.x) * inv, skim, pos.z + (target.z - pos.z) * inv);
   }

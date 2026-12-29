@@ -396,9 +396,9 @@ function hangar(k: Kit): void {
   k.box('concrete', 56, 0.35, 118, 0, 0, 0);
 }
 
-/** Hardened shelters: low concrete arches under earth, big enough for one fighter each. */
+/** Hardened shelters: a wide one for several jets, which is a model, and a low concrete arch for one. */
 function shelters(k: Kit): void {
-  for (const z of [-42, -14, 14, 42]) {
+  for (const z of [36]) {
     const t = new Kit();
     t.vault('concrete', 22, 8.4, 34, 0, 0, 0, 1.4);
     t.gable('concrete', 20, 7.6, 0.8, 0, 0, 15.5);
@@ -409,25 +409,15 @@ function shelters(k: Kit): void {
     k.merge(t, 0, 0, z, Math.PI / 2);
     k.shade(0, z, 34, 8, 22);
   }
+  k.shade(0, -18, 32, 9, 56);
 }
 
+/** The offices at the foot of the control tower, which is a model. */
 function tower(k: Kit): void {
   k.box('wall', 26, 8, 18, 9, 0, 0).box('concrete', 27, 0.7, 19, 9, 8, 0);
   for (const y of [1.6, 5]) k.box('glass', 22, 1.5, 0.2, 9, y, -9.05).box('glass', 22, 1.5, 0.2, 9, y, 9.05).box('glass', 0.2, 1.5, 14, 22.05, y, 0);
-  k.add('concrete', new THREE.CylinderGeometry(3.6, 4.4, 27, 8), -8, 13.5, 0);
-  for (let y = 5; y < 25; y += 5) k.box('glass', 1.2, 2.2, 0.2, -8, y, -4.15);
-  k.add('concrete', new THREE.CylinderGeometry(8, 4.6, 3.4, 8), -8, 28.6, 0);
-  // The cab: glass leaning outwards between slim posts.
-  k.add('glass', new THREE.CylinderGeometry(8.2, 6.9, 4.4, 8), -8, 32.4, 0);
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    k.beam('dark', 0.13, [-8 + Math.sin(a) * 6.95, 30.2, Math.cos(a) * 6.95], [-8 + Math.sin(a) * 8.25, 34.6, Math.cos(a) * 8.25]);
-  }
-  k.add('concrete', new THREE.CylinderGeometry(9.2, 9.2, 0.7, 8), -8, 35, 0).add('white', new THREE.CylinderGeometry(3.4, 4, 1.1, 8), -8, 35.9, 0);
-  k.rail(11, 11, -8, 35.3, 0);
-  k.post('red', 0.1, 7, -8, 36.4, 0, 0.05, 6).post('pipe', 0.07, 5, -5, 35.4, 2, 0.04, 6).post('pipe', 0.07, 5.6, -11, 35.4, -2, 0.04, 6).box('lamp', 0.4, 0.4, 0.4, -8, 43.4, 0);
   for (const [x, z] of [[4, -4], [13, 4], [18, -2]]) k.box('pipe', 3, 1.4, 2, x, 8.7, z);
-  k.shade(9, 0, 26, 8, 18).shade(-8, 0, 9, 35, 9);
+  k.shade(9, 0, 26, 8, 18).shade(-11, 0, 10, 46, 10);
 }
 
 /** Long-range radar: a building, and a turning array on top of a braced tower. */
@@ -451,11 +441,11 @@ function radar(k: Kit): void {
   k.shade(9, 8, 14, 5.4, 9).shade(-3, -2, 9, 16, 9);
 }
 
+/** The hut and fence of the approach radar, whose tower is a model. */
 function radome(k: Kit): void {
-  k.post('concrete', 7, 6, 0, 0, 0, 6.6, 24);
-  k.add('white', new THREE.IcosahedronGeometry(9, 2), 0, 12.5, 0);
-  k.box('wall', 9, 4, 7, 11, 0, 0);
-  k.shade(0, 0, 14, 18, 14);
+  k.box('concrete', 30, 0.35, 18, 3, 0, 0).box('wall', 9, 4, 7, 11, 0.35, 0).box('concrete', 9.6, 0.4, 7.6, 11, 4.35, 0);
+  k.fence([[-12, -9], [18, -9], [18, 9], [-12, 9]], (x, z) => z > 8 && Math.abs(x) < 4);
+  k.shade(0, 0, 9, 21, 9).shade(11, 0, 9, 4, 7);
 }
 
 function tank(k: Kit, x: number, z: number, r: number, h: number, f: Finish = 'white'): void {
@@ -478,15 +468,11 @@ function fuel(k: Kit): void {
   k.box('wall', 9, 4.4, 12, 43, 0, 0).box('red', 1.6, 1.4, 1.6, 36, 0, 5).box('red', 1.6, 1.4, 1.6, 36, 0, -5);
 }
 
-/** Earth-covered ammunition stores in a row. */
+const AMMO_ROWS = [-48, -16, 16, 48];
+
+/** The road along a row of earth-covered ammunition stores, which are models. */
 function ammo(k: Kit): void {
-  for (const z of [-48, -16, 16, 48]) {
-    k.add('earth', new THREE.SphereGeometry(1, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(17, 7.4, 13.5), 5, 0, z);
-    k.box('concrete', 1.4, 6.6, 15, -8.6, 0, z).box('olive', 0.4, 4, 5, -9.4, 0, z);
-    for (const s of [-1, 1]) k.add('concrete', new THREE.BoxGeometry(8, 3.6, 0.9), -12.4, 1.4, z + s * 8.6, s * 0.5);
-    k.post('pipe', 0.4, 2, 6, 7, z, 0.4, 10);
-    k.shade(4, z, 26, 5.6, 20);
-  }
+  for (const z of AMMO_ROWS) k.shade(4, z, 26, 6, 18);
   k.box('tarmac', 9, 0.25, 130, -19, 0, 0);
 }
 
@@ -540,18 +526,15 @@ function uplink(k: Kit): void {
   k.shade(6, 18, 40, 7.6, 14).shade(-30, -12, 14, 16, 14).shade(0, -14, 11, 13, 11).shade(25, -14, 8, 10, 8);
 }
 
-/** Power station: turbine hall, two cooling towers, a chimney and the switchyard. */
+/** Nuclear power station: two cooling towers and the switchyard, around a model of the reactor block. */
 function power(k: Kit): void {
   k.box('concrete', 230, 0.35, 170, 0, 0, 0);
-  k.box('steel', 76, 27, 32, -20, 0, 24).box('steel', 34, 40, 30, -20, 0, 55).box('concrete', 78, 1, 34, -20, 27, 24).box('concrete', 36, 1, 32, -20, 40, 55);
-  for (const y of [6, 17]) k.box('glass', 70, 3.4, 0.25, -20, y, 7.9);
-  for (let i = 0; i < 5; i++) k.box('pipe', 5, 3, 5, -48 + i * 14, 28, 24);
   const curve: THREE.Vector2[] = [];
   for (let i = 0; i <= 22; i++) {
     const y = i / 22;
     curve.push(new THREE.Vector2(19 * Math.sqrt(1 + ((y - 0.74) / 0.52) ** 2), 4 + y * 84));
   }
-  for (const [x, z] of [[-74, -40], [-8, -46]]) {
+  for (const [x, z] of [[-78, -49], [-6, -49]]) {
     const shell = new THREE.LatheGeometry(curve, 48);
     k.add('concrete', shell, x, 0, z);
     k.add('dark', new THREE.CircleGeometry(21, 40).rotateX(-Math.PI / 2), x, 85.4, z);
@@ -561,8 +544,6 @@ function power(k: Kit): void {
     }
     k.shade(x, z, 50, 86, 50);
   }
-  for (let i = 0; i < 8; i++) k.add(i % 2 && i > 3 ? 'red' : i > 3 ? 'white' : 'concrete', new THREE.CylinderGeometry(4.6 - (i + 1) * 0.26, 4.6 - i * 0.26, 13.5, 24), 24, 6.75 + i * 13.5, 58);
-  k.box('lamp', 0.9, 0.9, 0.9, 24, 108.4, 58);
   // Switchyard: transformers under portal frames.
   for (let i = 0; i < 4; i++) {
     const x = 48 + i * 17;
@@ -573,9 +554,8 @@ function power(k: Kit): void {
   }
   for (const z of [-18, 20]) k.beam('pipe', 0.35, [46, 17, z], [101, 17, z]);
   for (const x of [70, 105]) k.lattice('pipe', 7, 1.6, 42, x, 0.35, -56, 8, 0.2).beam('pipe', 0.22, [x - 9, 34, -56], [x + 9, 34, -56]).beam('pipe', 0.22, [x - 7, 39, -56], [x + 7, 39, -56]);
-  k.box('dark', 46, 7, 22, 70, 0, 58).add('dark', new THREE.CylinderGeometry(4, 20, 8, 4).rotateY(Math.PI / 4), 70, 11, 58);
   k.fence([[-115, -85], [115, -85], [115, 85], [-115, 85]], (x, z) => z > 84 && Math.abs(x) < 7);
-  k.shade(-20, 24, 76, 28, 32).shade(-20, 55, 34, 41, 30).shade(24, 58, 7, 100, 7);
+  k.shade(-36, 40, 120, 40, 60).shade(-36, 36, 8, 108, 8);
 }
 
 /** Refinery: distillation columns, spheres, a tank farm, pipe racks and a flare stack. */
@@ -622,6 +602,18 @@ function silo(k: Kit): void {
   k.shade(-28, -22, 14, 5, 10).shade(0, 11.5, 9, 3.4, 9);
 }
 
+/** A silo that has not fired: the same field with its hatch shut, which is a model. */
+function silo_shut(k: Kit): void {
+  k.box('tarmac', 90, 0.3, 90, 0, 0, 0);
+  k.post('concrete', 29, 0.55, 0, 0, 0, 28.6, 48);
+  k.box('concrete', 14, 5, 10, -30, 0, -26).add('earth', new THREE.SphereGeometry(1, 24, 10, 0, 7, 0, Math.PI / 2).scale(14, 6.6, 11), -31, 0, -31).box('olive', 3, 3, 0.3, -30, 0, -20.9);
+  k.lattice('pipe', 3, 0.8, 28, 32, 0, -30, 8, 0.12).box('lamp', 0.5, 0.5, 0.5, 32, 28.2, -30);
+  for (const [x, z] of [[-40, 40], [40, 40], [40, -40], [-40, -40]]) k.floodlight(x, z, 14);
+  dish(k, 34, 32, 2.6);
+  k.fence([[-45, -45], [45, -45], [45, 45], [-45, 45]], (x, z) => z > 44 && Math.abs(x) < 6);
+  k.shade(-30, -26, 14, 5, 10);
+}
+
 /** The mouth of a complex dug into a hill: two blast doors in a concrete face, air shafts on top. */
 function underground(k: Kit): void {
   const hill = new THREE.SphereGeometry(1, 60, 22, 0, Math.PI * 2, 0, Math.PI / 2);
@@ -662,10 +654,23 @@ function offices(k: Kit): void {
   k.shade(0, -24, 44, 9, 15).shade(0, 10, 34, 7, 14).shade(0, 40, 30, 6, 12);
 }
 
-const BUILD: Record<StructureType | 'shelters' | 'radome' | 'offices', (k: Kit) => void> = {
-  hangar, tower, radar, fuel, ammo, command, power, refinery, uplink, silo, underground, shelters, radome, offices,
+const BUILD: Record<StructureType | 'shelters' | 'radome' | 'offices' | 'silo_shut', (k: Kit) => void> = {
+  hangar, tower, radar, fuel, ammo, command, power, refinery, uplink, silo, underground, shelters, radome, offices, silo_shut,
 };
 export type BuildingType = keyof typeof BUILD | 'workshop';
+
+/** Models that stand among the parts built here: name, x, y, z, turn in degrees and scale. */
+const MODELS: Partial<Record<keyof typeof BUILD, Array<[name: string, x: number, y: number, z: number, turnDeg: number, scale?: number]>>> = {
+  shelters: [['shelter', 0, 0, -18, 90]],
+  tower: [['control_tower', -11, 0, 0, 0]],
+  radome: [['radar_tower', 0, 0.35, 0, 0]],
+  ammo: AMMO_ROWS.map((z) => ['ammo_store', 3, 0, z, 90]),
+  power: [['reactor', -36, 0.35, 35, 180, 0.75], ['substation', 62, 0.35, 48, 0], ['substation', 88, 0.35, 48, 0], ['guardhouse', 74, 0.35, 70, 180]],
+  silo_shut: [['silo_field', -2.7, 0, -6.3, 0]],
+  underground: [['tent', -34, 0.3, -66, 90], ['tent', -34, 0.3, -74, 90], ['guardhouse', 42, 0, -66, 90]],
+};
+/** What a model turns into when it is hit, where someone has made that too. */
+const RUINS: Record<string, string> = { ammo_store: 'ammo_store_ruin' };
 
 /** Models share their geometry, so a second copy costs next to nothing to make. */
 const made = new Map<keyof typeof BUILD, THREE.Group>();
@@ -680,8 +685,21 @@ export function createStructure(type: BuildingType, sun: Sun): THREE.Group {
     // The shaders of the painted shadows need the sun, which tests do not have.
     if (sun) made.set(type, g);
   }
-  return g.clone(true);
+  const copy = g.clone(true);
+  // Added to each copy, because a copy made while a model still loads would never get it.
+  for (const [name, x, y, z, turnDeg, scale] of MODELS[type] ?? []) {
+    const m = createModelInstance(`units/${name}`);
+    m.position.set(x, y, z);
+    m.rotation.y = THREE.MathUtils.degToRad(turnDeg);
+    m.scale.setScalar(scale ?? 1);
+    m.userData.ruin = RUINS[name];
+    copy.add(m);
+  }
+  return copy;
 }
+
+/** Width, height and length of what stands about a base, for its painted shadow. */
+const SHADOW_SIZE: Record<string, [number, number, number]> = { fuel_truck: [2.5, 3, 14.8], tug: [2.1, 1.2, 4.6], tent: [4.2, 2.6, 7.2], guardhouse: [21, 6, 10], substation: [11, 4, 6.6], ammo_stack: [20, 1.8, 15] };
 
 /** Lamp masts, taxiways, roads and the fence of an air base, in the base's own frame. */
 export function createBaseGrounds(sun: Sun): THREE.Group {
@@ -698,8 +716,9 @@ export function createBaseGrounds(sun: Sun): THREE.Group {
   k.slab('tarmac', 9, 900, -140, -20, -0.4).slab('tarmac', 46, 9, -117, 100, -0.42);
   // The trucks themselves are models, but their shadows are painted with the rest.
   for (const [model, x, z, turn] of BASE_VEHICLES) {
-    const long = model === 'fuel_truck' ? 14.8 : 8.4;
-    k.shade(x, z, turn > 0.8 ? long : 2.5, 3, turn > 0.8 ? 2.5 : long);
+    const [wide, high, long] = SHADOW_SIZE[model] ?? [2.5, 3, 8.4];
+    const across = Math.abs(Math.sin(turn)) > 0.7;
+    k.shade(x, z, across ? long : wide, high, across ? wide : long);
   }
   for (const z of [-390, -230, -70, 90, 240]) k.floodlight(124, z, 22);
   for (const z of [30, 200, 340]) k.floodlight(-100, z, 22);
@@ -749,6 +768,15 @@ function charredMaterial(groundM: number, heightM: number): THREE.MeshStandardMa
 /** What is left of a building after the strike: walls broken off at different heights, all of it burnt, and rubble around them. */
 export function ruin(building: THREE.Object3D, radiusM: number, groundM: number, heightM: number): void {
   const charred = charredMaterial(groundM, heightM);
+  for (const part of [...building.children]) {
+    if (!part.userData.ruin) continue;
+    part.clear();
+    const left = createModelInstance(`units/${part.userData.ruin}`);
+    left.position.copy(part.position);
+    left.quaternion.copy(part.quaternion);
+    building.parent?.add(left);
+    left.position.add(building.position);
+  }
   building.traverse((o) => {
     if (o.name === 'rotating_radar') o.visible = false;
     const m = o as THREE.Mesh;

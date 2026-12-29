@@ -28,7 +28,7 @@ export function createMissileTeam(label: string): THREE.Group {
   const tube = new THREE.Group();
   tube.position.set(russian ? 0.17 : 0.2, russian ? -0.98 : -0.92, -0.05);
   tube.rotation.x = 0.32;
-  if (/STINGER|CHIRON/.test(label)) tube.add(createModelInstance('weapons/stinger_tube'));
+  if (/STINGER|CHIRON|IGLA/.test(label)) tube.add(createModelInstance(`weapons/${russian ? 'igla' : 'stinger'}_tube`));
   else {
     const dark = paint(0x1d211c, 0.6, 0.2);
     part(tube, new THREE.CylinderGeometry(0.06, 0.06, 1.6, 16), dark, 0, 0, 0, Math.PI / 2);
@@ -98,7 +98,8 @@ function foil(root: number, tip: number, span: number, sweep: number, thick: num
 }
 
 /** Unmanned wingman, 9 m long: chined body, top intake, swept wing and V tail. Nose towards -Z. */
-export function createLoyalWingman(): THREE.Group {
+export function createLoyalWingman(label = ''): THREE.Group {
+  if (label.includes('KIZILELMA')) return createModelInstance('units/kizilelma');
   const g = new THREE.Group();
   const skin = paint(0x6f7a82, 0.5, 0.25);
   const dark = paint(0x15191c, 0.5, 0.3);

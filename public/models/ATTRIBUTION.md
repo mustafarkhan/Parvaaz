@@ -336,6 +336,43 @@ before the game is shared; so must those under the Sketchfab Standard licence th
 | `weapons/stinger.glb` | [FIM-92 Stinger MANPADS Launcher and Missile](https://sketchfab.com/3d-models/fim-92-stinger-manpads-launcher-and-missile-f03b574e2907406399925efb401b0073) | xFORTUNAx | CC-BY-4.0 |  |
 | `weapons/stinger_tube.glb` | [FIM-92 Stinger MANPADS Launcher and Missile](https://sketchfab.com/3d-models/fim-92-stinger-manpads-launcher-and-missile-f03b574e2907406399925efb401b0073) | xFORTUNAx | CC-BY-4.0 |  |
 
+### Sixth upload
+
+| File | Source | Author | Licence | Remark |
+|---|---|---|---|---|
+| `h-20.glb` | [Xian-H20](https://sketchfab.com/3d-models/xian-h20-0f33efdf96514152b2aa8ebd03a1a747) | SB-129 | CC-BY-4.0 |  |
+| `tejas.glb` | [HAL Tejas — LA-5017](https://sketchfab.com/3d-models/hal-tejas-la-5017-bd69f4f4ffe34ac59f2b2b2abd0f9b2e) | mgg8 | CC0-1.0 | Wheels removed |
+| `units/ammo_stack.glb` | [Ammunition Depot — Intact and Destroyed](https://sketchfab.com/3d-models/ammunition-depot-intact-and-destroyed-977c9860b6684739be3b1dbcbc5319f4) | xFORTUNAx | CC-BY-4.0 | One stack out of the depot |
+| `units/ammo_store.glb` | [Ammunition Depot — Intact and Destroyed](https://sketchfab.com/3d-models/ammunition-depot-intact-and-destroyed-977c9860b6684739be3b1dbcbc5319f4) | xFORTUNAx | CC-BY-4.0 | One store out of the whole depot |
+| `units/ammo_store_ruin.glb` | [Ammunition Depot — Intact and Destroyed](https://sketchfab.com/3d-models/ammunition-depot-intact-and-destroyed-977c9860b6684739be3b1dbcbc5319f4) | xFORTUNAx | CC-BY-4.0 | The same store destroyed |
+| `units/container_ship.glb` | [Container Ship](https://sketchfab.com/3d-models/container-ship-4f7cf10593824061bfe2e36ffd823cde) | LavaWave | CC-BY-4.0 | Containers added in the game |
+| `units/control_tower.glb` | [Air Traffic Control Tower](https://sketchfab.com/3d-models/air-traffic-control-tower-84f215391662453680e646649d42b264) | abass20 | CC-BY-4.0 |  |
+| `units/grad.glb` | [БМ-21 "Град" ( BM-21 Grad )](https://sketchfab.com/3d-models/21-bm-21-grad-c90559a30e6a414d993a0d3bdf6c5ff8) | Basic Hsu | CC-BY-4.0 | Colours toned down |
+| `units/guardhouse.glb` | [Ammunition Depot — Intact and Destroyed](https://sketchfab.com/3d-models/ammunition-depot-intact-and-destroyed-977c9860b6684739be3b1dbcbc5319f4) | xFORTUNAx | CC-BY-4.0 | One building out of the depot |
+| `units/kizilelma.glb` | [Bayraktar Kizilelma](https://sketchfab.com/3d-models/bayraktar-kizilelma-2288d14ca2e84a519e5430c8187ddd25) | Kellot | CC-BY-4.0 | Wheels removed |
+| `units/mistral.glb` | [MISTRAL CLASS LHD](https://sketchfab.com/3d-models/mistral-class-lhd-200f78ee68b44788833f097b88d5aad3) | Muhamad Mirza Arrafi | CC-BY-4.0 |  |
+| `units/oil_rig.glb` | [Oil Rig - Low Poly](https://sketchfab.com/3d-models/oil-rig-low-poly-9bbb61d0e1434d9f8dba7a0ecf28a2fe) | Benkos | CC-BY-4.0 |  |
+| `units/okhotnik.glb` | [Sukhoi S-70 Okhotnik](https://sketchfab.com/3d-models/sukhoi-s-70-okhotnik-e646ec35becb401faa772070b9a18280) | Muhamad Mirza Arrafi | CC-BY-4.0 |  |
+| `units/radar_tower.glb` | [Radar Tower](https://sketchfab.com/3d-models/radar-tower-35805104b7e5440ba5e719005b39b4d2) | Sergey Tor | SKETCHFAB Standard | **Sketchfab Standard licence, not Creative Commons: replace before any public release** |
+| `units/reactor.glb` | [Chernobyl Nuclear Power Plant Simplified](https://sketchfab.com/3d-models/chernobyl-nuclear-power-plant-simplified-dc8d54211f3b464ead6f03d6ea3b1c13) | ml64 | CC-BY-4.0 | One reactor unit out of the whole plant |
+| `units/seat.glb` | [Fighter Jet Ejection Seat](https://sketchfab.com/3d-models/fighter-jet-ejection-seat-d7ba3a2437d64dfe8309f4a557db8cd7) | k.botond431 | CC-BY-4.0 |  |
+| `units/shelter.glb` | [Hardened Aircraft Shelter HAS -DRAFT-](https://sketchfab.com/3d-models/hardened-aircraft-shelter-has-draft-ccc398978c0f4bb3955ada9d9a1dcf3c) | samuelbrunner | CC-BY-4.0 | Floor plate removed |
+| `units/silo_field.glb` | [Missile Silo](https://sketchfab.com/3d-models/missile-silo-3d4cef0317034c109f11c10d4c60dcc0) | MikeLuxton | CC-BY-4.0 | Hatch and pad only, colours removed |
+| `units/substation.glb` | [Electrical Substation [Drone Scan]](https://sketchfab.com/3d-models/electrical-substation-drone-scan-fd01521490ec4cabba4c89d113fdde23) | MrUnity | CC-BY-4.0 |  |
+| `units/tanker.glb` | [Tanker Ship](https://sketchfab.com/3d-models/tanker-ship-96ebf61af42b4062ae98a6ad848e1a25) | KoreanNavy | CC-BY-4.0 |  |
+| `units/tent.glb` | [Military Tent](https://sketchfab.com/3d-models/military-tent-d0d6d9a9f5ab4939932dd27bbaa5ca7d) | Khata | CC-BY-4.0 |  |
+| `units/tug.glb` | [Aircraft_Tug](https://sketchfab.com/3d-models/aircraft-tug-ac1c0a974a734864a27fe84dbbcb0de8) | Chukk007 | CC-BY-4.0 |  |
+| `units/type022.glb` | [Type 22 missile boat](https://sketchfab.com/3d-models/type-22-missile-boat-d90464e6ca2e4d23a7a5a9865d220945) | dannzjs | CC-BY-4.0 | Colours toned down |
+| `weapons/agm158.glb` | [Agm-158 - wings extended](https://sketchfab.com/3d-models/agm-158-wings-extended-1b1f0f509249401297057ee97b511ee0) | samadsamadi | CC-BY-4.0 | Painted grey |
+| `weapons/igla.glb` | [9K338 Igla-S MANPADS and 9M342 missile](https://sketchfab.com/3d-models/9k338-igla-s-manpads-and-9m342-missile-c6915db171ee4bcf8438074c3ddece91) | xFORTUNAx | CC-BY-4.0 |  |
+| `weapons/igla_tube.glb` | [9K338 Igla-S MANPADS and 9M342 missile](https://sketchfab.com/3d-models/9k338-igla-s-manpads-and-9m342-missile-c6915db171ee4bcf8438074c3ddece91) | xFORTUNAx | CC-BY-4.0 |  |
+| `weapons/jdam.glb` | [GBU-31 JDAM Bomb - Low Poly, Textured](https://sketchfab.com/3d-models/gbu-31-jdam-bomb-low-poly-textured-8dedf70020a540558b75e21eb78870dd) | xFORTUNAx | CC-BY-4.0 |  |
+| `weapons/mop.glb` | [GBU-57 MOP Bunker Buster Bomb — Low Poly](https://sketchfab.com/3d-models/gbu-57-mop-bunker-buster-bomb-low-poly-828796e58bc244b9b4e3093c27e06668) | xFORTUNAx | CC-BY-4.0 |  |
+| `units/satellite.glb` | [Space Satellite](https://sketchfab.com/3d-models/space-satellite-4e6485de34914ba4a493211f33616182) | assetfactory | SKETCHFAB Standard | **Sketchfab Standard licence, not Creative Commons: replace before any public release** |
+| `weapons/brahmos.glb` | [BrahMos missile](https://sketchfab.com/3d-models/brahmos-missile-11c2fead2d564384b93527e6871211ed) | Chenzoss | CC-BY-4.0 | Garbled lettering painted over |
+| `weapons/tomahawk.glb` | [Raytheon BGM-109 Tomahawk Cruise Missile](https://sketchfab.com/3d-models/raytheon-bgm-109-tomahawk-cruise-missile-39519498b28840709b054299a3ead92d) | mookiezi | CC-BY-4.0 | Launch booster removed, maker name painted over |
+| `../textures/crater_a.webp`, `../textures/crater_b.webp` | [Bomb Craters Pack](https://sketchfab.com/3d-models/bomb-craters-pack-dd2790b20cc84d779c59cf031ce5351c) | Blenderust | CC-BY-4.0 | Two of its crater pictures, recoloured and cut to a soft edge |
+
 ## 7. Terrain (`public/terrain`)
 - **Colour:** [Sentinel-2 cloudless](https://s2maps.eu) by [EOX IT Services GmbH](https://eox.at) (contains modified
   Copernicus Sentinel data 2016), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Resampled and cropped.

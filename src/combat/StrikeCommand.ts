@@ -3,7 +3,7 @@ import { AircraftId, BlocId, FlightState, StrikeId, VectorEntity } from '../type
 import { createModelInstance } from '../world/ModelLibrary';
 import { createStructure } from '../world/StructureKit';
 import { ASAT_SEC, arcPoint, BURN_SEC, isArc, ORBIT_M, STRATEGIC_SEC } from './FlightProfile';
-import { createBallisticModel, createMissileModel } from './MissileModels';
+import { createBallisticModel, createMissileModel, MissileShape } from './MissileModels';
 import { createKillVehicle, createPlume, createWarheadBus, setPlume } from './SpaceModels';
 import { NuclearCloud } from './NuclearCloud';
 import type { TacticalDirector } from './TacticalDirector';
@@ -40,13 +40,21 @@ export const STRIKE_IDS = Object.keys(STRIKES) as StrikeId[];
 
 const NAMES: Record<BlocId, Record<StrikeId, string>> = {
   nato: { cruise: 'TOMAHAWK', ballistic: 'ATACMS', buster: 'B-2 WITH GBU-57', antiship: 'NAVAL STRIKE MISSILE', longsam: 'SM-6', asat: 'SM-3', tactical: 'PLUTON', strategic: 'MINUTEMAN III' },
-  china_pak: { cruise: 'CJ-10', ballistic: 'DF-15B', buster: 'H-6K WITH KD-63', antiship: 'YJ-18', longsam: 'HQ-9B', asat: 'DN-3', tactical: 'NASR', strategic: 'DF-41' },
+  china_pak: { cruise: 'CJ-10', ballistic: 'DF-15B', buster: 'H-20 WITH LS-6', antiship: 'YJ-18', longsam: 'HQ-9B', asat: 'DN-3', tactical: 'NASR', strategic: 'DF-41' },
   russia: { cruise: 'KALIBR', ballistic: 'ISKANDER-M', buster: 'TU-160 WITH FAB-3000', antiship: 'P-800 ONIKS', longsam: '40N6', asat: 'NUDOL', tactical: 'ISKANDER-M NUCLEAR', strategic: 'RS-28 SARMAT' },
   world: { cruise: 'HYUNMOO-3', ballistic: 'HYUNMOO-5', buster: 'F-15K WITH GBU-28', antiship: 'NEPTUNE', longsam: 'PATRIOT GEM-T', asat: 'ARROW-3', tactical: 'ALLIED NUCLEAR MISSILE', strategic: 'ALLIED THERMONUCLEAR MISSILE' },
 };
-const BOMBERS: Record<BlocId, AircraftId> = { nato: 'b2', china_pak: 'h6k', russia: 'tu160', world: 'f15' };
+const BOMBERS: Record<BlocId, AircraftId> = { nato: 'b2', china_pak: 'h20', russia: 'tu160', world: 'f15' };
 /** The bodies used for ballistic missiles in flight, by a word their model list knows. */
 const BODY: Record<BlocId, string> = { nato: 'ATACMS', china_pak: 'ZOLFAGHAR', russia: 'ZOLFAGHAR', world: 'SAPSAN' };
+
+/** Cruise and anti-ship bodies. The Oniks and the BrahMos are the same missile under two names. */
+const FLYER: Record<BlocId, Partial<Record<StrikeId, MissileShape>>> = {
+  nato: { cruise: 'tomahawk', antiship: 'agm158' },
+  china_pak: {},
+  russia: { antiship: 'brahmos' },
+  world: { cruise: 'tomahawk' },
+};
 
 /** Seconds until a cruise missile has its full speed. */
 const LAUNCH_SEC = 7;
@@ -417,7 +425,7 @@ export class StrikeCommand {
       r.totalSec = Math.hypot(to.x - start.x, to.z - start.z) / BOMBER_MPS;
     }
     if (!r.carrier) {
-      r.mesh = kind === 'cruise' || kind === 'antiship' ? createMissileModel('cruise') : kind === 'longsam' ? createMissileModel('long') : createBallisticModel(kind === 'strategic' ? 'R-36M' : BODY[hostile ? this.d.enemy : this.d.side]);
+      r.mesh = kind === 'cruise' || kind === 'antiship' ? createMissileModel(FLYER[hostile ? this.d.enemy : this.d.side][kind] ?? 'cruise') : kind === 'longsam' ? createMissileModel('long') : createBallisticModel(kind === 'strategic' ? 'R-36M' : BODY[hostile ? this.d.enemy : this.d.side]);
       if (kind === 'cruise' || kind === 'antiship') r.mesh.scale.multiplyScalar(1.6);
       r.mesh.visible = false;
       r.mesh.position.copy(from);
@@ -500,7 +508,7 @@ export class StrikeCommand {
       if (!r.carrier!.released) {
         r.carrier!.released = true;
         r.from.copy(r.carrier!.pos).add(new THREE.Vector3(0, -4, 0));
-        r.mesh = createMissileModel('fab3000');
+        r.mesh = createMissileModel(this.d.side === 'nato' ? 'mop' : this.d.side === 'russia' ? 'fab3000' : 'jdam');
         r.mesh.scale.multiplyScalar(1.3);
         this.d.group.add(r.mesh);
         this.d.pushRadio('BOMBER FORCE', '<< Bomb away. >>', 'warn', 'STRIKE');

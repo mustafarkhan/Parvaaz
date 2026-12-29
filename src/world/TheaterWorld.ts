@@ -942,6 +942,7 @@ export class TheaterWorld {
         ship.position.set(sea.x - 2750, wl, sea.z + 300);
         this.landmarksGroup.add(ship);
       }
+      this.addSeaTraffic(sea);
     }
     const { uClearBase, uClearDir } = this.terrainUniforms;
     for (let i = 2; i < MAX_BASES; i++) {
@@ -950,6 +951,28 @@ export class TheaterWorld {
       uClearDir.value[i].set(1, 0);
     }
     this.landmarksGroup.add(this.createAirBase(homeBase, homeName, true, 0), this.createAirBase(enemyBase, enemyName, false, 1));
+  }
+
+  /** An oil rig and two merchant ships on the open sea around the fleet, well clear of land. */
+  private addSeaTraffic(sea: { x: number; z: number }): void {
+    const wl = this.currentTheater.waterLevelM;
+    const open = (x: number, z: number): boolean => {
+      for (let k = 0; k < 16; k++) if (this.sampleHeight(x + Math.cos(k * 0.785) * (k < 8 ? 350 : 900), z + Math.sin(k * 0.785) * (k < 8 ? 350 : 900)) > wl - 6) return false;
+      return true;
+    };
+    for (const [what, bearingDeg, away] of [['rig', 62, 4200], ['container_ship', 125, 3400], ['tanker', 285, 5200]] as const) {
+      for (let k = 0; k < 24; k++) {
+        const a = THREE.MathUtils.degToRad(bearingDeg + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 15);
+        const x = sea.x + Math.sin(a) * away;
+        const z = sea.z - Math.cos(a) * away;
+        if (!open(x, z)) continue;
+        const thing = what === 'rig' ? createModelInstance('units/oil_rig') : createShipModel('landing', what);
+        thing.position.set(x, wl, z);
+        thing.rotation.y = a + 1.1;
+        this.landmarksGroup.add(thing);
+        break;
+      }
+    }
   }
 
   /** Lights every runway, but only friendly ones can be landed on. */

@@ -86,6 +86,9 @@ const FRAG = /* glsl */ `
 
 /** Every explosion, smoke trail and flare glow in one instanced draw call. */
 export class EffectsSystem {
+  /** Told about everything that goes off on land, to leave a mark there. */
+  public onGroundBurst: ((pos: THREE.Vector3, radius: number) => void) | null = null;
+
   public readonly mesh: THREE.Mesh;
   private readonly particles: Particle[] = [];
   private readonly geo: THREE.InstancedBufferGeometry;
@@ -374,6 +377,7 @@ export class EffectsSystem {
 
   /** Earth thrown up in spikes and a ring of dust running out along the ground. Goes with an explosion on land. */
   public groundBurst(pos: THREE.Vector3, radius: number): void {
+    this.onGroundBurst?.(pos, radius);
     for (let i = 0; i < 22; i++) {
       const a = Math.random() * 6.283;
       const lean = 0.12 + Math.random() * 0.42;

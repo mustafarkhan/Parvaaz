@@ -289,7 +289,8 @@ window.bake = async (url, cfg) => {
   meshes = meshes.filter((k) => {
     const { name, g, m } = k;
     const b = g.boundingBox, c = m.color, plain = !m.map;
-    const why = drop && drop.test(name) ? 'name'
+    // `only` keeps the parts of one object in a file that holds many.
+    const why = (drop && drop.test(name)) || (cfg.only && !new RegExp(cfg.only).test(name)) ? 'name'
       : (cfg.dropMat && new RegExp(cfg.dropMat).test(m.name)) || (cfg.keepMat && !new RegExp(cfg.keepMat).test(m.name)) ? 'material'
       : cfg.cutY !== undefined && b.min.y < cfg.cutY ? 'gear'
       : cfg.dropRed && plain && c.r > 0.3 && c.g < 0.12 && c.b < 0.12 && b.max.y < cfg.dropRed ? 'cover' : '';
@@ -302,6 +303,11 @@ window.bake = async (url, cfg) => {
   if (cfg.clipX) for (const k of meshes) {
     const g = k.g.index ? k.g.toNonIndexed() : k.g;
     k.g = cull(g, [[-1e3, -1e3, -1e3, cfg.clipX[0], 1e3, 1e3], [cfg.clipX[1], -1e3, -1e3, 1e3, 1e3, 1e3]]); k.g.computeBoundingBox();
+  }
+  // `crop` keeps what lies within [x from, x to, z from, z to] of the source, turned nose to -Z.
+  if (cfg.crop) for (const k of meshes) {
+    const [x0, x1, z0, z1] = cfg.crop, g = k.g.index ? k.g.toNonIndexed() : k.g, far = 1e5;
+    k.g = cull(g, [[-far, -far, -far, x0, far, far], [x1, -far, -far, far, far, far], [-far, -far, -far, far, far, z0], [-far, -far, z1, far, far, far]]); k.g.computeBoundingBox();
   }
   // Landing gear in files without part names. In source units with the nose to -Z.
   // `tiny` also drops specks shorter than that share of the model's length.

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createSatellite } from '../combat/SpaceModels';
+import { createModelInstance } from './ModelLibrary';
 import { THEATERS } from './TheaterWorld';
 import { TheaterId } from '../types/sim';
 import { daylight, sunward } from './Conditions';
@@ -95,6 +96,7 @@ export class SpaceView {
   public readonly stars = { value: 0 };
   private readonly earth: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private readonly pictures = new Map<string, THREE.Texture>();
+  /** The whole satellite, and from the hit on the built one that comes apart in pieces. */
   private satellite: THREE.Group | null = null;
   private pieces: Piece[] = [];
   private shards: THREE.InstancedMesh | null = null;
@@ -124,7 +126,7 @@ export class SpaceView {
   /** Puts a satellite in orbit for the camera to find. */
   public place(at: THREE.Vector3): void {
     this.clear();
-    this.satellite = createSatellite();
+    this.satellite = createModelInstance('units/satellite', createSatellite());
     this.satellite.position.copy(at);
     this.satellite.rotation.set(0.25, 0.7, 0.18);
     this.group.add(this.satellite);
@@ -141,8 +143,17 @@ export class SpaceView {
 
   /** A hit at many kilometres a second: the satellite turns into a cloud of debris. */
   public breakUp(way: THREE.Vector3): void {
-    const s = this.satellite;
-    if (!s || this.hitSec >= 0) return;
+    const whole = this.satellite;
+    if (!whole || this.hitSec >= 0) return;
+    // The flash hides the change from the one-piece model to loose parts of the same size.
+    const s = createSatellite();
+    s.scale.setScalar(0.78);
+    s.position.copy(whole.position);
+    s.quaternion.copy(whole.quaternion);
+    this.group.remove(whole);
+    this.group.add(s);
+    s.updateWorldMatrix(true, true);
+    this.satellite = s;
     this.hitSec = 0;
     const rnd = (): number => Math.random() - 0.5;
     const loose: THREE.Object3D[] = [];

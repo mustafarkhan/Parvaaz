@@ -46,7 +46,9 @@ export type AircraftId =
   | 'kf21'
   | 'b52'
   | 'h6k'
-  | 'mig21';
+  | 'mig21'
+  | 'tejas'
+  | 'h20';
 
 export type CoalitionId = 'us_nato' | 'eastern_dragon' | 'euro_canard' | 'russian_vks';
 /** The four sides of the war. */
@@ -86,6 +88,7 @@ export type MunitionCode =
   // Slot 3: Air-to-Ground Precision / Standoff Strike
   | 'AGM-65G'
   | 'GBU-39'
+  | 'GBU-31'
   | 'AASM-HAMMER'
   | 'BRIMSTONE-3'
   | 'CM-400AKG'
@@ -101,6 +104,7 @@ export type MunitionCode =
   | 'C-802AK'
   | 'EXOCET-AM39'
   | 'KH-35U'
+  | 'BRAHMOS-A'
   | 'MARTE-ER'
   // Slot 4: SEAD / Anti-Radiation / Home-On-Jam
   | 'AGM-88G'

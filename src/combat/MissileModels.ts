@@ -3,7 +3,7 @@ import { MunitionCode } from '../types/sim';
 import { createModelInstance } from '../world/ModelLibrary';
 
 /** Airframe shapes available for rounds in flight. Real missiles map to the closest one. */
-export type MissileShape = 'short' | 'medium' | 'long' | 'strake' | 'cruise' | 'aim120' | 'grom' | 'kh555' | 'fab3000' | 'b28' | 'fateh110' | 'kheibar' | 'fattah' | 'fp7' | 'prsm' | 'satan' | 'stinger' | 'fab250';
+export type MissileShape = 'short' | 'medium' | 'long' | 'strake' | 'cruise' | 'aim120' | 'grom' | 'kh555' | 'fab3000' | 'b28' | 'fateh110' | 'kheibar' | 'fattah' | 'fp7' | 'prsm' | 'satan' | 'stinger' | 'fab250' | 'igla' | 'agm158' | 'jdam' | 'mop' | 'brahmos' | 'tomahawk';
 
 const SHAPES: Partial<Record<MunitionCode, MissileShape>> = {
   'AIM-9X': 'short',
@@ -22,15 +22,17 @@ const SHAPES: Partial<Record<MunitionCode, MissileShape>> = {
   'KH-38MLE': 'grom',
   'FAB-3000': 'fab3000',
   'FAB-250': 'fab250',
+  'GBU-31': 'jdam',
   'KH-555': 'kh555',
   B28FI: 'b28',
   'KH-31PD': 'long',
   'YJ-91': 'long',
-  'AGM-158C': 'cruise',
+  'AGM-158C': 'agm158',
   'YJ-83K': 'cruise',
   'C-802AK': 'cruise',
   'EXOCET-AM39': 'cruise',
   'KH-35U': 'cruise',
+  'BRAHMOS-A': 'brahmos',
   'MARTE-ER': 'cruise',
 };
 

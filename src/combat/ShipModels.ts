@@ -3,7 +3,7 @@ import { createModelInstance } from '../world/ModelLibrary';
 import { daylight } from '../world/Conditions';
 
 /** Real ship models in public/models/units, origin at the waterline. */
-export type ShipModelId = 'perry' | 'steregushchiy' | 'kresta' | 'carrier_us' | 'carrier_qe' | 'carrier_vikrant' | 'gorshkov' | 'jiangwei' | 'type45' | 'visakhapatnam' | 'vanguard' | 'burke' | 'lider' | 'sejong' | 'zumwalt' | 'type055' | 'type054a' | 'type071' | 'hunter' | 'carrier_707' | 'degaulle' | 'virginia' | 'seawolf' | 'hawaii' | 'sovremenny' | 'borei' | 'columbia' | 'washington' | 'sinpo' | 'corvette' | 'carrier_baku' | 'yisunshin' | 'kilo' | 'type214' | 'cb90' | 'magura5' | 'magura3' | 'seababy' | 'seababy2';
+export type ShipModelId = 'perry' | 'steregushchiy' | 'kresta' | 'carrier_us' | 'carrier_qe' | 'carrier_vikrant' | 'gorshkov' | 'jiangwei' | 'type45' | 'visakhapatnam' | 'vanguard' | 'burke' | 'lider' | 'sejong' | 'zumwalt' | 'type055' | 'type054a' | 'type071' | 'hunter' | 'carrier_707' | 'degaulle' | 'virginia' | 'seawolf' | 'hawaii' | 'sovremenny' | 'borei' | 'columbia' | 'washington' | 'sinpo' | 'corvette' | 'carrier_baku' | 'yisunshin' | 'kilo' | 'type214' | 'cb90' | 'magura5' | 'magura3' | 'seababy' | 'seababy2' | 'mistral' | 'type022' | 'container_ship' | 'tanker';
 
 export type ShipClass = 'destroyer' | 'frigate' | 'landing' | 'carrier' | 'submarine' | 'missile_boat' | 'sea_drone' | 'uuv';
 
@@ -113,6 +113,10 @@ const SHIP_MODELS: Record<ShipModelId, { length: number; beam: number }> = {
   washington: { length: 104, beam: 7 },
   sinpo: { length: 67, beam: 7 },
   corvette: { length: 62, beam: 9 },
+  mistral: { length: 199, beam: 32 },
+  type022: { length: 43, beam: 12 },
+  container_ship: { length: 247, beam: 32 },
+  tanker: { length: 215, beam: 27 },
   carrier_baku: { length: 273, beam: 32 },
   yisunshin: { length: 149, beam: 17 },
   kilo: { length: 74, beam: 10 },
@@ -237,6 +241,37 @@ function dressShip(ship: THREE.Object3D): void {
   });
 }
 
+const BOX_PAINT = [0x6e2219, 0x1f3f63, 0x2f5a43, 0x8a8d8a, 0x9a5a1e, 0x24313d, 0x7b7466, 0x5a1d2b];
+
+/** Rows of 12 m containers between the guides of the ship, uneven on top as in life. */
+function containerStacks(): THREE.InstancedMesh {
+  const at: THREE.Matrix4[] = [];
+  const paint: THREE.Color[] = [];
+  const seed = (a: number, b: number, c: number): number => Math.abs(Math.sin(a * 41.3 + b * 289.1 + c * 17.7) * 43758.5453) % 1;
+  const bays: number[] = [];
+  for (let z = -96; z < -40; z += 12.9) bays.push(z);
+  for (let z = -17; z < 78; z += 12.9) bays.push(z);
+  for (let z = 97; z < 112; z += 12.9) bays.push(z);
+  bays.forEach((z, b) => {
+    const across = z < -90 ? 8 : 12;
+    const full = z < -60 ? 3 : 5;
+    for (let c = 0; c < across; c++) {
+      const high = full - Math.floor(seed(b, c >> 1, 3) * 2.4);
+      for (let y = 0; y < high; y++) {
+        at.push(new THREE.Matrix4().makeTranslation((c - (across - 1) / 2) * 2.55, 14.6 + y * 2.62, z));
+        paint.push(new THREE.Color(BOX_PAINT[Math.floor(seed(b, c, y) * BOX_PAINT.length)]).multiplyScalar(0.7 + seed(c, y, b) * 0.4));
+      }
+    }
+  });
+  const boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(2.44, 2.59, 12.19), new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.15 }), at.length);
+  at.forEach((m, i) => {
+    boxes.setMatrixAt(i, m);
+    boxes.setColorAt(i, paint[i]);
+  });
+  boxes.castShadow = boxes.receiveShadow = true;
+  return boxes;
+}
+
 /** Modern surface combatant in metres, bow towards -Z, origin at the waterline. */
 export function createShipModel(cls: ShipClass, model?: ShipModelId): THREE.Group {
   const h = SHIP_HULLS[cls];
@@ -246,6 +281,7 @@ export function createShipModel(cls: ShipClass, model?: ShipModelId): THREE.Grou
     const ship = createModelInstance(`units/${model}`, undefined, dressShip);
     // A sea drone at full speed rides up on its own bow wave.
     if (cls === 'sea_drone') ship.position.y = 0.3;
+    if (model === 'container_ship') g.add(containerStacks());
     g.add(ship, createWake(length > 40 ? length - 16 : length, beam));
     return g;
   }

@@ -865,7 +865,9 @@ class AlpineRaptorEngine {
     this.aircraftMesh.root.visible = !this.flight.state.crashed;
     if (this.combat.playerDown && this.cameraRig.mode !== 'chase') this.cameraRig.setMode('chase');
     if (this.combat.playerDown && !inHangar) {
-      this.cameraRig.watchLoss(dt, this.flight.state, (x, z) => Math.max(this.world.currentTheater.waterLevelM, this.world.sampleHeight(x, z)), this.elapsedSec);
+      const floor = (x: number, z: number): number => Math.max(this.world.currentTheater.waterLevelM, this.world.sampleHeight(x, z));
+      this.cameraRig.watchLoss(dt, this.flight.state, floor, this.elapsedSec);
+      this.combat.ejection.film(this.cameraRig.camera, floor);
     } else {
       this.cameraRig.endLossView();
       if (this.strikeCam.round && !inHangar) {
