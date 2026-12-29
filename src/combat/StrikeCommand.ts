@@ -40,7 +40,7 @@ export const STRIKE_IDS = Object.keys(STRIKES) as StrikeId[];
 
 const NAMES: Record<BlocId, Record<StrikeId, string>> = {
   nato: { cruise: 'TOMAHAWK', ballistic: 'ATACMS', buster: 'B-2 WITH GBU-57', antiship: 'NAVAL STRIKE MISSILE', longsam: 'SM-6', asat: 'SM-3', tactical: 'PLUTON', strategic: 'MINUTEMAN III' },
-  china_pak: { cruise: 'CJ-10', ballistic: 'DF-15B', buster: 'H-20 WITH LS-6', antiship: 'YJ-18', longsam: 'HQ-9B', asat: 'DN-3', tactical: 'NASR', strategic: 'DF-41' },
+  china_pak: { cruise: 'BABUR', ballistic: 'FATAH-II', buster: 'H-20 WITH LS-6', antiship: 'YJ-18', longsam: 'HQ-9B', asat: 'DN-3', tactical: 'NASR', strategic: 'DF-41' },
   russia: { cruise: 'KALIBR', ballistic: 'ISKANDER-M', buster: 'TU-160 WITH FAB-3000', antiship: 'P-800 ONIKS', longsam: '40N6', asat: 'NUDOL', tactical: 'ISKANDER-M NUCLEAR', strategic: 'RS-28 SARMAT' },
   world: { cruise: 'HYUNMOO-3', ballistic: 'HYUNMOO-5', buster: 'F-15K WITH GBU-28', antiship: 'NEPTUNE', longsam: 'PATRIOT GEM-T', asat: 'ARROW-3', tactical: 'ALLIED NUCLEAR MISSILE', strategic: 'ALLIED THERMONUCLEAR MISSILE' },
 };
@@ -62,7 +62,7 @@ const LAUNCH_SEC = 7;
 /** What each side fires from when no ship or battery of its own is at hand. */
 const LAUNCHERS: Record<BlocId, Partial<Record<StrikeId, string>>> = {
   nato: { cruise: 'himars', antiship: 'himars', ballistic: 'himars', tactical: 'himars', asat: 'thaad', longsam: 'patriot' },
-  china_pak: { cruise: 'fatah', antiship: 'fatah', ballistic: 'iskander_cn', tactical: 'fatah', asat: 'hq19', longsam: 'hq9' },
+  china_pak: { cruise: 'fatah', antiship: 'fatah', ballistic: 'fatah', tactical: 'fatah', asat: 'hq19', longsam: 'hq9' },
   russia: { cruise: 'iskander', antiship: 'iskander', ballistic: 'iskander', tactical: 'iskander', asat: 's500', longsam: 's400_tel' },
   world: { cruise: 'sapsan', antiship: 'sapsan', ballistic: 'sapsan', tactical: 'sapsan', asat: 'arrow3', longsam: 'patriot' },
 };

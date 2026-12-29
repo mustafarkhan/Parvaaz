@@ -51,6 +51,10 @@ const BALLISTIC_SHAPES: Array<[string, MissileShape, number]> = [
   ['KHEIBAR', 'kheibar', 1.2],
   ['FATTAH', 'fattah', 1.3],
   ['R-36M', 'satan', 0.9],
+  ['SHAHEEN', 'fattah', 1.5],
+  ['GHAURI', 'fattah', 1.5],
+  ['GHAZNAVI', 'fateh110', 1.3],
+  ['FATAH', 'fateh110', 1.3],
 ];
 
 export function createBallisticModel(launcher: string): THREE.Group {

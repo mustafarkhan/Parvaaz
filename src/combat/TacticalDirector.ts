@@ -125,7 +125,7 @@ const SHORAD_MODELS: Array<[string, string]> = [['GEPARD', 'gepard'], ['TOR', 't
 const MISSILE_ONLY_SHORAD = /TOR|HQ-17|CROTALE/;
 /** Without a model here, rocket tubes are built on a truck. */
 const ARTILLERY_MODELS: Array<[string, string]> = [['HIMARS ROCKET LAUNCHER (UKRAINE)', 'himars_ua'], ['HIMARS', 'himars'], ['PLZ-05', 'plz05'], ['M109', 'm109'], ['SH-15', 'sh15'], ['ZEMLEDELIYE', 'zemledeliye'], ['GRAD', 'grad']];
-const BALLISTIC_MODELS: Array<[string, string]> = [['ATACMS', 'himars'], ['ISKANDER-E', 'iskander_cn'], ['ISKANDER', 'iskander'], ['SAPSAN', 'sapsan'], ['R-36M', 'satan_silo'], ['KHEIBAR', 'zolfaghar'], ['FATTAH', 'zolfaghar'], ['HWASONG', 'hwasong'], ['ZOLFAGHAR', 'zolfaghar'], ['FATAH', 'fatah']];
+const BALLISTIC_MODELS: Array<[string, string]> = [['ATACMS', 'himars'], ['ISKANDER-E', 'iskander_cn'], ['ISKANDER', 'iskander'], ['SAPSAN', 'sapsan'], ['R-36M', 'satan_silo'], ['KHEIBAR', 'zolfaghar'], ['FATTAH', 'zolfaghar'], ['HWASONG', 'hwasong'], ['ZOLFAGHAR', 'zolfaghar'], ['FATAH', 'fatah'], ['NASR', 'fatah'], ['SHAHEEN-III', 'hwasong'], ['ABABEEL', 'hwasong']];
 const IFV_MODELS: Array<[string, string]> = [['M2A3', 'm2a3'], ['M2 BRADLEY', 'm2'], ['BMP-3', 'bmp3'], ['BMP', 'bmp2'], ['ZBD', 'bmp2'], ['BTR-70', 'btr70'], ['BTR-3', 'btr3'], ['M1128', 'm1128'], ['M728', 'm728'], ['ZLT-11', 'zlt11'], ['GRIFFON', 'griffon']];
 const TRUCK_MODELS: Array<[string, string]> = [['HUMVEE SUPPLY CAR (UKRAINE)', 'humvee_ua'], ['HUMVEE', 'humvee'], ['MAXXPRO', 'maxxpro'], ['KOZAK', 'kozak'], ['TITAN', 'titan'], ['ARMOURED', 'mrap']];
 const modelIn = (table: Array<[string, string]>, label: string): string | undefined => table.find(([name]) => label.includes(name))?.[1];
@@ -725,6 +725,7 @@ export class TacticalDirector {
     const sites: Array<{ callsign: string; typeLabel: string; rwrCode: string; shield: keyof typeof MISSILE_SHIELDS; ahead: number; right: number }> = [
       { callsign: 'SHIELD', typeLabel: own.lowShieldLabel, rwrCode: 'PD', shield: 'low', ahead: 2600, right: 1000 },
       { callsign: 'SENTINEL', typeLabel: own.highShieldLabel, rwrCode: 'HA', shield: 'high', ahead: -1200, right: 1900 },
+      ...(own.outerShieldLabel ? [{ callsign: 'BASTION', typeLabel: own.outerShieldLabel, rwrCode: 'HA', shield: 'high' as const, ahead: 600, right: -2100 }] : []),
     ];
     for (const site of sites) {
       const at = from(home, site.ahead, site.right);
@@ -748,6 +749,13 @@ export class TacticalDirector {
         speedMps: 0,
       });
     }
+
+    // The missile force waits behind the base. Its missiles fly when a strike is ordered.
+    own.missileForce.forEach((typeLabel, i) => {
+      const at = from(home, -1900 - (i % 2) * 260, -500 + i * 420);
+      const spot = this.findDryGroundSpot(at.x, at.z, true, sampleTerrain, waterLevelM);
+      this.spawnVector({ callsign: `ROCKET FORCE ${i + 1}`, typeLabel, rwrCode: 'BM', faction: 'friendly', kind: 'ballistic', position: spot.add(new THREE.Vector3(0, 2.5, 0)), headingDeg: playerHeadingDeg, speedMps: 0 });
+    });
 
     const armorAt = from(front, 3900, -750);
     const friendlyArmorPos = this.findDryGroundSpot(
@@ -1557,6 +1565,8 @@ export class TacticalDirector {
         if (has('IRIS-T')) return site('sam_radar', 'irist');
         if (has('SKY SABRE')) return site('radar_truck', 'sky_sabre');
         if (has('HQ-19')) return site('sam_radar', 'hq19');
+        // No model of the HQ-26 exists, so launchers of the HQ-9 stand in.
+        if (has('HQ-26')) return site('sam_radar', 'hq9');
         if (has('THAAD')) return site('sam_radar', 'thaad', 'thaad', undefined).map((p) => (p.key === 'sam_radar' ? { ...p, tint: sandTint } : p));
         if (has('ARROW-3')) return site('sam_radar', 'arrow3').map((p) => (p.key === 'sam_radar' ? { ...p, tint: sandTint } : p));
         if (has('S-400')) return site('s400_radar', 's400_tel', has('HQ-9') ? 'hq9' : 's400_tel');

@@ -351,7 +351,7 @@ const flat = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z -
         [w.attackSubs, (v) => v.shipClass === 'submarine' && v.depthM !== undefined, 'subs'],
         [w.seaDrones, (v) => v.shipClass === 'sea_drone', 'sea drones'],
         [w.missileBoats, (v) => v.shipClass === 'missile_boat', 'boats'],
-        [w.ballisticLaunchers, (v) => v.kind === 'ballistic', 'launchers'],
+        [w.ballisticLaunchers, (v) => v.kind === 'ballistic' && v.faction === 'hostile', 'launchers'],
         [w.flakGuns, (v) => v.kind === 'aaa', 'flak'],
         [w.loyalWingmen, (v) => v.role === 'loyal', 'wingmen'],
         [(w.attackHelos ?? 0) + (w.transportHelos ?? 0) + (w.friendlyHelos ?? 0), (v) => v.kind === 'helo', 'helicopters'],
@@ -402,5 +402,12 @@ const flat = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z -
   check(missing.length === 0, 'Every ship class, parked plane and deck jet has its model file', missing.join(', ') || 'all present');
   check(shipOf('nato', 'destroyer', 1).label !== shipOf('nato', 'destroyer', 0).label && shipOf('world', 'carrier').label === BLOCS.world.ships.landing[0].label, 'Ship classes take turns, and a navy without a carrier sends its landing ship', shipOf('nato', 'destroyer', 1).label);
 }
+{
+  const w = MISSION_SCENARIOS.length;
+  const missing = BLOC_IDS.flatMap((b) => BLOCS[b].missileForce.concat(BLOCS[b].war.ballistic));
+  check(w > 0 && ['SHAHEEN-III', 'ABABEEL', 'GHAURI', 'NASR', 'GHAZNAVI', 'FATAH-II'].every((n) => missing.some((l) => l.startsWith(n))), 'Pakistan has its ballistic missile launchers', BLOCS.china_pak.missileForce.length);
+  check(BLOCS.china_pak.highShieldLabel.includes('HQ-19') && Boolean(BLOCS.china_pak.outerShieldLabel?.includes('HQ-26')), 'HQ-19 and HQ-26 guard its base', BLOCS.china_pak.outerShieldLabel ?? 'none');
+}
+
 console.log(`\nFORCES SUMMARY: ${passed} PASSED, ${failed} FAILED`);
 process.exit(failed ? 1 : 0);

@@ -59,6 +59,10 @@ export interface BlocConfig {
   /** Batteries that shoot down missiles: near the ground, and high up. */
   lowShieldLabel: string;
   highShieldLabel: string;
+  /** A second battery against ballistic missiles, for a side that has one. */
+  outerShieldLabel?: string;
+  /** Launchers of its own missile force, standing at home. */
+  missileForce: string[];
   /** Tanks take turns along the line. The label also picks the model. */
   tanks: string[];
   /** The classes of each kind take turns. Fleets with a `carrier` mostly sail it as the protected ship instead of `landing`. */
@@ -102,6 +106,8 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     shoradLabels: ['HQ-17A MISSILE CARRIER', 'FK-2000 GUN-MISSILE SYSTEM'],
     lowShieldLabel: 'HQ-11 POINT DEFENCE',
     highShieldLabel: 'HQ-19 BATTERY',
+    outerShieldLabel: 'HQ-26 BATTERY',
+    missileForce: ['SHAHEEN-III MISSILE LAUNCHER (PAKISTAN)', 'ABABEEL MISSILE LAUNCHER (PAKISTAN)', 'GHAURI MISSILE LAUNCHER (PAKISTAN)', 'NASR MISSILE LAUNCHER (PAKISTAN)'],
     tanks: ['ZTZ-99A MAIN BATTLE TANK', 'AL-KHALID-I TANK (PAKISTAN)', 'ZTZ-99A2 MAIN BATTLE TANK'],
     ships: {
       destroyer: [{ label: 'TYPE 055 DESTROYER', model: 'type055' }],
@@ -111,7 +117,7 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
       attackSub: [{ label: 'HANGOR-CLASS SUBMARINE', model: 'sinpo' }],
     },
     war: {
-      rockets: ['PLZ-05 HOWITZER', 'SH-15 HOWITZER (PAKISTAN)', 'PHL-11 ROCKET LAUNCHER'], ballistic: ['FATAH-III MISSILE LAUNCHER (PAKISTAN)', 'ISKANDER-E MISSILE LAUNCHER', 'DF-15B MISSILE LAUNCHER'], manpad: 'QW-2 MISSILE TEAM', flak: 'TYPE 59 FLAK GUN',
+      rockets: ['PLZ-05 HOWITZER', 'SH-15 HOWITZER (PAKISTAN)', 'PHL-11 ROCKET LAUNCHER'], ballistic: ['SHAHEEN-I MISSILE LAUNCHER (PAKISTAN)', 'FATAH-II MISSILE LAUNCHER (PAKISTAN)', 'GHAZNAVI MISSILE LAUNCHER (PAKISTAN)', 'DF-15B MISSILE LAUNCHER', 'GHAURI MISSILE LAUNCHER (PAKISTAN)'], manpad: 'QW-2 MISSILE TEAM', flak: 'TYPE 59 FLAK GUN',
       ifv: ['ZLT-11 ASSAULT GUN', 'ZBD-04 FIGHTING VEHICLE'], truck: ['DONGFENG SUPPLY TRUCK', 'ARMOURED SUPPLY CAR'], missileBoat: [{ label: 'TYPE 022 MISSILE BOAT', model: 'type022' }], seaDrone: [{ label: 'JARI SEA DRONE' }],
       uuv: 'HSU-001 UNDERWATER DRONE', recon: ['BZK-005 SPOTTER DRONE', 'WING LOONG I SPOTTER DRONE'], attackHelo: ['Z-10W ATTACK HELICOPTER', 'Z-10ME ATTACK HELICOPTER (PAKISTAN)', 'MI-35M HIND (PAKISTAN)'], transportHelo: ['Z-8 TRANSPORT HELICOPTER', 'MI-171 TRANSPORT HELICOPTER'], loyal: 'FH-97A',
     },
@@ -148,6 +154,7 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     shoradLabels: ['GEPARD FLAK TANK (ROMANIA)', 'CROTALE NG (FRANCE)', 'SKYRANGER 30 SHORAD'],
     lowShieldLabel: 'NASAMS-3 POINT DEFENCE',
     highShieldLabel: 'THAAD BATTERY',
+    missileForce: ['ATACMS MISSILE LAUNCHER'],
     tanks: ['LEOPARD 2A6M TANK', 'M1A2 SEPV2 ABRAMS TANK', 'LECLERC AZUR TANK (FRANCE)', 'CHALLENGER 3 TANK (UK)', 'ALTAY TANK (TÜRKIYE)', 'CHALLENGER 2 TANK (UK)', 'LEOPARD 2A4M TANK', 'M1A2 ABRAMS TANK', 'LEOPARD 2A4 TANK'],
     ships: {
       destroyer: [{ label: 'ARLEIGH BURKE DESTROYER', model: 'burke' }, { label: 'TYPE 45 DESTROYER (UK)', model: 'type45' }, { label: 'ZUMWALT-CLASS DESTROYER', model: 'zumwalt' }],
@@ -198,6 +205,7 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     shoradLabels: ['PANTSIR-S2 (SA-22)', 'TOR-M2 (SA-15)'],
     lowShieldLabel: 'PANTSIR-SM POINT DEFENCE',
     highShieldLabel: 'S-500 PROMETHEUS BATTERY',
+    missileForce: ['ISKANDER-M MISSILE LAUNCHER'],
     tanks: ['T-90M PRORYV MBT', 'T-80BVM MBT', 'T-90A MBT'],
     ships: {
       destroyer: [{ label: 'LIDER-CLASS DESTROYER', model: 'lider' }, { label: 'INS VISAKHAPATNAM DESTROYER (INDIA)', model: 'visakhapatnam' }, { label: 'KRESTA II-CLASS CRUISER', model: 'kresta' }],
@@ -248,6 +256,7 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     shoradLabels: ['GEPARD FLAK TANK (UKRAINE)', 'K30 BIHO SHORAD'],
     lowShieldLabel: 'IRON DOME BATTERY',
     highShieldLabel: 'ARROW-3 BATTERY',
+    missileForce: ['SAPSAN MISSILE LAUNCHER'],
     tanks: ['K2 BLACK PANTHER TANK (SOUTH KOREA)', 'M1A1 ABRAMS TANK', 'MERKAVA MK.2D TANK (ISRAEL)', 'LEOPARD 2 REVOLUTION TANK', 'BM OPLOT-T TANK (UKRAINE)', 'T-84BM TANK (UKRAINE)', 'MERKAVA MK.1B TANK (ISRAEL)', 'T-72B3 TANK (UKRAINE)'],
     ships: {
       destroyer: [{ label: 'SEJONG THE GREAT DESTROYER', model: 'sejong' }, { label: 'YI SUN-SIN DESTROYER (SOUTH KOREA)', model: 'yisunshin' }],
