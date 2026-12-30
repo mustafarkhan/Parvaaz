@@ -115,6 +115,7 @@ parts merged.
 | `j-15.glb` | [PLA Navy Shenyang J-15](https://sketchfab.com/3d-models/pla-navy-shenyang-j-15-f2bf5c1e2e654ee6819b696b6095a552) | [42manako](https://sketchfab.com/42manako) |
 | `mirage-2000.glb` | [Mirage 2000-5F with SAMP type 25](https://sketchfab.com/3d-models/mirage-2000-5f-with-samp-type-25-02586a14267a4ddb9bf3e16cb5a7239c) | [Jeyhun1985](https://sketchfab.com/Jeyhun1985) |
 | `mirage-4.glb` | [Mirage IV](https://sketchfab.com/3d-models/mirage-iv-a7cc1b4d6be342268d622ba8d9a1116f) | [helijah](https://sketchfab.com/helijah) |
+| `mirage-5.glb` | [Dassault Mirage 5](https://sketchfab.com/3d-models/dassault-mirage-5-f0773e28da464309957c942543564305) | [helijah](https://sketchfab.com/helijah) |
 | `b-1b.glb` | [Rockwell B-1B Lancer](https://sketchfab.com/3d-models/rockwell-b-1b-lancer-d32a5cbbd16f4521bdd37e8b4b1c79bc) | [Muhamad Mirza Arrafi](https://sketchfab.com/nazidefenseforceofficial) |
 | `gripen.glb` | [JAS39  Gripen](https://sketchfab.com/3d-models/jas39-gripen-a2b70c2f92af45d18d95f02b60621dbf) | [helijah](https://sketchfab.com/helijah) |
 | `units/e3a.glb` | [Boeing E-3A Sentry AWACS](https://sketchfab.com/3d-models/boeing-e-3a-sentry-awacs-ea83f2a9677d42dab9b3f53eddd3562e) | [Muhamad Mirza Arrafi](https://sketchfab.com/nazidefenseforceofficial) |
