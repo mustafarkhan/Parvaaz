@@ -360,7 +360,7 @@ export class InputController {
     });
   }
 
-  public poll(dt: number, aircraftForward: THREE.Vector3): ControlInputs {
+  public poll(dt: number, aircraftForward: THREE.Vector3, stickAim: THREE.Vector3 | null = null): ControlInputs {
     if (!this.keys.has('AltLeft') && !this.keys.has('AltRight')) {
       this.freeLookYaw *= Math.exp(-8 * dt);
       this.freeLookPitch *= Math.exp(-8 * dt);
@@ -439,8 +439,9 @@ export class InputController {
     } else this.mouseTravel *= Math.exp(-3 * dt);
     if (this.handFlown) {
       // Whoever takes the stick also takes the aim point along, or the jet would swing back afterwards.
-      this.aimYawRad = Math.atan2(-aircraftForward.x, -aircraftForward.z);
-      this.aimPitchRad = Math.asin(THREE.MathUtils.clamp(aircraftForward.y, -0.95, 0.95));
+      const at = stickAim ?? aircraftForward;
+      this.aimYawRad = Math.atan2(-at.x, -at.z);
+      this.aimPitchRad = Math.asin(THREE.MathUtils.clamp(at.y, -0.95, 0.95));
     } else if (Math.abs(aircraftForward.y) < 0.8) {
       // The aim point stays where the pilot can see it, and never goes so far round that the turn flips over.
       const nose = Math.atan2(-aircraftForward.x, -aircraftForward.z);
@@ -475,6 +476,8 @@ export class InputController {
       cycleTargetPressed,
       mouseAimWorldDir: this._aimDir,
       mouseActive: this.isPointerLocked && this.mouseMode === 'director' && !this.handFlown,
+      assisted: this.mouseMode !== 'stick',
+      stickAim,
       freeLookYaw: this.freeLookYaw,
       freeLookPitch: this.freeLookPitch,
     };
