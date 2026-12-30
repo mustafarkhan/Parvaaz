@@ -4,7 +4,7 @@ import { createPropellerDiscs } from './Propellers';
 import { drawAfterSky } from '../shaders/GlowPass';
 import { addAirframeDetail } from './AirframeDetail';
 import { dress } from './Livery';
-import type { NationId } from './Nations';
+import { NationId, specIn } from './Nations';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { TacticalDirector } from '../combat/TacticalDirector';
 import { createCanopyGlass, createPlume, createPlumeMaterial, WingTrail } from './JetEffects';
@@ -109,7 +109,7 @@ export class F22Model {
 
   public setAircraft(id: AircraftId, nation: NationId = this.nation): PlayableAircraftSpec {
     this.nation = nation;
-    const spec = PLAYABLE_AIRCRAFT[id];
+    const spec = specIn(PLAYABLE_AIRCRAFT[id], nation);
     this.currentSpec = spec;
     this.cockpitRig.applyAircraftSpec(spec);
     this.clearTrails();

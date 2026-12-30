@@ -139,3 +139,9 @@ const EXPORTS: Partial<Record<AircraftId, Partial<Record<NationId, Export>>>> = 
 export function exportOf(id: AircraftId, nation: NationId): Export | undefined {
   return EXPORTS[id]?.[nation];
 }
+
+/** The jet under the name that it has in this country. */
+export function specIn<T extends { id: AircraftId; name: string; shortName: string }>(spec: T, nation: NationId): T {
+  const sold = exportOf(spec.id, nation);
+  return sold ? { ...spec, name: sold.name, shortName: sold.shortName } : spec;
+}
