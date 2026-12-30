@@ -2,11 +2,17 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FOREST_MASK_GLSL, GLSL_TERRAIN_HEIGHT_LIB, MAX_BASES, MAX_CLEARINGS, SHADE_FILL_GLSL, TerrainUniforms } from '../shaders/SimShaders';
 import { daylight, land, LAND_GLSL } from './Conditions';
+import { FIELDS_GLSL } from './FieldShader';
+import { ROADS_GLSL } from './RoadShader';
 
 const CELLS = 240;
 const CELL_M = 10;
 /** Trees this close (in cells) are drawn by a second, finer model with real branches. */
-const NEAR_CELLS = 84;
+const NEAR_CELLS = 74;
+/** Bushes and stones on open ground, only around the camera. */
+const SCRUB_CELLS = 84;
+const SCRUB_M = 5;
+type Kind = 'far' | 'near' | 'scrub';
 
 /** Two skirts of branches around a trunk line, or one rounded crown for broadleaf trees. */
 function crown(rings: Array<[r: number, y: number]>, sides: number): THREE.BufferGeometry {
@@ -40,6 +46,22 @@ function crown(rings: Array<[r: number, y: number]>, sides: number): THREE.Buffe
   return g;
 }
 
+/** Where bushes grow: in loose patches on open land, along the banks between fields, never on roads. */
+const SCRUB_GROW = /* glsl */ `0.0;
+          bool stone = false;
+          vec2 off = cell - uForestCenter;
+          float edge = 1.0 - smoothstep(0.7, 1.0, length(off) / ${SCRUB_CELLS / 2}.0);
+          if (edge > 0.0 && r3 < 0.56 && woods < 0.3) {
+            vec2 patchAt = at / 70.0;
+            float some = 0.5 + 0.5 * sin(patchAt.x + 2.0 * sin(patchAt.y * 0.7)) * sin(patchAt.y * 1.3 + sin(patchAt.x * 0.6));
+            float steep = length(ln.rb * 2.0 - 1.0);
+            float farm = uBiome == 1 || uGround == 2 ? 0.0 : 1.0 - smoothstep(0.07, 0.15, steep);
+            float dense = (uBiome == 1 || uGround == 2 ? 0.02 + 0.13 * some * some : 0.05 + 0.4 * some * some) * (1.0 - farm);
+            if (farm > 0.0) dense += farm * (1.0 - smoothstep(1.0, 3.5, fieldsAt(at).y)) * 0.55;
+            stone = fract(r3 * 91.0) < (uBiome == 1 ? 0.2 : 0.1 + 0.6 * smoothstep(0.2, 0.5, steep));
+            if (r3 < dense && !(uRoads && roadsAt(at, 2.0).x > 0.01)) grow = edge;
+          }`;
+
 /** Cuts skirts into fronds and leaf lumps into leaves, and darkens the inside of the tree. Returns a colour factor. */
 const BRANCHES_GLSL = /* glsl */ `
   varying vec3 vFrond;
@@ -66,10 +88,12 @@ const BRANCHES_GLSL = /* glsl */ `
       float tip = 1.0 - smoothstep(0.0, 0.75, v - edge * drawn);
       return vec3(1.0, 1.0, 0.94) * mix(0.34, 1.6, tip) * mix(1.0, 0.72 + 0.56 * needles, drawn);
     }
-    float n = leafNoise(vAt * 2.3) * 0.6 + leafNoise(vAt * 6.0) * 0.4;
+    // Stones among the bushes.
+    if (vFrond.z > 2.5) return vec3(0.2, 0.175, 0.145) / max(leaf, vec3(0.004)) * (0.6 + 0.7 * leafNoise(vAt * 3.0)) * mix(0.6, 1.1, vFrond.y);
+    float n = leafNoise(vAt * 3.0) * 0.5 + leafNoise(vAt * 11.0) * 0.5;
     float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
-    if (n < (0.18 + rim * 0.5) * drawn) discard;
-    return vec3(1.05, 1.0, 0.8) * mix(0.42, 1.65, smoothstep(0.2, 0.8, n)) * mix(0.55, 1.15, vFrond.y);
+    if (n < (0.3 + rim * 0.34) * drawn) discard;
+    return vec3(1.0, 1.0, 0.84) * mix(0.25, 1.75, smoothstep(0.28, 0.7, n)) * mix(0.5, 1.15, vFrond.y);
   }
 `;
 
@@ -119,7 +143,7 @@ function leafy(): THREE.BufferGeometry {
     const pos: number[] = [];
     const frond: number[] = [];
     for (let i = 0; i < s.count; i++) {
-      const wob = r * (1 + 0.14 * Math.sin(s.getX(i) * 9 + s.getZ(i) * 7 + x * 30));
+      const wob = r * (1 + 0.24 * Math.sin(s.getX(i) * 9 + s.getZ(i) * 7 + x * 30));
       pos.push(x + s.getX(i) * wob, y + s.getY(i) * wob * 0.86, z + s.getZ(i) * wob);
       frond.push(x * 9 + s.getX(i) * 2.2, 0.5 + s.getY(i) * 0.5, 2);
     }
@@ -140,6 +164,37 @@ function leafy(): THREE.BufferGeometry {
   return withFronds(parts);
 }
 
+/** A thorny bush: two sheaves of twigs spreading up from the ground. The same grid also carries stones, so both shapes are in here. */
+function bush(): THREE.BufferGeometry {
+  const parts: Array<{ pos: number[]; frond: number[] }> = [];
+  const sides = 7;
+  for (const [low, rim, high, turn] of [[0.12, 0.62, 0.62, 0], [0.05, 0.36, 1, 0.4]]) {
+    const pos: number[] = [];
+    const frond: number[] = [];
+    for (let i = 0; i < sides; i++) {
+      const p = (k: number, r: number, y: number): void => {
+        const a = ((i + k) / sides + turn) * Math.PI * 2;
+        const lean = r === rim ? 1 + 0.25 * Math.sin((i + k) * 2.4 + turn * 9) : 1;
+        pos.push(Math.cos(a) * r * lean, y * lean, Math.sin(a) * r * lean);
+        frond.push(((i + k) % sides) * 1.9 + turn * 9, r === rim ? 0 : 1, 1);
+      };
+      p(0, low, 0); p(0, rim, high); p(1, low, 0);
+      p(1, low, 0); p(0, rim, high); p(1, rim, high);
+    }
+    parts.push({ pos, frond });
+  }
+  const s = new THREE.IcosahedronGeometry(1, 0).attributes.position;
+  const pos: number[] = [];
+  const frond: number[] = [];
+  for (let i = 0; i < s.count; i++) {
+    const wob = 0.5 * (1 + 0.24 * Math.sin(s.getX(i) * 9 + s.getZ(i) * 7));
+    pos.push(s.getX(i) * wob, 0.2 + s.getY(i) * wob * 0.7, s.getZ(i) * wob);
+    frond.push(0, 0.5 + s.getY(i) * 0.5, 3);
+  }
+  parts.push({ pos, frond });
+  return withFronds(parts);
+}
+
 /**
  * Trees around the jet, placed entirely on the graphics card: each instance finds its own spot on a world-fixed
  * grid, reads the ground height and only grows where the satellite picture shows forest.
@@ -148,6 +203,8 @@ export class Forest {
   public readonly mesh = new THREE.Group();
   private readonly far: THREE.Mesh;
   private readonly near: THREE.Mesh;
+  private readonly scrub: THREE.Mesh;
+  private readonly scrubCenter = { value: new THREE.Vector2() };
   private readonly shapes: Record<'conifer' | 'broadleaf', [far: THREE.InstancedBufferGeometry, near: THREE.InstancedBufferGeometry]>;
   private readonly center = { value: new THREE.Vector2() };
   private readonly nearCenter = { value: new THREE.Vector2() };
@@ -166,19 +223,25 @@ export class Forest {
       conifer: [instanced(crown([[0.21, 0.06], [0.09, 0.44], [0.16, 0.36], [0.055, 0.74], [0.1, 0.66], [0, 1]], 6)), instanced(spruce(), NEAR_CELLS)],
       broadleaf: [instanced(crown([[0.12, 0.15], [0.42, 0.45], [0.3, 0.85], [0, 1]], 6)), instanced(leafy(), NEAR_CELLS)],
     };
-    this.far = new THREE.Mesh(this.shapes.conifer[0], this.material(terrain, false));
-    this.near = new THREE.Mesh(this.shapes.conifer[1], this.material(terrain, true));
-    this.far.frustumCulled = this.near.frustumCulled = false;
-    this.mesh.add(this.far, this.near);
+    this.far = new THREE.Mesh(this.shapes.conifer[0], this.material(terrain, 'far'));
+    this.near = new THREE.Mesh(this.shapes.conifer[1], this.material(terrain, 'near'));
+    this.scrub = new THREE.Mesh(instanced(bush(), SCRUB_CELLS), this.material(terrain, 'scrub'));
+    this.far.frustumCulled = this.near.frustumCulled = this.scrub.frustumCulled = false;
+    this.mesh.add(this.far, this.near, this.scrub);
   }
 
-  private material(terrain: TerrainUniforms, near: boolean): THREE.MeshLambertMaterial {
-    const cells = near ? NEAR_CELLS : CELLS;
+  private material(terrain: TerrainUniforms, kind: Kind): THREE.MeshLambertMaterial {
+    const near = kind !== 'far';
+    const scrub = kind === 'scrub';
+    const cells = scrub ? SCRUB_CELLS : near ? NEAR_CELLS : CELLS;
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
-    mat.customProgramCacheKey = () => (near ? 'near-trees' : 'far-trees');
+    mat.customProgramCacheKey = () => `trees-${kind}`;
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, land, {
-        uForestCenter: near ? this.nearCenter : this.center,
+        uForestCenter: scrub ? this.scrubCenter : near ? this.nearCenter : this.center,
+        uGround: terrain.uGround,
+        tRoads: terrain.tRoads ?? { value: null },
+        uRoads: terrain.uRoads ?? { value: false },
         uNearCenter: this.nearCenter,
         uBiome: terrain.uBiome,
         uReal: terrain.uReal,
@@ -211,6 +274,7 @@ export class Forest {
           ${GLSL_TERRAIN_HEIGHT_LIB}
           ${FOREST_MASK_GLSL}
           ${LAND_GLSL}
+          ${scrub ? `uniform int uGround;\n${FIELDS_GLSL}\n${ROADS_GLSL}` : ''}
           `
         )
         .replace(
@@ -218,13 +282,13 @@ export class Forest {
           /* glsl */ `
           vec2 cell = vec2(gl_InstanceID % ${cells}, gl_InstanceID / ${cells}) - ${cells / 2}.0 + uForestCenter;
           float r1 = hash12(mod(cell, 4096.0)), r2 = hash12(mod(cell, 4096.0) + 17.3), r3 = hash12(mod(cell, 4096.0) + 41.7);
-          vec2 at = (cell + vec2(r1, r2)) * ${CELL_M}.0;
+          vec2 at = (cell + vec2(r1, r2)) * ${scrub ? SCRUB_M : CELL_M}.0;
           vec2 landUv = at / 64000.0 + 0.5;
           vec3 land = textureLod(tLand, landUv, 0.0).rgb;
           vec4 ln = textureLod(tLandNormal, landUv, 0.0);
           float reach = length(cell - uForestCenter) / ${cells / 2}.0;
           float woods = forestMask(land, uBiome == 2 ? 0.095 : 0.05);
-          float grow = step(0.12, woods) * step(r3, woods * 0.95) * ${near ? 'step(reach, 0.98)' : '(1.0 - smoothstep(0.72, 1.0, reach + r1 * 0.12)) * step(' + ((NEAR_CELLS / 2) * 0.98).toFixed(2) + ', length(cell - uNearCenter))'};
+          float grow = ${scrub ? SCRUB_GROW : `step(0.12, woods) * step(r3, woods * 0.95) * ${near ? 'step(reach, 0.98)' : '(1.0 - smoothstep(0.72, 1.0, reach + r1 * 0.12)) * step(' + ((NEAR_CELLS / 2) * 0.98).toFixed(2) + ', length(cell - uNearCenter))'}`};
           for (int i = 0; i < ${MAX_CLEARINGS}; i++) if (distance(at, uClear[i].xy) < uClear[i].z) grow = 0.0;
           for (int i = 0; i < ${MAX_BASES}; i++) {
             vec2 d = at - uClearBase[i].xy, e = uClearDir[i];
@@ -238,21 +302,24 @@ export class Forest {
           if (grow > 0.02) {
             float tall = mix(uBiome == 0 ? 9.0 : 6.0, uBiome == 0 ? 27.0 : 16.0, sqrt(fract(r2 * 7.3 + r1))) * grow;
             float ca = cos(r3 * 40.0), sa = sin(r3 * 40.0);
+            ${scrub ? 'tall = mix(0.7, 2.6, r1 * r1) * grow * (stone ? 0.6 : 1.0);' : ''}
             vec3 p = position * tall;
             ${near ? 'p.xz *= mix(0.8, 1.3, fract(r1 * 7.0)); vFrond = aFrond + vec3(r1 * 20.0, 0.0, 0.0); vAt = position * 14.0 + r2 * 40.0;' : ''}
+            ${scrub ? 'if ((aFrond.z > 2.5) != stone) p = vec3(0.0); vAt = position * tall * 1.6 + r2 * 40.0;' : ''}
             p.xz = mat2(ca, sa, -sa, ca) * p.xz;
             float foot = realElevation(at);
             // Nothing grows in the lakes.
-            if (foot > uWaterLevel + 0.8) transformed = p + vec3(at.x, foot - 1.5, at.y);
+            if (foot > uWaterLevel + 0.8) transformed = p + vec3(at.x, foot - ${scrub ? '0.12' : '1.5'}, at.y);
           }
-          vLeaf = seasonLeaf(mix(land * 1.1, uBiome == 0 ? vec3(0.026, 0.046, 0.02) : vec3(0.04, 0.066, 0.02), uBiome == 0 ? 0.88 : 0.7), r2, uBiome == 0 ? 0.05 : 0.0)
+          vLeaf = seasonLeaf(mix(land * 1.1, uBiome == 0 ? vec3(0.026, 0.046, 0.02) : vec3(0.035, 0.06, 0.022), uBiome == 0 ? 0.88 : 0.7), r2, uBiome == 0 ? 0.05 : 0.0)
             * mix(0.7, 1.35, r1) * mix(${near ? '0.72, 1.25' : '0.5, 1.2'}, position.y);
+          ${scrub ? 'vLeaf = mix(dot(land, vec3(0.3, 0.6, 0.1)) * vec3(0.75, 0.9, 0.42), uBiome == 1 || uGround == 2 ? vec3(0.085, 0.08, 0.042) : vec3(0.05, 0.068, 0.022), 0.75) * mix(0.7, 1.35, r2); vLeaf = seasonLeaf(vLeaf, r2, 0.0);' : ''}
           // Snow lies on the upper side of the branches.
           if (uSnowCover > 0.0 && grow > 0.02) vLeaf = mix(vLeaf, vec3(0.42, 0.45, 0.49), freshSnow(transformed.y, r3 - 0.5) * mix(0.12, 0.62, position.y) * mix(0.6, 1.0, r1));
           vSun = ln.a;
           // A crown is lit as one soft, round thing. The true slope of each cardboard-thin branch made hard light and dark facets.
           vec3 round = normalize(vec3(position.x, 0.0, position.z) * 3.2 + vec3(0.0, 0.25 + position.y * 0.55, 0.0));
-          vec3 soft = normalize(mix(normal, round, 0.75));
+          vec3 soft = normalize(mix(normal, ${scrub ? 'vec3(round.x * 0.4, 1.0, round.z * 0.4), aFrond.z > 2.5 ? 0.6 : 0.92' : 'round, 0.75'}));
           soft.xz = mat2(cos(r3 * 40.0), sin(r3 * 40.0), -sin(r3 * 40.0), cos(r3 * 40.0)) * soft.xz;
           vNormal = normalize(normalMatrix * soft);
           `
@@ -262,14 +329,15 @@ export class Forest {
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
         .replace('#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\n${near ? BRANCHES_GLSL : ''}`)
         .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb = vLeaf;\n${near ? 'diffuseColor.rgb *= branches(diffuseColor.rgb);' : ''}`)
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vSun;\nreflectedLight.indirectDiffuse *= shadeFill(vSun);');
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vSun;\n#if NUM_DIR_LIGHTS > 0\nfloat facing = smoothstep(0.0, 0.35, dot(normal, directionalLights[0].direction));\n#else\nfloat facing = 1.0;\n#endif\nreflectedLight.indirectDiffuse *= shadeFill(vSun * facing);');
     };
     return mat;
   }
 
   public update(camera: THREE.Camera, player: THREE.Vector3, groundM: number, biome: number, real: boolean): void {
     // Canyon country has no forest, and from high up single trees are smaller than a pixel.
-    this.mesh.visible = real && biome !== 1 && player.y - groundM < 3000;
+    this.mesh.visible = real && player.y - groundM < 3000;
+    this.far.visible = this.near.visible = biome !== 1;
     [this.far.geometry, this.near.geometry] = this.shapes[biome === 0 ? 'conifer' : 'broadleaf'];
     // Most of the grid goes in front of the camera, where it can be seen.
     const e = camera.matrixWorld.elements;
@@ -281,6 +349,9 @@ export class Forest {
     );
     const eye = camera.matrixWorld.elements;
     const lead = NEAR_CELLS * CELL_M * 0.3;
+    const wide = SCRUB_CELLS * SCRUB_M * 0.36;
+    this.scrubCenter.value.set(Math.round((eye[12] - (e[8] / flat) * wide) / SCRUB_M), Math.round((eye[14] - (e[10] / flat) * wide) / SCRUB_M));
+    this.scrub.visible = eye[13] - groundM < 350;
     this.nearCenter.value.set(Math.round((eye[12] - (e[8] / flat) * lead) / CELL_M), Math.round((eye[14] - (e[10] / flat) * lead) / CELL_M));
   }
 }

@@ -20,6 +20,11 @@ const HALF = REAL_TERRAIN_SIZE_M / 2;
 const REACH_M = 8500;
 const MOST = 24000;
 const CELL_M = 2000;
+/** Chimneys, water tanks and stair rooms are only drawn on this many houses, the nearest ones. */
+const MOST_EXTRAS = 4000;
+/** The shadows of the houses are drawn over this much ground around the camera. */
+const SHADE_SPAN_M = 3600;
+const SHADE_PX = 3072;
 
 export function decodeTowns(raw: ArrayBuffer): TownMap {
   const v = new DataView(raw);
@@ -120,10 +125,10 @@ function houseGeometry(): THREE.InstancedBufferGeometry {
   const p: number[] = [];
   const part: number[] = [];
   // Height: -1 is the foundation, 0 the eaves, 1 the ridge.
-  const face = (kind: number, ...v: number[][]): void => {
+  const face = (kind: number, side: number, ...v: number[][]): void => {
     for (const q of v.length === 4 ? [v[0], v[1], v[2], v[2], v[1], v[3]] : v) {
       p.push(...q);
-      part.push(kind);
+      part.push(kind, side);
     }
   };
   const h = 0.5;
@@ -132,22 +137,130 @@ function houseGeometry(): THREE.InstancedBufferGeometry {
     const b = [s * h, 0, -s * h];
     const c = [s * h, -1, s * h];
     const d = [s * h, 0, s * h];
-    face(0, a, b, c, d);
-    face(0, [-s * h, -1, s * h], [-s * h, 0, s * h], [s * h, -1, s * h], [s * h, 0, s * h]);
-    face(0, [-s * h, 0, s * h], [0, 1, s * h], [s * h, 0, s * h]);
+    face(0, 1, a, b, c, d);
+    face(0, 0, [-s * h, -1, s * h], [-s * h, 0, s * h], [s * h, -1, s * h], [s * h, 0, s * h]);
+    face(0, 0, [-s * h, 0, s * h], [0, 1, s * h], [s * h, 0, s * h]);
     const o = 0.56;
-    face(1, [s * o, 0, -s * o], [0, 1, -s * o], [s * o, 0, s * o], [0, 1, s * o]);
+    face(1, 1, [s * o, 0, -s * o], [0, 1, -s * o], [s * o, 0, s * o], [0, 1, s * o]);
   }
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-  g.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 1));
+  g.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 2));
   return g;
+}
+
+/** What stands on and beside a house, as boxes: 2 is a chimney or stair room, 3 a water tank, 4 the roof over the door. */
+function extrasGeometry(): THREE.InstancedBufferGeometry {
+  const p: number[] = [];
+  const part: number[] = [];
+  for (const kind of [2, 3, 4]) {
+    const box = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
+    const at = box.attributes.position;
+    const n = box.attributes.normal;
+    for (let i = 0; i < at.count; i++) {
+      // The underside is only worth drawing on the roof over the door.
+      if (kind !== 4 && n.getY(i) < -0.5) continue;
+      p.push(at.getX(i), at.getY(i) + 0.5, at.getZ(i));
+      part.push(kind, Math.abs(n.getX(i)) > 0.5 ? 1 : Math.abs(n.getY(i)) > 0.5 ? 2 : 0);
+    }
+  }
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  g.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 2));
+  return g;
+}
+
+/** Roof shape of a house, shared by the houses and their shadows. */
+const HOUSE_SHAPE_GLSL = /* glsl */ `
+  bool flatRoof(vec4 size) { return size.x > 19.0 || uBiome == 2 || (uBiome == 1 && fract(abs(size.w) * 5.7) > 0.6); }
+  float roofRise(vec4 size) { return flatRoof(size) ? 0.0 : size.x * (uBiome == 0 ? 0.36 : 0.2); }
+`;
+
+/** Pictures the shadows of the houses from above, so the ground can darken under them whatever its slope. */
+class TownShade {
+  public readonly uniforms = { tTownShade: { value: null as THREE.Texture | null }, uTownShade: { value: new THREE.Vector3(0, 0, 0) } };
+  private readonly target = new THREE.WebGLRenderTarget(SHADE_PX, SHADE_PX, {
+    format: THREE.RedFormat,
+    depthBuffer: false,
+    generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter,
+    magFilter: THREE.LinearFilter,
+  });
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.Camera();
+  private readonly geometry = new THREE.InstancedBufferGeometry();
+  private readonly sun = { value: new THREE.Vector3() };
+
+  constructor(place: THREE.InstancedBufferAttribute, size: THREE.InstancedBufferAttribute, uBiome: { value: number }) {
+    // The outline of a box and its shadow has six corners. x and y pick the corner, z says if it moves with the shadow.
+    const ring = [[-1, -1, 0], [1, -1, 0], [1, -1, 1], [1, 1, 1], [-1, 1, 1], [-1, 1, 0]];
+    this.geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5].flatMap((i) => ring[i]), 3));
+    this.geometry.setAttribute('aPlace', place);
+    this.geometry.setAttribute('aSize', size);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uAt: this.uniforms.uTownShade, uSun: this.sun, uBiome },
+      side: THREE.DoubleSide,
+      depthTest: false,
+      depthWrite: false,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.MaxEquation,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneFactor,
+      vertexShader: /* glsl */ `
+        attribute vec4 aPlace;
+        attribute vec4 aSize;
+        uniform vec3 uAt;
+        uniform vec3 uSun;
+        uniform int uBiome;
+        ${HOUSE_SHAPE_GLSL}
+        void main() {
+          float ca = cos(aPlace.w), sa = sin(aPlace.w);
+          vec2 fall = -uSun.xz / max(uSun.y, 0.02) * (aSize.z + 0.6 * roofRise(aSize));
+          fall *= min(1.0, 70.0 / max(length(fall), 0.01));
+          vec2 d = vec2(-sa * fall.x + ca * fall.y, ca * fall.x + sa * fall.y);
+          vec2 away = vec2(d.x < 0.0 ? -1.0 : 1.0, d.y < 0.0 ? -1.0 : 1.0);
+          vec2 q = position.xy * away * (aSize.xy * 0.5 + 0.4) + d * position.z;
+          vec2 at = aPlace.xz + vec2(-sa * q.x + ca * q.y, ca * q.x + sa * q.y);
+          gl_Position = vec4((at - uAt.xy) / uAt.z * 2.0, 0.0, 1.0);
+        }`,
+      fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }',
+    });
+    const mesh = new THREE.Mesh(this.geometry, mat);
+    mesh.frustumCulled = false;
+    this.scene.add(mesh);
+    this.uniforms.tTownShade.value = this.target.texture;
+  }
+
+  public draw(renderer: THREE.WebGLRenderer, x: number, z: number, count: number, sun: THREE.Vector3): void {
+    // A sun on the horizon throws no shadow worth drawing.
+    const span = sun.y > 0.03 ? SHADE_SPAN_M : 0;
+    this.uniforms.uTownShade.value.set(x, z, span);
+    if (!span) return;
+    this.sun.value.copy(sun);
+    this.geometry.instanceCount = count;
+    const before = renderer.getRenderTarget();
+    const colour = renderer.getClearColor(new THREE.Color());
+    const alpha = renderer.getClearAlpha();
+    const auto = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(this.target);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear(true, false, false);
+    renderer.render(this.scene, this.camera);
+    renderer.setRenderTarget(before);
+    renderer.setClearColor(colour, alpha);
+    renderer.shadowMap.autoUpdate = auto;
+  }
 }
 
 /** The houses of the towns around the jet. */
 export class Towns {
   public readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshStandardMaterial>;
+  private readonly extras: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshStandardMaterial>;
+  private readonly shade: TownShade;
+  private readonly shadeSun = new THREE.Vector3();
   public readonly roads = { tRoads: { value: null as THREE.DataTexture | null }, uRoads: { value: false } };
   private place = new Float32Array(0);
   private size = new Float32Array(0);
@@ -164,11 +277,16 @@ export class Towns {
   constructor(shared: { uBiome: { value: number }; tLandNormal: { value: THREE.Texture | null } }) {
     this.biome = shared.uBiome;
     const g = houseGeometry();
+    const more = extrasGeometry();
     this.nearPlace = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
     this.nearSize = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
-    g.setAttribute('aPlace', this.nearPlace);
-    g.setAttribute('aSize', this.nearSize);
-    g.instanceCount = 0;
+    for (const q of [g, more]) {
+      q.setAttribute('aPlace', this.nearPlace);
+      q.setAttribute('aSize', this.nearSize);
+      q.instanceCount = 0;
+    }
+    this.shade = new TownShade(this.nearPlace, this.nearSize, shared.uBiome);
+    Object.assign(this.roads, this.shade.uniforms);
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, flatShading: true, side: THREE.DoubleSide, envMapIntensity: 0.6 });
     mat.customProgramCacheKey = () => 'town-houses';
     mat.onBeforeCompile = (sh) => {
@@ -176,80 +294,173 @@ export class Towns {
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', /* glsl */ `
           #include <common>
-          attribute float aPart;
+          attribute vec2 aPart;
           attribute vec4 aPlace;
           attribute vec4 aSize;
           uniform vec2 uEyeXZ;
           uniform sampler2D tLandNormal;
           varying vec4 vWall;
-          varying vec2 vKind;
+          varying vec3 vKind;
           varying float vSun;
-          varying float vHigh;
+          varying vec3 vHigh;
         `)
         .replace('#include <begin_vertex>', /* glsl */ `
           float seen = 1.0 - smoothstep(${(REACH_M * 0.86).toFixed(1)}, ${REACH_M.toFixed(1)}, distance(aPlace.xz, uEyeXZ));
-          bool flatTop = aSize.x > 19.0 || uBiome == 2 || (uBiome == 1 && fract(abs(aSize.w) * 5.7) > 0.6);
-          float wallH = aSize.z * seen, rise = flatTop ? 0.25 : aSize.x * (uBiome == 0 ? 0.36 : 0.2) * seen;
-          vec3 q = vec3(position.x * aSize.x, position.y < -0.5 ? -7.0 : wallH + position.y * rise, position.z * aSize.y);
-          if (flatTop && aPart > 0.5) q.xz *= 0.9;
+          bool flatTop = flatRoof(aSize);
+          float seed = fract(abs(aSize.w)), wallH = aSize.z * seen, rise = roofRise(aSize) * seen;
+          vec3 q;
+          if (aPart.x < 1.5) {
+            q = vec3(position.x * aSize.x, position.y < -0.5 ? -7.0 : wallH + position.y * rise, position.z * aSize.y);
+            // A flat roof lies a little below the top of the walls, which leaves a parapet around it.
+            if (flatTop && aPart.x > 0.5) q = vec3(q.x * 0.888, wallH - 0.75, q.z * 0.888);
+          } else {
+            // Only whole houses with room for it have something on the roof.
+            float pick = fract(seed * 61.7), has = step(0.0, aSize.w) * step(4.5, min(aSize.x, aSize.y)) * step(0.99, seen);
+            vec3 box, at;
+            if (aPart.x < 2.5) {
+              box = flatTop ? vec3(2.7, 2.3, 3.4) : vec3(0.7, 1.5, 0.9);
+              at = flatTop ? vec3(sign(pick - 0.5) * (aSize.x * 0.44 - 1.6), wallH - 0.75, (fract(seed * 17.3) - 0.5) * (aSize.y - 5.0)) : vec3(aSize.x * 0.12, wallH + rise * 0.72, (fract(seed * 17.3) - 0.5) * aSize.y * 0.7);
+              has *= flatTop ? step(pick, 0.7) * step(6.5, min(aSize.x, aSize.y)) : step(pick, uBiome == 0 ? 0.75 : 0.2);
+            } else if (aPart.x < 3.5) {
+              box = vec3(1.3, 1.5, 1.3);
+              at = vec3((fract(seed * 23.9) - 0.5) * (aSize.x * 0.8 - 1.5), wallH - 0.75, (fract(seed * 37.1) - 0.5) * (aSize.y * 0.8 - 1.5));
+              has *= flatTop && uBiome != 0 ? step(0.3, pick) : 0.0;
+            } else {
+              // Over the door, which stands in the middle of a long wall.
+              box = vec3(1.3, 0.16, 2.6);
+              at = vec3(aSize.x * 0.5 + 0.6, 2.75, 1.45);
+              has *= step(0.35, fract(seed * 7.9)) * step(3.0, wallH);
+            }
+            q = at + position * box * has;
+          }
           float ca = cos(aPlace.w), sa = sin(aPlace.w);
           // The length runs along the heading of the outline's longer wall.
           vec3 transformed = aPlace.xyz + vec3(-sa * q.x + ca * q.z, q.y, ca * q.x + sa * q.z);
-          vWall = vec4(q, abs(position.x) > abs(position.z) - 0.001 ? 1.0 : 0.0);
-          vKind = vec2(aPart, aSize.w);
-          vHigh = wallH;
+          vWall = vec4(q, aPart.y);
+          vKind = vec3(aPart.x, aSize.w, flatTop ? 1.0 : 0.0);
+          vHigh = vec3(wallH, aSize.xy * 0.5);
           vSun = textureLod(tLandNormal, aPlace.xz / ${REAL_TERRAIN_SIZE_M}.0 + 0.5, 0.0).a;
         `)
-        .replace('uniform vec2 uEyeXZ;', 'uniform vec2 uEyeXZ;\nuniform int uBiome;');
+        .replace('uniform vec2 uEyeXZ;', `uniform vec2 uEyeXZ;\nuniform int uBiome;\n${HOUSE_SHAPE_GLSL}`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', /* glsl */ `
           #include <common>
           varying vec4 vWall;
-          varying vec2 vKind;
+          varying vec3 vKind;
           varying float vSun;
-          varying float vHigh;
+          varying vec3 vHigh;
           uniform int uBiome;
           uniform float uLamps;
           ${LAND_GLSL}
           ${SHADE_FILL_GLSL}
           float houseHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+          float houseNoise(vec2 p) {
+            vec2 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(houseHash(vec3(i, 1.0)), houseHash(vec3(i + vec2(1.0, 0.0), 1.0)), f.x), mix(houseHash(vec3(i + vec2(0.0, 1.0), 1.0)), houseHash(vec3(i + vec2(1.0, 1.0), 1.0)), f.x), f.y);
+          }
           vec3 houseGlow = vec3(0.0);
         `)
         .replace('#include <color_fragment>', /* glsl */ `
           #include <color_fragment>
           float s = fract(abs(vKind.y));
-          bool burnt = vKind.y < 0.0;
+          bool burnt = vKind.y < 0.0, flatTop = vKind.z > 0.5;
           vec3 paint;
-          if (vKind.x > 0.5) {
-            paint = uBiome == 0 ? mix(vec3(0.115, 0.062, 0.042), vec3(0.075, 0.075, 0.08), step(0.45, s)) * (0.75 + 0.6 * fract(s * 9.7))
-              : uBiome == 1 ? mix(vec3(0.17, 0.115, 0.085), vec3(0.2, 0.19, 0.175), step(0.5, s)) * (0.8 + 0.5 * fract(s * 9.7))
-              : mix(vec3(0.33, 0.33, 0.32), s < 0.3 ? vec3(0.12, 0.2, 0.17) : vec3(0.24, 0.12, 0.09), step(0.6, fract(s * 5.3)) * 0.8) * (0.7 + 0.5 * fract(s * 9.7));
+          float px = max(fwidth(vWall.x), max(fwidth(vWall.y), fwidth(vWall.z)));
+          // Dirt and weather, and bigger patches that still show from far away.
+          bool upright = vWall.w < 1.5 && !(vKind.x > 0.5 && vKind.x < 1.5);
+          vec2 skin = upright ? vec2(vWall.x + vWall.z, vWall.y) : vWall.xz;
+          float blotch = houseNoise(skin * 0.35 + s * 90.0), fine = mix(0.5, houseNoise(skin * 2.1 + s * 50.0), 1.0 - smoothstep(0.25, 0.8, px));
+          if (vKind.x > 0.5 && vKind.x < 1.5) {
+            if (flatTop) {
+              // Bare or whitewashed concrete, with puddle stains and the shade of the parapet.
+              paint = s < 0.25 && uBiome == 2 ? vec3(0.2, 0.085, 0.055) : mix(vec3(0.2, 0.185, 0.165), vec3(0.34, 0.33, 0.31), fract(s * 5.3));
+              paint *= (0.72 + 0.5 * blotch) * (0.82 + 0.36 * fine);
+              vec2 edge = vHigh.yz * 0.98 - abs(vWall.xz);
+              paint *= mix(0.55, 1.0, smoothstep(0.0, 1.1, min(edge.x, edge.y)));
+            } else {
+              vec3 tile = uBiome == 0 ? mix(vec3(0.125, 0.06, 0.038), vec3(0.07, 0.07, 0.075), step(0.45, s)) : mix(vec3(0.15, 0.085, 0.055), vec3(0.17, 0.165, 0.155), step(0.5, s));
+              paint = tile * (0.75 + 0.6 * fract(s * 9.7)) * (0.7 + 0.6 * blotch) * (0.8 + 0.4 * fine);
+              // Rows of tiles across the slope, and a pale ridge.
+              float row = fract(vWall.x / 0.36), tileAt = fract(vWall.z / 0.3 + floor(vWall.x / 0.36) * 0.5);
+              paint *= mix(1.0, (0.78 + 0.36 * row) * (0.86 + 0.28 * abs(tileAt - 0.5) * 2.0), 1.0 - smoothstep(0.06, 0.2, px));
+              paint *= 1.0 + 0.45 * (1.0 - smoothstep(0.12, 0.2 + px, abs(vWall.x)));
+            }
             paint = mix(paint, vec3(0.4, 0.43, 0.48), uSnowCover * step(uSnowLine, 900.0) * 0.92);
             paint *= 1.0 - 0.3 * uWet;
+          } else if (vKind.x > 2.5) {
+            // Water tanks are black, blue or white plastic; the roof over the door is concrete.
+            float c = fract(s * 41.3);
+            paint = vKind.x > 3.5 ? vec3(0.26, 0.25, 0.23) : c < 0.45 ? vec3(0.018) : c < 0.75 ? vec3(0.03, 0.09, 0.2) : vec3(0.36);
+            paint *= vWall.w > 1.5 ? 1.0 : 0.8;
           } else {
-            paint = uBiome == 0 ? mix(vec3(0.36, 0.335, 0.285), vec3(0.16, 0.09, 0.05), step(0.62, s)) : uBiome == 1 ? mix(vec3(0.3, 0.22, 0.155), vec3(0.34, 0.31, 0.27), step(0.5, s)) : mix(vec3(0.42, 0.41, 0.38), vec3(0.36, 0.33, 0.25), s);
-            paint *= 0.72 + 0.4 * fract(s * 13.1);
-            // Windows, one row per storey.
-            vec2 w = vec2(vWall.w > 0.5 ? vWall.z : vWall.x, vWall.y);
-            vec2 id = floor(vec2(w.x / 2.9, w.y / 2.9)), q = abs(fract(vec2(w.x / 2.9, w.y / 2.9)) - vec2(0.5, 0.56));
-            float px = max(fwidth(w.x), fwidth(w.y));
-            float inWall = step(0.0, w.y) * step(w.y, vHigh - 0.4);
-            float pane = (1.0 - smoothstep(0.19 - px * 0.2, 0.19 + px * 0.2, q.x)) * (1.0 - smoothstep(0.24 - px * 0.2, 0.24 + px * 0.2, q.y)) * inWall;
-            float drawn = 1.0 - smoothstep(0.9, 2.2, px);
-            pane = mix(0.18 * inWall, pane, drawn);
-            paint = mix(paint, vec3(0.028, 0.034, 0.042), pane * 0.92);
-            float home = mix(0.4, step(0.6, houseHash(vec3(id, floor(s * 977.0) + vWall.w))), drawn);
-            houseGlow = mix(vec3(0.115, 0.066, 0.024), vec3(0.09, 0.085, 0.066), step(0.75, fract(s * 31.0))) * pane * home * uLamps;
+            float c = fract(s * 7.7);
+            if (uBiome == 0) paint = s > 0.62 ? vec3(0.17, 0.088, 0.056) : c < 0.5 ? vec3(0.37, 0.35, 0.3) : c < 0.72 ? vec3(0.34, 0.26, 0.15) : c < 0.86 ? vec3(0.23, 0.12, 0.09) : vec3(0.24, 0.27, 0.27);
+            else if (uBiome == 1) paint = c < 0.5 ? vec3(0.29, 0.2, 0.135) : c < 0.8 ? vec3(0.34, 0.3, 0.25) : vec3(0.36, 0.34, 0.31);
+            else paint = c < 0.3 ? vec3(0.38, 0.365, 0.33) : c < 0.48 ? vec3(0.2, 0.095, 0.06) : c < 0.63 ? vec3(0.36, 0.29, 0.18) : c < 0.75 ? vec3(0.34, 0.22, 0.18) : c < 0.87 ? vec3(0.22, 0.29, 0.31) : vec3(0.25, 0.3, 0.22);
+            paint *= (0.78 + 0.3 * fract(s * 13.1)) * (0.84 + 0.32 * blotch);
+            bool front = vWall.w > 0.5;
+            vec2 w = vec2(front ? vWall.z : vWall.x, vWall.y);
+            // Rain leaves streaks below the roof, and the foot of the wall is splashed with earth.
+            float streak = houseNoise(vec2(w.x * 1.3 + s * 70.0, w.y * 0.12));
+            paint *= mix(0.78, 1.06, streak) * (0.88 + 0.24 * fine);
+            paint = mix(paint, vec3(0.13, 0.105, 0.08), (1.0 - smoothstep(0.1, 1.1 + streak, w.y)) * 0.6);
+            if (vKind.x < 0.5) {
+              // Shade under the eaves, or a coping along the parapet.
+              paint *= flatTop ? 1.0 + 0.2 * step(vHigh.x - 0.22, w.y) : mix(0.55, 1.0, smoothstep(0.0, 0.9, vHigh.x - w.y));
+              float line = fract(w.y / 2.9) * 2.9;
+              if (flatTop) paint *= 1.0 - 0.22 * (1.0 - smoothstep(0.1, 0.16 + px, line)) * (1.0 - smoothstep(0.1, 0.5, px)) * step(1.0, w.y);
+              // Windows, one row per storey, spread evenly over the wall and never cut by a corner.
+              float half0 = front ? vHigh.z : vHigh.y;
+              float count = max(1.0, floor(half0 * 2.0 / mix(2.7, 3.7, fract(s * 19.1)))), pitch = half0 * 2.0 / count;
+              vec2 cell = vec2((w.x + half0) / pitch, w.y / 2.9), id = floor(cell);
+              vec2 q = (fract(cell) - vec2(0.5, 0.56)) * vec2(pitch, 2.9);
+              float each = houseHash(vec3(id, floor(s * 977.0) + vWall.w * 3.0));
+              float inWall = step(0.0, w.y) * step(w.y, (floor(vHigh.x / 2.9)) * 2.9);
+              vec2 wide = vec2(mix(0.45, 0.8, fract(s * 29.3)), mix(0.58, 0.75, fract(s * 43.1)));
+              float side = front ? sign(vWall.x) : 0.0;
+              // One door in the middle of the front, and shops with roller shutters on some streets.
+              bool ground = id.y < 0.5;
+              bool door = ground && side > 0.0 && abs(w.x - 1.45) < pitch * 0.5 && vHigh.x > 2.5;
+              bool shop = ground && front && uBiome != 0 && fract(s * 53.0) > 0.66;
+              if (door) { q = vec2(w.x - 1.45, w.y - 1.05); wide = vec2(0.6, 1.08); }
+              if (shop) { q = vec2(q.x, w.y - 1.25); wide = vec2(pitch * 0.4, 1.25); }
+              vec2 e = abs(q) - wide;
+              float drawn = 1.0 - smoothstep(0.9, 2.2, px), soft = max(px, 0.03);
+              float pane = (1.0 - smoothstep(-0.5 * soft, 0.5 * soft, max(e.x, e.y))) * inWall;
+              float frame = (1.0 - smoothstep(0.0, soft, max(e.x, e.y) - 0.13)) * inWall * (1.0 - smoothstep(0.12, 0.5, px));
+              // Some walls have fewer windows, end walls especially.
+              float open = shop || door ? 1.0 : step(front ? 0.08 : 0.35, each);
+              pane *= open;
+              frame *= open;
+              paint = mix(paint, s > 0.3 ? min(paint * 1.5, vec3(0.42)) : paint * 0.55, frame);
+              // Glass is dark inside and picks up some sky; curtains and shutters close some of it.
+              float bars = 1.0 - smoothstep(0.03, 0.03 + soft, min(abs(q.x), abs(q.y - 0.2)));
+              vec3 glass = mix(vec3(0.02, 0.024, 0.03), vec3(0.085, 0.105, 0.13), clamp(0.5 + q.y * 0.5, 0.0, 1.0) * (0.35 + 0.65 * fract(each * 7.0)));
+              if (fract(each * 13.0) > 0.72) glass = vec3(0.2, 0.185, 0.16) * (0.6 + 0.4 * fract(each * 31.0));
+              glass = mix(glass, paint * 1.1, bars * 0.7 * (1.0 - smoothstep(0.05, 0.2, px)));
+              // The wall is thicker than the glass, so its top edge shades it.
+              glass *= mix(0.35, 1.0, smoothstep(0.0, 0.3, wide.y - q.y));
+              if (door) glass = mix(vec3(0.09, 0.05, 0.03), vec3(0.05, 0.085, 0.075), step(0.5, fract(s * 67.0)));
+              if (shop) glass = mix(vec3(0.2, 0.2, 0.19), fract(each * 5.0) < 0.4 ? vec3(0.05, 0.12, 0.17) : vec3(0.13, 0.06, 0.04), 0.7) * mix(1.0, 0.7 + 0.6 * fract(w.y / 0.16), 1.0 - smoothstep(0.03, 0.1, px));
+              pane = mix((ground ? 0.2 : 0.17) * inWall, pane, drawn);
+              paint = mix(paint, glass, pane * 0.95);
+              float home = door || shop ? 0.0 : mix(0.4, step(0.6, houseHash(vec3(id, floor(s * 977.0) + vWall.w))), drawn);
+              houseGlow = mix(vec3(0.115, 0.066, 0.024), vec3(0.09, 0.085, 0.066), step(0.75, fract(s * 31.0))) * pane * home * uLamps;
+            } else if (vWall.w > 1.5) paint = vec3(0.2, 0.19, 0.17);
           }
           if (burnt) { paint = vec3(0.022, 0.02, 0.018); houseGlow = vec3(0.0); }
           diffuseColor.rgb = paint;
         `)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += houseGlow;')
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vSun;\nreflectedLight.directSpecular *= vSun;\nreflectedLight.indirectDiffuse *= shadeFill(vSun);');
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vSun;\nreflectedLight.directSpecular *= vSun;\n#if NUM_DIR_LIGHTS > 0\nfloat facing = smoothstep(0.0, 0.35, dot(normal, directionalLights[0].direction));\n#else\nfloat facing = 1.0;\n#endif\nreflectedLight.indirectDiffuse *= shadeFill(vSun * facing);');
     };
     this.mesh = new THREE.Mesh(g, mat);
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
+    this.extras = new THREE.Mesh(more, mat);
+    this.extras.frustumCulled = false;
+    this.mesh.add(this.extras);
   }
 
   /** Puts the houses of a theatre on its ground, except where the bases and targets stand. */
@@ -263,6 +474,7 @@ export class Towns {
     this.cells = [];
     this.mesh.visible = false;
     this.roads.uRoads.value = Boolean(map);
+    this.shade.uniforms.uTownShade.value.z = 0;
     this.roads.tRoads.value?.dispose();
     this.roads.tRoads.value = null;
     if (!map) return;
@@ -307,11 +519,12 @@ export class Towns {
     this.whole = this.size.slice();
   }
 
-  public update(eye: THREE.Vector3, groundM: number): void {
+  public update(eye: THREE.Vector3, groundM: number, renderer: THREE.WebGLRenderer | null, sun: THREE.Vector3): void {
     this.mesh.visible = this.cells.length > 0 && eye.y - groundM < 9000;
     if (!this.mesh.visible) return;
     this.eye.value.set(eye.x, eye.z);
-    if (this.last.distanceTo(this.eye.value) < 350) return;
+    if (this.last.distanceTo(this.eye.value) < 350 && this.shadeSun.distanceToSquared(sun) < 1e-5) return;
+    this.shadeSun.copy(sun);
     this.last.copy(this.eye.value);
     const far = (c: { x: number; z: number }): number => Math.hypot(c.x - eye.x, c.z - eye.z);
     let n = 0;
@@ -322,7 +535,9 @@ export class Towns {
       n += k;
     }
     this.mesh.geometry.instanceCount = n;
+    this.extras.geometry.instanceCount = Math.min(n, MOST_EXTRAS);
     this.nearPlace.needsUpdate = this.nearSize.needsUpdate = true;
+    if (renderer) this.shade.draw(renderer, eye.x, eye.z, n, sun);
   }
 
   /** Is there a house within this many metres? */
