@@ -1,5 +1,5 @@
 import { PLAYABLE_AIRCRAFT } from '../aircraft/AircraftRegistry';
-import { NATIONS, NationId } from '../aircraft/Nations';
+import { exportOf, flownBy, NATIONS, NationId } from '../aircraft/Nations';
 import { DIFFICULTIES, DifficultyId } from '../combat/Difficulty';
 import { MISSION_SCENARIOS, TacticalDirector } from '../combat/TacticalDirector';
 import {
@@ -38,6 +38,7 @@ export class TacticalMapModal {
   private land: TheaterId = 'alpine';
 
   public onSelectAircraft?: (id: AircraftId) => void;
+  private nation: NationId = 'usa';
   public onSelectNation?: (nation: NationId) => void;
   public onSelectLoadoutSlot?: (slot: 1 | 2 | 3 | 4, code: MunitionCode) => void;
   public onApplyLoadoutPreset?: (selection: CustomLoadoutSelection) => void;
@@ -108,6 +109,7 @@ export class TacticalMapModal {
 
   /** The countries of the chosen side that fly this jet. */
   public showNations(nations: NationId[], active: NationId): void {
+    this.nation = active;
     document.getElementById('nation-row')!.classList.toggle('hidden', nations.length < 2);
     this.fillPills('nation-pills', 'ac-pill', nations.map((id) => [id, NATIONS[id].name.toUpperCase(), `Fly in the colours of ${NATIONS[id].name}`]), active, (id) => this.onSelectNation?.(id as NationId));
   }
@@ -151,24 +153,26 @@ export class TacticalMapModal {
     const titleEl = document.getElementById('hangar-jet-title');
     const roleEl = document.getElementById('hangar-jet-role');
     const descEl = document.getElementById('hangar-jet-desc');
-    if (titleEl) titleEl.textContent = spec.name;
-    if (roleEl) roleEl.textContent = `${spec.originFlag} // ${spec.roleTag}`;
-    if (descEl) descEl.textContent = spec.description;
+    const sold = exportOf(activeAircraft, this.nation);
+    if (titleEl) titleEl.textContent = sold?.name ?? spec.name;
+    if (roleEl) roleEl.textContent = `${sold?.flag ?? spec.originFlag} // ${spec.roleTag}`;
+    if (descEl) descEl.textContent = sold?.description ?? spec.description;
 
     // 1. Aircraft of the chosen side
     const jetList = document.getElementById('aircraft-list')!;
     jetList.innerHTML = '';
     for (const id of BLOCS[this.side].roster) {
       const j = PLAYABLE_AIRCRAFT[id];
+      const as = id === activeAircraft ? sold : exportOf(id, flownBy(this.side, id)[0]);
 
       const row = document.createElement('div');
       row.className = `jet-card ${id === activeAircraft ? 'active' : ''}`;
       row.innerHTML = `
         <div>
-          <div class="jet-card-name">${j.name}</div>
+          <div class="jet-card-name">${as?.name ?? j.name}</div>
           <div class="jet-card-role">${j.roleTag}</div>
         </div>
-        <span class="jet-flag">${j.originFlag}</span>
+        <span class="jet-flag">${as?.flag ?? j.originFlag}</span>
       `;
       row.addEventListener('click', () => {
         this.onSelectAircraft?.(id);

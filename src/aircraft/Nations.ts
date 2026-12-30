@@ -62,7 +62,7 @@ export const MEMBERS: Record<BlocId, NationId[]> = {
 
 /** Who flies each jet, the best known first. Jets that are not listed belong to one country only. */
 const OPERATORS: Partial<Record<AircraftId, NationId[]>> = {
-  j20: ['china'], j35: ['china'], j15: ['china'], j16: ['china'], h6k: ['china'], h20: ['china'],
+  j20: ['china'], j35: ['china', 'pakistan'], j15: ['china'], j16: ['china'], h6k: ['china'], h20: ['china'],
   j10c: ['china', 'pakistan'],
   jf17: ['pakistan'],
   f16: ['usa', 'turkey', 'greece', 'poland', 'pakistan', 'uae', 'egypt', 'skorea', 'taiwan', 'israel'],
@@ -75,7 +75,7 @@ const OPERATORS: Partial<Record<AircraftId, NationId[]>> = {
   eurofighter: ['uk', 'germany', 'italy', 'spain', 'saudi'],
   rafale: ['france', 'greece', 'india', 'egypt', 'uae'],
   gripen: ['sweden', 'brazil'],
-  mirage2000: ['france', 'greece', 'india', 'uae', 'taiwan'],
+  mirage2000: ['france', 'greece', 'india', 'uae', 'taiwan', 'pakistan'],
   mirage4: ['france'],
   kf21: ['skorea'],
   su30: ['russia', 'india', 'china', 'vietnam'],
@@ -83,7 +83,7 @@ const OPERATORS: Partial<Record<AircraftId, NationId[]>> = {
   su27: ['russia', 'china', 'ukraine'],
   su30mkm: ['malaysia'],
   su25: ['russia', 'ukraine'],
-  su57: ['russia'], su34: ['russia'], mig31: ['russia'], tu22m: ['russia'], tu95: ['russia'], tu148: ['russia'], tu160: ['russia'],
+  su57: ['russia', 'india'], su34: ['russia'], mig31: ['russia'], tu22m: ['russia'], tu95: ['russia'], tu148: ['russia'], tu160: ['russia'],
   mig29: ['russia', 'india', 'iran', 'nkorea', 'ukraine', 'poland'],
   mig21: ['nkorea', 'india'],
   tejas: ['india'],
@@ -107,4 +107,42 @@ export function nationOf(label: string, side: BlocId, id?: AircraftId): NationId
   if (typed && MEMBERS[side].includes(typed)) return typed;
   if (/BAYRAKTAR|KIZILELMA/.test(label)) return side === 'nato' ? 'turkey' : side === 'world' ? 'ukraine' : MEMBERS[side][0];
   return id ? flownBy(side, id)[0] : MEMBERS[side][0];
+}
+
+interface Export {
+  name: string;
+  shortName: string;
+  flag: string;
+  description: string;
+}
+/** Jets that go by another name in the country that buys them. */
+const EXPORTS: Partial<Record<AircraftId, Partial<Record<NationId, Export>>>> = {
+  j35: {
+    pakistan: {
+      name: 'SHENYANG J-35AE',
+      shortName: 'J-35AE',
+      flag: 'PAK',
+      description: 'The export J-35 in the colours of the Pakistan Air Force: a twin-engine stealth fighter with a very small frontal radar cross-section, PL-15 missiles in its bays and a panoramic glass cockpit.',
+    },
+  },
+  mirage2000: {
+    pakistan: {
+      name: 'DASSAULT MIRAGE 5 ROSE',
+      shortName: 'MIRAGE 5',
+      flag: 'PAK',
+      description: 'The delta-winged strike fighter that Pakistan has flown since the 1970s and rebuilt under Project ROSE. The Mirage 2000 stands in for its shape, handling and weapons until the game has a Mirage 5 model.',
+    },
+  },
+  su57: {
+    india: {
+      name: 'SUKHOI SU-57E FELON',
+      shortName: 'SU-57E',
+      flag: 'IND',
+      description: 'The export Su-57 in the colours of the Indian Air Force: a stealth fighter with thrust-vectoring engines, cheek radars beside the main one and long-range R-37M missiles.',
+    },
+  },
+};
+
+export function exportOf(id: AircraftId, nation: NationId): Export | undefined {
+  return EXPORTS[id]?.[nation];
 }

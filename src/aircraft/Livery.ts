@@ -26,13 +26,19 @@ interface Spots {
   dark?: number;
   /** The model's own finish is so glossy that colours drown in the sky; paint over it is matt. */
   matt?: boolean;
+  /** Bare metal this far around the middle of a nozzle, when the size of its flame does not tell. */
+  metalR?: number;
+  /** The cockpit ends here. Behind it everything is paint. */
+  cabinEndZ?: number;
   /** Material of a canopy that is no glass in the file. */
   canopy?: string;
 }
 type Spot = [z: number, y: number, size: number];
 
 const JETS: Partial<Record<AircraftId, Spots>> = {
-  j10c: { wing: [3.1, 3.94, 0.38], body: [5.39, -0.17, 0.24], fin: [7.11, 2.18, 0.22], serial: [6.53, 1.52, 0.1], number: [-4.41, -0.2, 0.14], cover: [['top', 3.94, 3.1, 0.28, 0.79], ['side', 5.39, -0.17, 0.86, 0.24], ['side', 6.28, 1.56, 0.76, 0.31]], radomeZ: -5.86, metal: 1.45 },
+  j10c: { wing: [3.1, 3.94, 0.38], body: [5.39, -0.17, 0.24], fin: [7.11, 2.18, 0.22], serial: [6.53, 1.52, 0.1], number: [-4.41, -0.2, 0.14], cover: [['top', 3.94, 3.1, 0.28, 0.79], ['side', 5.39, -0.17, 0.86, 0.24], ['side', 6.28, 1.56, 0.76, 0.31]], radomeZ: -5.86, metal: 1.45, cabinEndZ: -2.8 },
+  j35: { wing: [3.17, 2.87, 0.38], body: [-1.5, -0.58, 0.24], fin: [5.6, 1.32, 0.23], serial: [5.25, 0.72, 0.11], number: [-5.34, -0.37, 0.16], cover: [['top', 2.87, 3.17, 0.3, 0.8], ['top', -2.8, 0.47, 0.85, 0.2], ['side', -2.78, 0.58, 0.85, 0.25], ['side', -5.34, -0.37, 0.45, 0.25], ['side', -1.6, -0.6, 0.65, 0.18], ['side', 5.76, 1.48, 0.6, 0.25], ['side', 5.28, 0.8, 0.55, 0.5]], metal: 0.6 },
+  su57: { wing: [5.75, 4.95, 0.42], fin: [6.8, 1.12, 0.24], serial: [6.75, 0.5, 0.13], number: [-5.9, -0.1, 0.17], cover: [['top', 4.95, 5.99, 0.6, 0.6], ['top', -3.65, 0.57, 0.55, 0.25], ['side', -3.65, 0.56, 0.55, 0.3], ['side', 6.8, 1.06, 0.55, 0.5], ['side', 6.85, 0.41, 0.65, 0.28]], metal: 4.2, metalR: 0.66, grain: 0.12, matt: true },
   rafale: { wing: [4.69, 3.86, 0.31], body: [-0.76, 0.2, 0.21], fin: [6, 2.03, 0.24], serial: [5.38, 1.24, 0.12], number: [-4.28, 0.14, 0.1], cover: [['top', 3.86, 4.69, 0.38, 0.38], ['top', 4, 4.86, 0.31, 0.31], ['side', -0.76, 0.17, 0.21, 0.21], ['side', 5.38, 0.14, 0.28, 0.17]], metal: 0.8 },
   eurofighter: { wing: [3.94, 3.67, 0.35], body: [-1.28, -0.86, 0.24], fin: [6.05, 0.97, 0.24], serial: [5.6, 0.14, 0.12], number: [-5.01, -0.97, 0.1], cover: [['top', 3.67, 3.94, 0.41, 0.41], ['side', -1.28, -0.86, 0.83, 0.24], ['side', 6.05, 1.04, 0.76, 0.76]], metal: 0.9 },
   su35: { wing: [5.66, 4.18, 0.44], fin: [6.16, 2.1, 0.39], serial: [5.97, 1.08, 0.15], number: [-6.02, 0.69, 0.22], cover: [['top', 4.18, 5.66, 0.53, 0.53], ['side', -6.02, 0.69, 0.87, 0.48], ['side', 6.31, 2, 0.58, 0.58]], radomeZ: -8.15, metal: 4.2, grain: 0.3 },
@@ -79,7 +85,7 @@ const UNITS: Record<string, Spots> = {
 
 /** Whose colours the model's own skin shows. Anything else is painted over. */
 const NATIVE: Partial<Record<string, NationId>> = {
-  j10c: 'china', jf17: 'pakistan', rafale: 'france', eurofighter: 'uk', f15: 'usa', f16: 'usa', f35: 'usa', fa18: 'usa', f14: 'usa', b52: 'usa', b1b: 'usa',
+  j35: 'china', su57: 'russia', jf17: 'pakistan', rafale: 'france', eurofighter: 'uk', f15: 'usa', f16: 'usa', f35: 'usa', fa18: 'usa', f14: 'usa', b52: 'usa', b1b: 'usa',
   su30: 'russia', su35: 'russia', su27: 'russia', su25: 'russia', mig29: 'russia', gripen: 'sweden', mirage2000: 'france', f16a: 'taiwan', j16: 'china',
   a50: 'russia', c17: 'usa', p3: 'usa', mq1: 'usa', wingloong: 'china', a330mrtt: 'australia', tb2: 'ukraine', mi8mtv: 'russia',
 };
@@ -111,6 +117,7 @@ const PAINTS: Partial<Record<NationId, Paint & { on?: Partial<Record<string, Pai
   india: {
     top: ['#838f99'], belly: '#9aa5ad',
     on: {
+      su57: { pattern: 'saddle', top: ['#50637a', '#74869a'], belly: '#97a5b0', radome: '#c9ced1' },
       su30: { top: ['#74869a'], belly: '#8b9cab', radome: '#c9ced1' },
       mig29: { pattern: 'blobs', top: ['#8494a0', '#69798a'], belly: '#9caab4', patchM: 4 },
       mirage2000: { pattern: 'blobs', top: ['#8996a0', '#6b7d8c'], belly: '#a3adb4', patchM: 5 },
@@ -125,11 +132,11 @@ const PAINTS: Partial<Record<NationId, Paint & { on?: Partial<Record<string, Pai
   nkorea: { pattern: 'blobs', top: ['#5d6b4e', '#7b7357'], belly: '#9fb2bd', patchM: 4 },
   china: {
     top: ['#77858f'], belly: '#8d9aa3',
-    on: { su30: { top: ['#6b7f90'], belly: '#8a9ba8', radome: '#3c4348' }, su35: { top: ['#6a7681'], belly: '#8494a0' }, su27: { top: ['#75889a'], belly: '#93a4b1', radome: '#5b666e' } },
+    on: { j10c: { top: ['#919da4'], belly: '#9ca7ad', radome: '#4a5054' }, su30: { top: ['#6b7f90'], belly: '#8a9ba8', radome: '#3c4348' }, su35: { top: ['#6a7681'], belly: '#8494a0' }, su27: { top: ['#75889a'], belly: '#93a4b1', radome: '#5b666e' } },
   },
   pakistan: {
     pattern: 'saddle', top: ['#6b757d', '#828c93'], belly: '#99a2a8', finCap: '#17563a',
-    on: { p3: { top: ['#8b9499'], belly: '#969ea3' }, a330mrtt: { top: ['#b9bfc2'], belly: '#aab1b5' }, awacs: { top: ['#8f989d'], belly: '#99a1a6' }, wingloong: { top: ['#9aa2a6'], belly: '#a2aaae' }, j10c: { pattern: 'saddle', top: ['#646f78', '#727e87'], belly: '#94a0a8', finCap: '#17563a' } },
+    on: { p3: { top: ['#8b9499'], belly: '#969ea3' }, a330mrtt: { top: ['#b9bfc2'], belly: '#aab1b5' }, awacs: { top: ['#8f989d'], belly: '#99a1a6' }, wingloong: { top: ['#9aa2a6'], belly: '#a2aaae' }, j10c: { pattern: 'saddle', top: ['#646f78', '#727e87'], belly: '#94a0a8', finCap: '#17563a' }, mirage2000: { pattern: 'blobs', top: ['#73808a', '#55626d'], belly: '#949fa6', patchM: 4.4, finCap: '#17563a' }, j35: { pattern: 'saddle', top: ['#59636b', '#6d777f'], belly: '#808a91', finCap: '#17563a' } },
   },
   japan: { top: ['#737e88'], belly: '#8b959d', on: { f15: { pattern: 'saddle', top: ['#6c7883', '#848f98'], belly: '#8f9aa2' }, e767: { top: ['#a3aaae'], belly: '#a3aaae' } } },
   skorea: { top: ['#737d85'], belly: '#8b949a', on: { f15: { top: ['#50575d'], belly: '#565d63' } } },
@@ -146,7 +153,7 @@ const PAINTS: Partial<Record<NationId, Paint & { on?: Partial<Record<string, Pai
 };
 
 const DECALS = 6;
-const COVERS = 7;
+const COVERS = 8;
 const GLSL = /* glsl */ `
   varying vec3 vLivPos;
   varying vec3 vLivNormal;
@@ -237,10 +244,10 @@ const PAINT_GLSL = /* glsl */ `
       // Tyres, pipes and the seat are no paint.
       livKeep = 1.0 - smoothstep(uLivForm.z * 0.6, uLivForm.z, livSoftLight);
       vec3 eye = (livP - uLivEye.xyz) / vec3(0.44, 0.65, 1.2);
-      livKeep = max(livKeep, uLivEye.w * (1.0 - smoothstep(0.8, 1.0, length(eye))));
-      livKeep = max(livKeep, smoothstep(-0.05, 0.05, livP.z - uLivNozzle.z) * (1.0 - smoothstep(uLivNozzle.w, uLivNozzle.w + 0.15, length(vec2(abs(livP.x) - uLivNozzle.x, livP.y - uLivNozzle.y)))));
+      livKeep = max(livKeep, step(livP.z, uLivEye.w) * (1.0 - smoothstep(0.8, 1.0, length(eye))));
       livKeep *= 1.0 - livCovered;
       livGrain = mix(livGrain, 1.0, livCovered);
+      livKeep = max(livKeep, smoothstep(-0.05, 0.05, livP.z - uLivNozzle.z) * (1.0 - smoothstep(uLivNozzle.w, uLivNozzle.w + 0.15, length(vec2(abs(livP.x) - uLivNozzle.x, livP.y - uLivNozzle.y)))));
       vec3 c = livScheme(livP);
       float up = livN.y + clamp((livP.y - uLivForm.w) * 1.4, -0.7, 0.7);
       c = mix(uLivBelly, c, smoothstep(-0.08, 0.04, up));
@@ -326,8 +333,8 @@ function paintUniforms(id: string, spots: Spots, nation: NationId, painted: bool
     uLivRadome: { value: vec4(linear(paint.radome ?? '#5d666c'), spots.radomeZ ?? -1e4) },
     uLivCap: { value: vec4(linear(paint.finCap ?? '#000000'), cap) },
     uLivForm: { value: new THREE.Vector4(paint.patchM ?? 3, spots.grain ?? 0.8, spots.dark ?? 0.02, (spots.number ?? spots.body ?? [0, 0])[1]) },
-    uLivEye: { value: jet ? new THREE.Vector4(...jet.cockpitEye, 1) : new THREE.Vector4() },
-    uLivNozzle: { value: pipe ? new THREE.Vector4(Math.abs(pipe.x), pipe.y, pipe.z - (spots.metal ?? 0.6), 0.34 * pipe.radiusScale + 0.35) : new THREE.Vector4(0, 0, 1e4, 0) },
+    uLivEye: { value: jet ? new THREE.Vector4(...jet.cockpitEye, spots.cabinEndZ ?? 1e4) : new THREE.Vector4(0, 0, 0, -1e4) },
+    uLivNozzle: { value: pipe ? new THREE.Vector4(Math.abs(pipe.x), pipe.y, pipe.z - (spots.metal ?? 0.6), spots.metalR ?? 0.34 * pipe.radiusScale + 0.35) : new THREE.Vector4(0, 0, 1e4, 0) },
     uLivCover: { value: cover },
     uLivCoverWay: { value: coverWay },
   };

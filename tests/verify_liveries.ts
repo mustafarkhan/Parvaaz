@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { PLAYABLE_AIRCRAFT } from '../src/aircraft/AircraftRegistry';
 import { dress, jetOfFile, liveryKind, LiveryTracker } from '../src/aircraft/Livery';
-import { flownBy, MEMBERS, NationId, nationOf, NATIONS } from '../src/aircraft/Nations';
+import { exportOf, flownBy, MEMBERS, NationId, nationOf, NATIONS } from '../src/aircraft/Nations';
 import { BLOCS } from '../src/combat/Blocs';
 import { AircraftId, BlocId } from '../src/types/sim';
 
@@ -46,6 +46,9 @@ const stray = helos.filter(([s, l]) => /\(/.test(l) && !NATIONS[nationOf(l, s)].
 check(stray.length === 0, 'So are the countries of the helicopters', stray.join() || helos.length);
 check(nationOf('MIG-29 FULCRUM', 'india', 'mig29') === 'india' && nationOf('X', 'pakistan', 'jf17') === 'pakistan' && nationOf('A-50EI PHALCON AWACS', 'india') === 'india', 'India and Pakistan fly under their own flags in their own war', 'MiG-29, JF-17, A-50EI');
 check(sides.every((s) => jetOfFile(BLOCS[s].deckJet)), 'The jets on the decks and the bases are recognised', sides.map((s) => jetOfFile(BLOCS[s].deckJet)).join());
+
+const buys: Array<[BlocId, AircraftId, string]> = [['pakistan', 'j35', 'J-35AE'], ['pakistan', 'mirage2000', 'MIRAGE 5'], ['india', 'su57', 'SU-57E']];
+check(buys.every(([s, id, name]) => BLOCS[s].roster.includes(id) && BLOCS[s].fighters.some((f) => f.glb === id && nationOf(f.label, s, id) === s) && exportOf(id, flownBy(s, id)[0])?.shortName === name && liveryKind(id, s as NationId) === 'painted'), 'Pakistan flies the J-35AE and the Mirage 5, India the Su-57E, in their own paint', buys.map((b) => b[2]).join());
 
 console.log('Paint');
 const jet = (): [THREE.Group, THREE.Mesh, THREE.Mesh] => {
