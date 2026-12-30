@@ -315,7 +315,7 @@ export class WarRoom {
     lines(BORDER, 'rgba(255, 240, 220, 0.85)', 1.6);
     lines(DISPUTED, 'rgba(255, 240, 220, 0.85)', 1.6, [2, 4]);
     write('INDIA', ...at(79, 20.6), 'rgba(255, 176, 102, 0.55)', 22, 700, 'center');
-    write('PAKISTAN', ...at(65.6, 28.4), 'rgba(111, 224, 160, 0.55)', 18, 700, 'center');
+    write('PAKISTAN', ...at(64.6, 27.9), 'rgba(111, 224, 160, 0.55)', 18, 700, 'center');
     write('ARABIAN SEA', ...at(65.4, 18.6), 'rgba(143, 216, 255, 0.4)', 14, 600, 'center');
 
     this.things = [];
@@ -401,7 +401,8 @@ export class WarRoom {
       const wide = ctx.measureText(n.title).width;
       const box = [[9 * dpr, 4 * dpr], [-9 * dpr - wide, 4 * dpr], [-wide / 2, 17 * dpr], [-wide / 2, -9 * dpr]]
         .map(([ox, oy]): [number, number, number, number] => [n.x + ox, n.y + oy - 9 * dpr, wide, 12 * dpr])
-        .find((q) => q[0] > 2 && q[0] + q[2] < w - 2 && !taken.some((t) => q[0] < t[0] + t[2] && t[0] < q[0] + q[2] && q[1] < t[1] + t[3] && t[1] < q[1] + q[3]) && !this.things.some((t) => (t.x !== n.x || t.y !== n.y) && t.x > q[0] - 3 * dpr && t.x < q[0] + q[2] + 3 * dpr && t.y > q[1] - 3 * dpr && t.y < q[1] + q[3] + 3 * dpr));
+        // A little air on both sides, or two names read as one.
+        .find((q) => q[0] > 2 && q[0] + q[2] < w - 2 && !taken.some((t) => q[0] < t[0] + t[2] + 8 * dpr && t[0] < q[0] + q[2] + 8 * dpr && q[1] < t[1] + t[3] && t[1] < q[1] + q[3]) && !this.things.some((t) => (t.x !== n.x || t.y !== n.y) && t.x > q[0] - 3 * dpr && t.x < q[0] + q[2] + 3 * dpr && t.y > q[1] - 3 * dpr && t.y < q[1] + q[3] + 3 * dpr));
       if (!box) continue;
       taken.push(box);
       write(n.title, box[0], box[1] + 9 * dpr, n.always ? '#ffffff' : 'rgba(238, 248, 255, 0.72)', 10, n.always ? 700 : 500);

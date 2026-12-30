@@ -711,19 +711,24 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           vec2 bump = groundRelief(flatLayer, tXZ, flatLayer > 4.5 ? grainM : 55.0).xy * (flatLayer > 5.5 ? 0.6 : 1.0) * (1.0 - cliff) * (uBiome == 1 ? 0.95 : 1.0);
           if (flatLayer > 5.5) grain = mix(vec3(1.0), grain, 0.7);
           // Farmland: each field its own crop, with rows, and a bank of rough grass between neighbours.
-          float farm = uBiome == 1 || uGround == 2 ? 0.0 : (1.0 - smoothstep(0.07, 0.15, length(landN.xz))) * (1.0 - woods) * (1.0 - mown) * (1.0 - snow) * (1.0 - smoothstep(5.0, 16.0, px0));
+          // On the warm plains the fields carry on into the distance, where the photo is too coarse to have edges.
+          float farOut = uBiome == 2 && uGround == 0 ? 2.2 : 1.0;
+          float farm = uBiome == 1 || uGround == 2 ? 0.0 : (1.0 - smoothstep(0.07, 0.15, length(landN.xz))) * (1.0 - woods) * (1.0 - mown) * (1.0 - snow) * (1.0 - smoothstep(5.0, 16.0, px0 / farOut));
           if (uBiome == 0) farm *= 1.0 - smoothstep(620.0, 900.0, tHC);
           if (uRoads) farm *= 1.0 - smoothstep(0.12, 0.4, texture2D(tRoads, uvLand).a);
           if (farm > 0.01) {
             vec3 crop = fieldsAt(tXZ);
             float lumHere = dot(land, vec3(0.2126, 0.7152, 0.0722)), kind = crop.x;
             vec3 tint = kind < 0.3 ? vec3(0.62, 1.12, 0.36) : kind < 0.5 ? vec3(0.92, 1.1, 0.42) : kind < 0.72 ? vec3(1.42, 1.02, 0.46) : kind < 0.87 ? vec3(1.02, 0.72, 0.45) : vec3(1.15, 0.98, 0.55);
+            // Sandy fields stay sandy, or the land would turn green in a ring around the jet.
+            float dry = farOut > 1.0 ? smoothstep(0.02, 0.3, (land.r - land.g) / max(land.r, 0.004)) : 0.0;
+            tint = mix(tint, vec3(1.2, 0.98, 0.6) * (0.78 + 0.5 * kind), 0.65 * dry);
             land = mix(land, lumHere * tint, 0.62 * farm);
             float rowM = kind < 0.5 ? 1.1 : kind < 0.72 ? 2.6 : 0.85;
             float rows = sin(crop.z / rowM * 6.2832) * (1.0 - smoothstep(0.2, 0.5, px0 / rowM));
             land *= 1.0 + farm * rows * (kind < 0.72 ? 0.2 : 0.28);
             float bank = 1.0 - smoothstep(0.7, 1.5 + px0, crop.y);
-            land = mix(land, lumHere * vec3(0.52, 0.72, 0.28), bank * farm * 0.75 * (1.0 - smoothstep(1.5, 6.0, px0)));
+            land = mix(land, lumHere * vec3(0.52, 0.72, 0.28), bank * farm * 0.75 * (1.0 - smoothstep(1.5, 6.0, px0 / farOut)));
           }
           if (uGround == 1 || uGround == 2) {
             // Fine sand and mud: only a little of the scanned grain, or its repeat shows from the air.
@@ -1365,6 +1370,16 @@ export function keepCloudsOffNearObjects(aerialPerspectiveShader: string): strin
     .replace(haze, 'radiance = radiance + inscatter * uDaylight;')
     .split(overlaid).join('outputColor.rgb = outputColor.rgb * (1.0 - overlay.a) + overlay.rgb * uDaylight * (1.0 + uFlash);')
     .replace(skyDone, `${skyDone}
+    // Just above the horizon the light has crossed hundreds of kilometres of air, and the sky model turns it pink.
+    // With the sun well up that strip should be pale haze like the far land below it. Dawn and dusk keep their colour.
+    {
+      float eyeR = length(vCameraPosition);
+      vec3 eyeUp = vCameraPosition / eyeR;
+      float rim = -sqrt(max(0.0, 1.0 - pow(min(1.0, ATMOSPHERE.bottom_radius / eyeR), 2.0)));
+      float low = 1.0 - smoothstep(0.0, 0.09, dot(rayDirection, eyeUp) - rim);
+      float lit = dot(outputColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+      outputColor.rgb = mix(outputColor.rgb, lit * vec3(0.96, 1.005, 1.07), low * smoothstep(0.12, 0.3, dot(sunDirection, eyeUp)));
+    }
     // At night the sun's disc stands in for the moon.
     outputColor.rgb = uNight > 0.5 ? min(moonTint(outputColor.rgb * uDaylight, 1.0), vec3(0.28)) + stars(rayDirection, vCameraPosition) : outputColor.rgb;
     if (uSpace > 0.0) outputColor.rgb += stars(rayDirection, vCameraPosition) * uSpace * 2.2;
