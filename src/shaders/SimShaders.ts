@@ -144,6 +144,8 @@ export interface TerrainUniforms {
   uBiome: { value: number };
   /** What open ground is made of: 0 as the biome has it, 1 drifting sand, 2 tidal mud and salt. */
   uGround: { value: number };
+  /** The same choice as uBiome, for the water. */
+  uSeaBiome: { value: number };
   uWaterLevel: { value: number };
   uSunDir: { value: THREE.Vector3 };
   uViewMatrix: { value: THREE.Matrix4 };
@@ -332,7 +334,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
         if (uReal) {
           hC = hX = hZ = realElevation(worldXZ);
           // Far away, creeks are narrower than this grid. Bridge them here and cut them out again pixel by pixel.
-          if (uGround == 2 && hC > uWaterLevel - 14.0) hC = hX = hZ = max(hC, uWaterLevel + 0.8);
+          if (uGround >= 2 && hC > uWaterLevel - 14.0) hC = hX = hZ = max(hC, uWaterLevel + 0.8);
         } else {
           hC = sampleBiomeElevation(uBiome, worldXZ, 6);
           hX = sampleBiomeElevation(uBiome, worldXZ + vec2(vEps, 0.0), 6);
@@ -551,7 +553,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
 
         // Sea bed never shows, and at long range it would flicker through the water surface.
         if (uReal && tHC < uWaterLevel - 0.6) discard;
-        if (uReal && uGround == 2 && tHC < uWaterLevel + 6.0) {
+        if (uReal && uGround >= 2 && tHC < uWaterLevel + 6.0) {
           tHC = realElevation(tXZ);
           if (tHC < uWaterLevel) discard;
         }
@@ -630,7 +632,9 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           // Satellite colour carries the scene; close to the ground, tiled textures add the grain it lacks.
           vec3 land = texture2D(tLand, uvLand).rgb;
           // Where the photo shows sea but the elevation says land, grow scrub instead of dark water.
-          if (uBiome == 2) land = mix(land, uGround == 2 ? vec3(0.12, 0.1, 0.068) : vec3(0.075, 0.088, 0.036), smoothstep(-0.004, 0.006, land.b - land.g));
+          // In a great city the same colours are roofs and concrete, and only the dark ones are ponds and rivers.
+          if (uGround == 3) land = mix(land, max(land.r, land.g) * vec3(1.0, 0.95, 0.84), smoothstep(-0.004, 0.006, land.b - land.g) * smoothstep(0.03, 0.06, land.g));
+          else if (uBiome == 2) land = mix(land, uGround == 2 ? vec3(0.12, 0.1, 0.068) : vec3(0.075, 0.088, 0.036), smoothstep(-0.004, 0.006, land.b - land.g));
           // The photo of the Thar has a few lakes in one corner, and past the edge of the map they repeat as a ring of
           // blue patches. They become dry sand.
           vec2 corner = 1.0 - abs(mod(uvLand, 2.0) - 1.0);
@@ -716,7 +720,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
             float bank = 1.0 - smoothstep(0.7, 1.5 + px0, crop.y);
             land = mix(land, lumHere * vec3(0.52, 0.72, 0.28), bank * farm * 0.75 * (1.0 - smoothstep(1.5, 6.0, px0)));
           }
-          if (uGround > 0) {
+          if (uGround == 1 || uGround == 2) {
             // Fine sand and mud: only a little of the scanned grain, or its repeat shows from the air.
             float keep = uGround == 1 ? mix(0.22, 0.75, vNear) : mix(0.3, 0.6, vNear);
             grain = mix(vec3(1.0), grain, max(keep, snow));
@@ -819,6 +823,8 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
             land = mix(land, vec3(0.3, 0.275, 0.235), salt * 0.45 * (1.0 - woods) * (1.0 - green) * (1.0 - mown));
           }
           float shore = uBiome == 2 && uGround == 0 ? 1.0 - smoothstep(uWaterLevel + 1.0, uWaterLevel + 7.0, tHC) : 0.0;
+          // A city runs down to its sea walls, with only a narrow strip of sand.
+          if (uGround == 3) shore = 0.7 * (1.0 - smoothstep(uWaterLevel + 1.2, uWaterLevel + 2.6, tHC));
           land = mix(land, vec3(0.40, 0.35, 0.25) * mix(0.8, 1.15, rockCol.r), shore);
           if (uRoads && px1 < 40.0 && mown < 0.5) {
             vec4 road = roadsAt(tXZ, max(px1, 0.05));
@@ -835,7 +841,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           }
           baseLit = land * 1.3 * mix(1.0, 0.75, wetRim);
         }
-        diffuseColor.rgb = mix(baseLit, vec3(0.88, 0.94, 0.98), uReal && (uBiome != 2 || uGround == 2) ? 0.0 : clamp(surfFoam * 0.65, 0.0, 0.7));
+        diffuseColor.rgb = mix(baseLit, vec3(0.88, 0.94, 0.98), uReal && (uBiome != 2 || uGround >= 2) ? 0.0 : clamp(surfFoam * 0.65, 0.0, 0.7));
         tRough = mix(tRough, 0.18, wetRim * 0.75);
         // Rain darkens the ground, and puddles shine on the flat.
         diffuseColor.rgb *= 1.0 - 0.3 * uWet;
@@ -898,7 +904,7 @@ export function createPbrWaterMaterial(uTime: { value: number }, terrain: Terrai
       uTime,
       uViewMatrix: terrain.uViewMatrix,
       uWaterLevel: terrain.uWaterLevel,
-      uBiome: terrain.uBiome,
+      uBiome: terrain.uSeaBiome,
       uGround: terrain.uGround,
       tNormal: terrain.tNormal,
       tHeight: terrain.tHeight,
@@ -1023,8 +1029,8 @@ export function createPbrWaterMaterial(uTime: { value: number }, terrain: Terrai
         }
         float shallow = exp(-seaDepth * 0.16);
         // Rivers of the delta carry silt, which hides the bottom and dulls the blue.
-        vec3 deepCol = uGround == 2 ? vec3(0.008, 0.026, 0.028) : uBiome == 2 ? vec3(0.0035, 0.0165, 0.0255) : vec3(0.008, 0.024, 0.024);
-        vec3 shoalCol = uGround == 2 ? vec3(0.062, 0.098, 0.078) : uBiome == 2 ? vec3(0.045, 0.19, 0.17) : vec3(0.05, 0.085, 0.06);
+        vec3 deepCol = uGround >= 2 ? vec3(0.008, 0.026, 0.028) : uBiome == 2 ? vec3(0.0035, 0.0165, 0.0255) : vec3(0.008, 0.024, 0.024);
+        vec3 shoalCol = uGround >= 2 ? vec3(0.062, 0.098, 0.078) : uBiome == 2 ? vec3(0.045, 0.19, 0.17) : vec3(0.05, 0.085, 0.06);
         vec3 seaCol = mix(deepCol, shoalCol, shallow);
         // Light shining through the crests.
         seaCol += vec3(0.004, 0.026, 0.024) * clamp(wave.x * 0.6 + 0.1, 0.0, 1.0) * (1.0 - smoothstep(0.25, 2.5, wPx));

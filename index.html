@@ -73,12 +73,12 @@
         <section class="war-map-box">
           <canvas id="war-map"></canvas>
           <div class="war-legend">
-            <span>▲ AIR BASE</span><span>□ NAVAL PORT</span><span>○ LAUNCH SITE</span><span>● CAPITAL</span><span>··· LINE OF CONTROL</span>
+            <span>▲ AIR BASE</span><span>□ NAVAL PORT</span><span>○ LAUNCH SITE</span><span>◎ FRONT</span><span>··· LINE OF CONTROL</span>
           </div>
-          <p class="war-note">A fictional war. Borders follow Natural Earth, which shows who runs a place today and takes no side in any claim.</p>
+          <p class="war-note">A fictional war. Borders follow Natural Earth, which shows who runs a place today and takes no side in any claim. The forward strips near the great cities are made up.</p>
         </section>
         <section class="war-list">
-          <div class="blade-header">MISSIONS</div>
+          <div class="blade-header">CAMPAIGNS</div>
           <div id="war-missions"></div>
           <button id="war-brief" class="ac-sortie-btn"><span>GO TO THE BRIEFING</span></button>
           <div class="war-foot">
@@ -224,6 +224,13 @@
       </div>
     </div>
 
+    <script>
+      // The sky's light is worked out in the browser's idle time. A busy graphics card leaves none, and the sky would stay black.
+      if (window.requestIdleCallback) {
+        const whenIdle = window.requestIdleCallback.bind(window);
+        window.requestIdleCallback = (run, options) => whenIdle(run, { timeout: 30, ...options });
+      }
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

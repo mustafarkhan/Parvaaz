@@ -61,7 +61,7 @@ const NAMES: Record<BlocId, Record<StrikeId, string>> = {
   india: { cruise: 'BRAHMOS', ballistic: 'PRALAY', buster: 'SU-30MKI WITH RAMPAGE', antiship: 'BRAHMOS', longsam: 'S-400 40N6', asat: 'SHAKTI PDV MK II', tactical: 'PRITHVI-II NUCLEAR', strategic: 'AGNI-V', subcruise: 'NIRBHAY SLCM', torpedo: 'VARUNASTRA', sealaunch: 'K-4', satlaunch: 'SSLV' },
   // Pakistan has shown no weapon against satellites and no ballistic missile on a submarine. The game gives it both, so that
   // the two sides can fight in every domain.
-  pakistan: { cruise: 'BABUR', ballistic: 'FATAH-II', buster: 'JF-17 WITH REK', antiship: 'HARBAH', longsam: 'HQ-9BE', asat: 'SPACE INTERCEPTOR', tactical: 'NASR', strategic: 'SHAHEEN-III', subcruise: 'BABUR-3', torpedo: 'DM2A4 SEAHAKE', sealaunch: 'SEA-BASED SHAHEEN', satlaunch: 'KUAIZHOU-1A' },
+  pakistan: { cruise: 'FATAH-3', ballistic: 'FATAH-II', buster: 'JF-17 WITH REK', antiship: 'HARBAH', longsam: 'HQ-9BE', asat: 'SPACE INTERCEPTOR', tactical: 'NASR', strategic: 'SHAHEEN-III', subcruise: 'BABUR-3', torpedo: 'DM2A4 SEAHAKE', sealaunch: 'SEA-BASED SHAHEEN', satlaunch: 'KUAIZHOU-1A' },
 };
 const BOMBERS: Record<BlocId, AircraftId> = { nato: 'b2', china_pak: 'h20', russia: 'tu160', world: 'f15', india: 'su30', pakistan: 'jf17' };
 /** The bodies used for ballistic missiles in flight, by a word their model list knows. */
@@ -74,7 +74,8 @@ const FLYER: Record<BlocId, Partial<Record<StrikeId, MissileShape>>> = {
   russia: { antiship: 'brahmos' },
   world: { cruise: 'tomahawk' },
   india: { cruise: 'brahmos', antiship: 'brahmos' },
-  pakistan: {},
+  // The Fatah-3 is a ramjet of the same size and speed.
+  pakistan: { cruise: 'brahmos' },
 };
 
 /** Seconds until a cruise missile has its full speed. */
