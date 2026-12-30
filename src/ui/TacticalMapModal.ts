@@ -1,4 +1,5 @@
 import { PLAYABLE_AIRCRAFT } from '../aircraft/AircraftRegistry';
+import { NATIONS, NationId } from '../aircraft/Nations';
 import { DIFFICULTIES, DifficultyId } from '../combat/Difficulty';
 import { MISSION_SCENARIOS, TacticalDirector } from '../combat/TacticalDirector';
 import {
@@ -37,6 +38,7 @@ export class TacticalMapModal {
   private land: TheaterId = 'alpine';
 
   public onSelectAircraft?: (id: AircraftId) => void;
+  public onSelectNation?: (nation: NationId) => void;
   public onSelectLoadoutSlot?: (slot: 1 | 2 | 3 | 4, code: MunitionCode) => void;
   public onApplyLoadoutPreset?: (selection: CustomLoadoutSelection) => void;
   public onSelectTheater?: (id: TheaterId) => void;
@@ -102,6 +104,11 @@ export class TacticalMapModal {
       return [id, w.label, w.summary];
     });
     this.fillPills('weather-pills', 'ac-pill', items, weather, (id) => this.onSelectConditions?.(this.time, id as WeatherId, this.season));
+  }
+
+  /** The countries of the chosen side that fly this jet. */
+  public showNations(nations: NationId[], active: NationId): void {
+    this.fillPills('nation-pills', 'ac-pill', nations.map((id) => [id, NATIONS[id].name.toUpperCase(), `Fly in the colours of ${NATIONS[id].name}`]), active, (id) => this.onSelectNation?.(id as NationId));
   }
 
   /** `forced` when the mission itself begins on the ground. */

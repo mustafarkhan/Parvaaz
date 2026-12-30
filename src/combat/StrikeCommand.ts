@@ -447,6 +447,7 @@ export class StrikeCommand {
       for (let s = 0; s <= 1; s += 0.05) top = Math.max(top, this.ground(THREE.MathUtils.lerp(start.x, to.x, s), THREE.MathUtils.lerp(start.z, to.z, s)));
       start.y = top + 4200;
       const mesh = this.d.jetMesh(BOMBERS[this.d.side]);
+      mesh.userData.jet = BOMBERS[this.d.side];
       mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir);
       this.d.group.add(mesh);
       r.carrier = { mesh, pos: start.clone(), dir, released: false };

@@ -3,6 +3,8 @@ import { daylight, makeHudGlass } from '../world/Conditions';
 import { createPropellerDiscs } from './Propellers';
 import { drawAfterSky } from '../shaders/GlowPass';
 import { addAirframeDetail } from './AirframeDetail';
+import { dress } from './Livery';
+import type { NationId } from './Nations';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { TacticalDirector } from '../combat/TacticalDirector';
 import { createCanopyGlass, createPlume, createPlumeMaterial, WingTrail } from './JetEffects';
@@ -14,6 +16,7 @@ import { createLandingGear } from './LandingGear';
 
 interface LoadedJetEntry {
   group: THREE.Group;
+  model: THREE.Object3D;
   landingOn: THREE.Object3D[];
   landingOff: THREE.Object3D[];
   canopyMeshes: THREE.Mesh[];
@@ -66,6 +69,7 @@ export class F22Model {
   public readonly cockpitRig = new CockpitRig3D();
   public currentSpec: PlayableAircraftSpec = PLAYABLE_AIRCRAFT.f22;
   public gearDeployed = false;
+  private nation: NationId = 'usa';
 
   private nozzlePivots: THREE.Group[] = [];
   private jetCache = new Map<AircraftId, LoadedJetEntry>();
@@ -103,7 +107,8 @@ export class F22Model {
     this.setAircraft('f22');
   }
 
-  public setAircraft(id: AircraftId): PlayableAircraftSpec {
+  public setAircraft(id: AircraftId, nation: NationId = this.nation): PlayableAircraftSpec {
+    this.nation = nation;
     const spec = PLAYABLE_AIRCRAFT[id];
     this.currentSpec = spec;
     this.cockpitRig.applyAircraftSpec(spec);
@@ -246,6 +251,7 @@ export class F22Model {
           tip,
           gearHeightM,
           group: wrapper,
+          model,
           landingOn,
           landingOff,
           canopyMeshes,
@@ -270,6 +276,7 @@ export class F22Model {
 
   private mountEntry(entry: LoadedJetEntry): void {
     this.placeWingTips(entry.tip);
+    dress(entry.model, this.currentSpec.id, this.nation);
     this.airframeHolder.clear();
     this.airframeHolder.add(entry.group);
     this.activeEntry = entry;

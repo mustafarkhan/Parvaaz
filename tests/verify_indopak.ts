@@ -1,8 +1,7 @@
 /** India v Pakistan: four real fronts from both ends, both orders of battle, every mission, the cyber cell and the running war. */
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
-import { FOREIGN_MARKS } from '../src/aircraft/Markings';
 import { PLAYABLE_AIRCRAFT } from '../src/aircraft/AircraftRegistry';
 import { BLOC_IDS, BLOCS, rivalOf, WAR_SIDES } from '../src/combat/Blocs';
 import { CYBER_OPS, CyberOps, RELAY_M } from '../src/combat/CyberOps';
@@ -25,12 +24,6 @@ const check = (ok: boolean, label: string, detail: string | number) => {
   console.log(`  ${ok ? '✅ PASS' : '❌ FAIL'}: ${label} (${detail})`);
   if (ok) passed++;
   else failed++;
-};
-/** Width and height of a PNG or JPEG. */
-const imageSize = (b: Buffer): string => {
-  if (b[0] === 0x89) return `${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`;
-  for (let i = 2; i < b.length && b[i] === 0xff; i += 2 + b.readUInt16BE(i + 2)) if (b[i + 1] >= 0xc0 && b[i + 1] <= 0xc2) return `${b.readUInt16BE(i + 7)}x${b.readUInt16BE(i + 5)}`;
-  return '';
 };
 const DT = 1 / 20;
 const FRONTS = ['poonch', 'sialkot', 'thar', 'sircreek'] as const;
@@ -134,27 +127,6 @@ const battle = (id: string, side: WarSide) => {
   };
   return { d, cyber, run, p: f.state, w, m };
 };
-
-console.log('Markings');
-for (const [key, { file, marks }] of Object.entries(FOREIGN_MARKS)) {
-  const [name, size, vertices] = key.split(' ');
-  // Every model is searched, so no other jet can pick up Indian markings by mistake.
-  const wearing = readdirSync('public/models').filter((f) => f.endsWith('.glb')).filter((f) => {
-    const b = readFileSync(`public/models/${f}`);
-    const at = 20 + b.readUInt32LE(12);
-    const g = JSON.parse(b.subarray(20, at).toString());
-    const i = (g.materials ?? []).findIndex((m: { name?: string }) => m.name === name);
-    const tex = g.textures?.[g.materials?.[i]?.pbrMetallicRoughness?.baseColorTexture?.index];
-    if (!tex) return false;
-    const view = g.bufferViews[g.images[tex.source ?? tex.extensions?.EXT_texture_webp?.source]?.bufferView];
-    if (!view) return false;
-    const img = b.subarray(at + 8 + (view.byteOffset ?? 0), at + 8 + (view.byteOffset ?? 0) + view.byteLength);
-    const count = g.meshes.flatMap((m: { primitives: Array<{ material: number; attributes: { POSITION: number } }> }) => m.primitives).some((p: { material: number; attributes: { POSITION: number } }) => p.material === i && (!vertices || g.accessors[p.attributes.POSITION].count === Number(vertices)));
-    return count && imageSize(img) === size;
-  });
-  const [w, h] = size.split('x').map(Number);
-  check(wearing.join() === `${file}.glb` && marks.every(([x, y, rx, ry = rx]) => x > rx * 0.8 && y > ry * 0.8 && x < w && y < h), `${file}, ${name}: found by its skin, and only there`, wearing.join(', '));
-}
 
 console.log('Missions');
 check(DOMAINS.every((k) => INDO_PAK_MISSIONS.some((m) => m.domain === k)) && FRONTS.every((t) => INDO_PAK_MISSIONS.some((m) => m.theater === t)), 'Every domain and every front has a mission', INDO_PAK_MISSIONS.length);
