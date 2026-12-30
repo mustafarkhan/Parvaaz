@@ -330,6 +330,10 @@ kbd {
   margin: 6px 0;
 }
 
+.nation-row.hidden {
+  display: none;
+}
+
 .nation-row .pill-row {
   flex-wrap: wrap;
 }
