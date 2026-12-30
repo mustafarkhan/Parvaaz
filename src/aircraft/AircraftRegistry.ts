@@ -1739,7 +1739,7 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     roleTag: 'DELTA STRIKE FIGHTER',
     description:
       'The delta-winged strike fighter that Pakistan has flown since the 1970s and rebuilt under Project ROSE. Fast and steady at low level, but it loses speed quickly in a turn, so strike once and leave.',
-    glbUrl: '/models/mirage-5.glb',
+    glbUrl: '/models/mirage-5.glb?v=2',
     scale: 1,
     isMeterNativeGlb: true,
     zOffset: 0,

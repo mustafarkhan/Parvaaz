@@ -415,6 +415,11 @@ window.bake = async (url, cfg) => {
       if (cfg.weld) { g.deleteAttribute('normal'); g = mergeVertices(g, 1e-3); }
       g = simplify(g, cfg.thin, cfg.weld);
     }
+    // `snap` closes slots around flaps and rudders: corners at the first point, on either side of the jet, move to the second.
+    for (const [x, y, z, x1, y1, z1] of cfg.snap ?? []) {
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) if (Math.hypot(Math.abs(p.getX(i)) - x, p.getY(i) - y, p.getZ(i) - z) < 0.004) p.setXYZ(i, Math.sign(p.getX(i)) * x1, y1, z1);
+    }
     tris += g.index.count / 3;
     const mesh = new THREE.Mesh(g, mat); mesh.name = mat.name; out.add(mesh);
     if (spin >= 0) { const h = hubs[spin]; g.translate(-h.x, -h.y, -h.z); mesh.position.copy(h); mesh.name = 'rotor_' + spins[spin].name + '_' + mat.name; }
