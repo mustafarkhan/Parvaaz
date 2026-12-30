@@ -61,6 +61,12 @@ for (const id of FRONTS) {
     if (w.layout.distanceM < 42000) bad.push(`${side}: too close`);
     if (w.layout.sites.length !== 6) bad.push(`${side}: ${w.layout.sites.length} sites`);
     for (const s of [w.layout.homeBase, w.layout.enemyBase, ...w.layout.sites]) if (w.ground(s.x, s.z) <= water + 2) bad.push(`${side}: wet ground`);
+    // No airstrip on a cut-off ridge top: just outside the levelled ground the land must not fall away.
+    const b = w.layout.homeBase;
+    const [fx, fz] = [Math.sin((b.headingDeg * Math.PI) / 180), -Math.cos((b.headingDeg * Math.PI) / 180)];
+    let drop = 0;
+    for (let s = -1400; s <= 1400; s += 140) for (const o of [-560, 560]) drop = Math.max(drop, b.groundM - w.ground(b.x + fx * s - fz * o, b.z + fz * s + fx * o));
+    if (drop > 320) bad.push(`${side}: ${Math.round(drop)} m drop beside the runway`);
   }
   check(!bad.length, `${id}: bases far apart, six targets, all on dry land`, bad.join('; ') || `${(india.layout.distanceM / 1000).toFixed(0)} km`);
   if (ON_THE_LINE.includes(id)) {
