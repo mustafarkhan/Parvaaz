@@ -1,5 +1,5 @@
 import { StructureType, TheaterId, WarTheaterId } from '../types/sim';
-import { BaseSite, findBaseSite } from './BaseSite';
+import { BaseSite, findBaseSite, valleySite } from './BaseSite';
 import { REAL_TERRAIN_SAMPLES, REAL_TERRAIN_SIZE_M } from './TerrainGrid';
 
 /** Something worth a strike of its own, away from the enemy's air base. */
@@ -33,10 +33,13 @@ export interface BattleLayout {
 
 type Height = (x: number, z: number) => number;
 
+/** Where to look for level ground, or with a take-off direction the exact place of the runway. */
+type Place = [x: number, z: number, headingDeg?: number];
+
 interface Region {
-  home: [number, number];
+  home: Place;
   homeName: string;
-  enemy: [number, number];
+  enemy: Place;
   enemyName: string;
   carrier: [number, number] | null;
   enemyDepthM: number;
@@ -55,8 +58,8 @@ const REGIONS: Record<TheaterId, Region> = {
   sialkot: { home: [22300, -8570], homeName: 'JAMMU FIELD', enemy: [-22100, 8500], enemyName: 'SIALKOT FIELD', carrier: null, enemyDepthM: 15000 },
   thar: { home: [20000, 15000], homeName: 'LONGEWALA FIELD', enemy: [-24000, -21500], enemyName: 'RETI FIELD', carrier: null, enemyDepthM: 15000 },
   sircreek: { home: [25500, 8000], homeName: 'KORI CREEK BASE', enemy: [-21000, -26500], enemyName: 'INDUS DELTA BASE', carrier: [2000, 26000], enemyDepthM: 23000, otherStation: { at: [-21000, -2000], enemyDepthM: 35000 } },
-  // Srinagar's own airfield, and Haveli across the Line of Control.
-  kashmir: { home: [28000, -1500], homeName: 'SRINAGAR AIR BASE', enemy: [-27000, 6000], enemyName: 'HAVELI STRIP', carrier: null, enemyDepthM: 15000 },
+  // Srinagar's own airfield, and Haveli across the Line of Control. That side is all ridges, so its strip lies in a valley chosen by hand.
+  kashmir: { home: [28000, -1500], homeName: 'SRINAGAR AIR BASE', enemy: [-22100, 4500, 230], enemyName: 'HAVELI STRIP', carrier: null, enemyDepthM: 15000 },
   kargil: { home: [19000, 4000], homeName: 'KARGIL AIRFIELD', enemy: [-14000, -25500], enemyName: 'OLDING STRIP', carrier: null, enemyDepthM: 15000 },
   lahore: { home: [18700, -12200], homeName: 'AMRITSAR AIRFIELD', enemy: [-18600, 8700], enemyName: 'LAHORE AIRFIELD', carrier: null, enemyDepthM: 15000 },
   // Around the capitals and on the other side's coast an attacker needs ground to start from. Those forward strips are made up.
@@ -84,8 +87,9 @@ const SITE_TYPES: StructureType[] = ['command', 'power', 'refinery', 'silo', 'up
 
 export function battleLayout(id: TheaterId, height: Height, waterLevelM: number, swapped = false): BattleLayout {
   const r = swapped ? fromOtherSide(REGIONS[id]) : REGIONS[id];
-  const homeBase = findBaseSite(height, waterLevelM, r.home, SEARCH_M);
-  const enemyBase = findBaseSite(height, waterLevelM, r.enemy, SEARCH_M);
+  const site = ([x, z, headingDeg]: Place): BaseSite => (headingDeg === undefined ? findBaseSite(height, waterLevelM, [x, z], SEARCH_M) : valleySite(height, x, z, headingDeg));
+  const homeBase = site(r.home);
+  const enemyBase = site(r.enemy);
   const carrier = r.carrier ? { x: r.carrier[0], z: r.carrier[1] } : null;
   const home = carrier ?? (r.station ? { x: r.station[0], z: r.station[1] } : null) ?? { x: homeBase.x, z: homeBase.z };
   const dx = enemyBase.x - home.x;

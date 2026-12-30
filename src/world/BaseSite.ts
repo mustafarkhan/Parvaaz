@@ -1,7 +1,7 @@
 export interface BaseSite {
   x: number;
   z: number;
-  /** Height of the highest ground under the runway. */
+  /** Height of the runway. */
   groundM: number;
   /** Take-off direction, over the lower ground. */
   headingDeg: number;
@@ -20,6 +20,34 @@ export function findBaseSite(height: (x: number, z: number) => number, waterLeve
     search(height, waterLevelM, 160, centre, reachM) ??
     search(height, waterLevelM, 160, centre, reachM * 3) ?? { x, z, groundM: height(x, z), headingDeg: 0, aheadDeg: 0, behindDeg: 0 }
   );
+}
+
+/** How steeply, in degrees, the land climbs above a runway of this height in one direction. */
+function rise(height: (x: number, z: number) => number, x: number, z: number, deg: number, groundM: number): number {
+  const fx = Math.sin(deg * DEG);
+  const fz = -Math.cos(deg * DEG);
+  let worst = 0;
+  for (let d = 900; d <= 8000; d += 150) {
+    for (const side of [-70, 0, 70]) worst = Math.max(worst, (height(x + fx * d - fz * side, z + fz * d + fx * side) + 25 - groundM) / (d - 500));
+  }
+  return Math.atan(worst) / DEG;
+}
+
+/** An airstrip at a chosen place in steep country. It is dug in half way, so neither side of it is a cliff. */
+export function valleySite(height: (x: number, z: number) => number, x: number, z: number, headingDeg: number): BaseSite {
+  const fx = Math.sin(headingDeg * DEG);
+  const fz = -Math.cos(headingDeg * DEG);
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let s = -1080; s <= 1080; s += 120) {
+    for (let side = -240; side <= 240; side += 60) {
+      const y = height(x + fx * s - fz * side, z + fz * s + fx * side);
+      lo = Math.min(lo, y);
+      hi = Math.max(hi, y);
+    }
+  }
+  const groundM = (lo + hi) / 2;
+  return { x, z, groundM, headingDeg, aheadDeg: rise(height, x, z, headingDeg, groundM), behindDeg: rise(height, x, z, headingDeg + 180, groundM) };
 }
 
 function search(height: (x: number, z: number) => number, waterLevelM: number, unevenM: number, [cx, cz]: [number, number], reachM: number): BaseSite | null {
@@ -42,18 +70,8 @@ function search(height: (x: number, z: number) => number, waterLevelM: number, u
         if (lo <= waterLevelM + 4 || hi - lo >= unevenM) continue;
         const rough = (hi - lo) / 10 + (Math.hypot(x - cx, z - cz) / 1000) * 0.25;
         if (rough >= bestScore) continue;
-        const rise = (dir: number): number => {
-          let worst = 0;
-          for (let d = 900; d <= 8000; d += 150) {
-            for (const side of [-70, 0, 70]) {
-              const y = height(x + fx * dir * d - fz * side, z + fz * dir * d + fx * side);
-              worst = Math.max(worst, (y + 25 - hi) / (d - 500));
-            }
-          }
-          return Math.atan(worst) / DEG;
-        };
-        const a = rise(1);
-        const b = rise(-1);
+        const a = rise(height, x, z, deg, hi);
+        const b = rise(height, x, z, deg + 180, hi);
         const score = rough + Math.max(0, Math.max(a, b) - 3) * 1.5 + Math.max(0, Math.min(a, b) - 3) * 4;
         if (score >= bestScore) continue;
         bestScore = score;
