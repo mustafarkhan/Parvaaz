@@ -470,7 +470,7 @@ class AlpineRaptorEngine {
     // Everything stands on the ground, so without it there is nothing to set up yet.
     if (!this.world.hasGround(theaterId)) {
       const mine = this.sortieSeq;
-      showLoading(`Loading ${THEATERS[theaterId].name.split('//').pop()!.trim().toLowerCase()}`, 0.35);
+      showLoading(`Loading ${THEATERS[theaterId].name.split('//').pop()!.trim()}`, 0.35);
       // Opening the sound takes a second on some computers. Nothing else can happen now anyway.
       setTimeout(() => this.sound.prepare(), 50);
       void this.world.prepareTheater(theaterId).then(() => {
@@ -1022,7 +1022,7 @@ class AlpineRaptorEngine {
   }
 
   private pixelRatio(): number {
-    return Math.max(0.55, Math.min(window.devicePixelRatio || 1, this.maxDpr) * this.sharpness);
+    return Math.max(0.62, Math.min(window.devicePixelRatio || 1, this.maxDpr) * this.sharpness);
   }
 
   private onResize(): void {
