@@ -327,7 +327,7 @@ kbd {
   display: flex;
   align-items: baseline;
   gap: 4px;
-  margin-top: 6px;
+  margin: 6px 0;
 }
 
 .nation-row .pill-row {

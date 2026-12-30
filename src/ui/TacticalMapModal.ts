@@ -108,6 +108,7 @@ export class TacticalMapModal {
 
   /** The countries of the chosen side that fly this jet. */
   public showNations(nations: NationId[], active: NationId): void {
+    document.getElementById('nation-row')!.classList.toggle('hidden', nations.length < 2);
     this.fillPills('nation-pills', 'ac-pill', nations.map((id) => [id, NATIONS[id].name.toUpperCase(), `Fly in the colours of ${NATIONS[id].name}`]), active, (id) => this.onSelectNation?.(id as NationId));
   }
 

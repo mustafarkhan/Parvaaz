@@ -24,6 +24,10 @@ interface Spots {
   grain?: number;
   /** Below this brightness a part is no paint, such as a tyre. */
   dark?: number;
+  /** The model's own finish is so glossy that colours drown in the sky; paint over it is matt. */
+  matt?: boolean;
+  /** Material of a canopy that is no glass in the file. */
+  canopy?: string;
 }
 type Spot = [z: number, y: number, size: number];
 
@@ -34,7 +38,7 @@ const JETS: Partial<Record<AircraftId, Spots>> = {
   su35: { wing: [5.66, 4.18, 0.44], fin: [6.16, 2.1, 0.39], serial: [5.97, 1.08, 0.15], number: [-6.02, 0.69, 0.22], cover: [['top', 4.18, 5.66, 0.53, 0.53], ['side', -6.02, 0.69, 0.87, 0.48], ['side', 6.31, 2, 0.58, 0.58]], radomeZ: -8.15, metal: 4.2, grain: 0.3 },
   f15: { wing: [4.93, 3.41, 0.39], body: [-4.01, -0.32, 0.3], fin: [7.44, 2.38, 0.32], serial: [7.14, 1.35, 0.17], number: [-7.44, -0.32, 0.13], cover: [['top', 3.41, 4.93, 0.47, 0.47], ['side', 7.36, 1.95, 1.8, 1.46]], metal: 2.0 },
   f16: { wing: [3.61, 2.63, 0.31], body: [4.21, 0.22, 0.21], fin: [6.55, 2.31, 0.24], serial: [5.93, 1.56, 0.12], number: [-4.85, -0.02, 0.1], cover: [['top', 2.63, 3.61, 0.38, 0.41], ['top', 4.32, 0.58, 0.34, 0.27], ['side', 4.32, 0.22, 0.41, 0.24], ['side', 6.21, 2.04, 0.96, 0.69]], radomeZ: -5.54, metal: 1.2 },
-  su30: { wing: [5.23, 4.28, 0.43], fin: [6.08, 2.24, 0.38], serial: [5.7, 1.24, 0.14], number: [-6.7, -0.42, 0.17], cover: [['top', 4.28, 5.23, 0.52, 0.52], ['side', 6.18, 2.28, 0.57, 0.57]], radomeZ: -7.99, metal: 1.9, grain: 0.35 },
+  su30: { wing: [5.23, 4.28, 0.43], fin: [6.08, 2.24, 0.38], serial: [5.7, 1.24, 0.14], number: [-6.7, -0.42, 0.17], cover: [['top', 4.28, 5.23, 0.52, 0.52], ['side', 6.18, 2.28, 0.57, 0.57]], radomeZ: -7.99, metal: 1.9, grain: 0.35, matt: true, canopy: 'skin_1' },
   su27: { wing: [5.46, 4.75, 0.43], fin: [6.5, 0.95, 0.4], serial: [5.98, -0.14, 0.17], number: [-5.79, -0.43, 0.19], cover: [['top', 4.75, 5.46, 0.62, 0.62], ['side', -5.79, -0.43, 0.76, 0.43], ['side', 6.26, 0.47, 0.95, 1.23]], radomeZ: -7.4, metal: 1.4 },
   su25: { wing: [5.28, 1.1, 0.45], fin: [4.98, 1.28, 0.3], serial: [4.88, 0.34, 0.13], number: [-3.46, -1.55, 0.18], cover: [['top', 1.1, 5.28, 0.53, 0.53], ['side', -3.46, -1.55, 0.54, 0.37], ['side', 5.01, 1.28, 0.5, 0.5]] },
   mig29: { wing: [4.62, 3.87, 0.34], fin: [6, 0.9, 0.28], serial: [5.55, -0.08, 0.15], number: [-5.25, -0.75, 0.11], cover: [['top', 3.87, 4.62, 0.45, 0.45], ['side', 6.08, 0.9, 0.49, 0.49], ['side', 5.63, -0.08, 0.83, 0.41]], radomeZ: -6.08, metal: 1.0 },
@@ -333,11 +337,16 @@ const liveries = new Map<string, Record<string, THREE.IUniform>>();
 const materials = new Map<string, THREE.MeshStandardMaterial>();
 const originals = new WeakMap<THREE.Mesh, THREE.Material | THREE.Material[]>();
 
-function paintMaterial(src: THREE.MeshStandardMaterial, uniforms: Record<string, THREE.IUniform>, frame: THREE.Matrix4, key: string): THREE.MeshStandardMaterial {
+function paintMaterial(src: THREE.MeshStandardMaterial, uniforms: Record<string, THREE.IUniform>, frame: THREE.Matrix4, key: string, matt = false): THREE.MeshStandardMaterial {
   let mat = materials.get(key);
   if (mat) return mat;
   mat = src.clone();
   mat.userData = { ...src.userData };
+  if (matt) {
+    mat.roughnessMap = mat.metalnessMap = null;
+    mat.roughness = 0.68;
+    mat.metalness = 0.1;
+  }
   const base = src.customProgramCacheKey();
   mat.customProgramCacheKey = () => `${base}|livery`;
   mat.onBeforeCompile = (shader, renderer) => {
@@ -397,8 +406,8 @@ export function dress(model: THREE.Object3D, id: string, nation: NationId): void
       const own = originals.get(mesh)!;
       const wear = (m: THREE.Material): THREE.Material => {
         const std = m as THREE.MeshStandardMaterial;
-        if (plain || !std.isMeshStandardMaterial || std.transparent || /glass|hud|cockpit/i.test(`${std.name} ${o.name} ${o.parent?.name}`)) return m;
-        return paintMaterial(std, uniforms!, at, `${livery}|${std.uuid}|${at.elements.map((v) => v.toFixed(3)).join()}`);
+        if (plain || !std.isMeshStandardMaterial || std.transparent || std.name === spots.canopy || /glass|hud|cockpit/i.test(`${std.name} ${o.name} ${o.parent?.name}`)) return m;
+        return paintMaterial(std, uniforms!, at, `${livery}|${std.uuid}|${at.elements.map((v) => v.toFixed(3)).join()}`, spots.matt);
       };
       mesh.material = Array.isArray(own) ? own.map(wear) : wear(own);
     }
