@@ -1,7 +1,9 @@
 import { BLOCS } from '../combat/Blocs';
 import { INDO_PAK_MISSIONS } from '../combat/IndoPakMissions';
-import { CAMPAIGN_INFO, CAMPAIGNS, DOMAIN_INFO, DOMAINS, FINALE_ID, FRONTS_FOR_FINALE, IndoPakWar } from '../combat/IndoPakWar';
+import { CAMPAIGN_INFO, CAMPAIGNS, DOMAIN_INFO, DOMAINS, FINALE_ID, FRONTS_FOR_FINALE, IndoPakWar, REFIT_SORTIES } from '../combat/IndoPakWar';
+import { Formation, FORMATION_KINDS, FormationKind, FORMATIONS } from '../data/formations';
 import { AIR_BASES, BORDER, DISPUTED, LAND, RIVERS } from '../data/southAsia';
+import { WAR_PLACES, WarPlaceKind } from '../data/warPlaces';
 import { CampaignId, MissionScenario, WarDomain, WarSide, WarTheaterId } from '../types/sim';
 import { WAR_THEATERS } from '../world/BattleLayout';
 import { THEATERS } from '../world/TheaterWorld';
@@ -14,6 +16,8 @@ const FRONTS: Record<WarTheaterId, { name: string; place: string; ring?: [number
   poonch: { name: 'LINE OF CONTROL', place: 'Line of Control', ring: [48, 6] },
   islamabad: { name: 'ISLAMABAD', place: 'Islamabad', ring: [-34, -26], left: true },
   sialkot: { name: 'SIALKOT PLAIN', place: 'Sialkot plain', ring: [40, 14] },
+  jhelum: { name: 'JHELUM', place: 'Jhelum', ring: [-52, 6], left: true },
+  sutlej: { name: 'SUTLEJ', place: 'Sutlej', ring: [-60, 30], left: true },
   lahore: { name: 'LAHORE FRONT', place: 'Lahore front', ring: [-34, 10], left: true },
   delhi: { name: 'DELHI', place: 'Delhi' },
   thar: { name: 'THAR DESERT', place: 'Thar desert' },
@@ -22,18 +26,17 @@ const FRONTS: Record<WarTheaterId, { name: string; place: string; ring?: [number
   mumbai: { name: 'MUMBAI', place: 'Mumbai' },
 };
 /** Names in the mission titles, which are written in capitals. */
-const NAMES = /\b(lahore|srinagar|kargil|mumbai|karachi|islamabad|potohar|control)\b/g;
+const NAMES = /\b(lahore|srinagar|kargil|mumbai|karachi|islamabad|potohar|control|jhelum)\b/g;
 const COLOUR: Record<WarSide, string> = { india: '#ffb066', pakistan: '#6fe0a0' };
-/** Places everyone knows from the news: fleet ports and launch sites. The great cities are fronts of their own. */
-const PLACES: Array<{ side: WarSide; kind: 'port' | 'space'; name: string; lat: number; lon: number }> = [
-  { side: 'india', kind: 'port', name: 'KARWAR', lat: 14.77, lon: 74.13 },
-  { side: 'india', kind: 'port', name: 'KOCHI', lat: 9.96, lon: 76.27 },
-  { side: 'india', kind: 'port', name: 'VISAKHAPATNAM', lat: 17.7, lon: 83.28 },
-  { side: 'pakistan', kind: 'port', name: 'ORMARA', lat: 25.2, lon: 64.66 },
-  { side: 'pakistan', kind: 'port', name: 'GWADAR', lat: 25.12, lon: 62.33 },
-  { side: 'india', kind: 'space', name: 'SRIHARIKOTA', lat: 13.72, lon: 80.23 },
-  { side: 'pakistan', kind: 'space', name: 'SONMIANI', lat: 25.42, lon: 66.6 },
-];
+/** What the big map can show besides the fronts. */
+const LAYERS = [
+  ['bases', '▲ AIR BASES'],
+  ['places', '□ PORTS, RADARS, DAMS, POWER'],
+  ['formations', '⊠ FORMATIONS'],
+] as const;
+type Layer = (typeof LAYERS)[number][0];
+/** Something on the map that says more about itself under the cursor. */
+type Spot = { x: number; y: number; title: string; note: string; colour: string };
 const VIEW = { west: 60.5, east: 86, south: 12.5, north: 37.3 };
 const SQUEEZE = Math.cos((25.5 * Math.PI) / 180);
 const FONT = '"Saira Semi Condensed", "Inter", sans-serif';
@@ -56,11 +59,33 @@ export class WarRoom {
   private picked = INDO_PAK_MISSIONS[0].id;
   private hover: WarTheaterId | null = null;
   private asked = false;
+  private readonly layers = new Set<Layer>(['bases', 'places']);
+  private tab: 'fronts' | 'formations' = 'fronts';
+  private things: Spot[] = [];
   private readonly canvas = el('war-map') as HTMLCanvasElement;
   private spots: Array<{ id: WarTheaterId; x: number; y: number; r: number }> = [];
 
   constructor(private readonly war: IndoPakWar) {
     el('war-brief').addEventListener('click', () => this.onBrief?.(this.picked));
+    el('war-layers').replaceChildren(
+      ...LAYERS.map(([id, text]) => {
+        const b = make('button', 'war-layer', text);
+        b.dataset.layer = id;
+        b.addEventListener('click', () => {
+          if (!this.layers.delete(id)) this.layers.add(id);
+          this.refresh();
+        });
+        return b;
+      })
+    );
+    for (const id of ['fronts', 'formations'] as const)
+      el(`war-tab-${id}`).addEventListener('click', () => {
+        this.tab = id;
+        // Whoever looks through the formations wants to see where they are.
+        if (id === 'formations') this.layers.add('formations');
+        this.refresh();
+      });
+    this.canvas.addEventListener('mouseleave', () => el('war-tip').classList.add('hidden'));
     el('war-leave').addEventListener('click', () => this.onLeave?.());
     el('war-restart').addEventListener('click', () => {
       // The first press only asks.
@@ -75,6 +100,7 @@ export class WarRoom {
     this.canvas.addEventListener('mousemove', (e) => {
       const at = this.frontAt(e);
       this.canvas.style.cursor = at ? 'pointer' : 'default';
+      this.tip(at ? null : e);
       if (at === this.hover) return;
       this.hover = at;
       this.draw();
@@ -129,7 +155,15 @@ export class WarRoom {
         ? `${held} OF 5 FRONTS HELD. THE LAST BATTLE IS OPEN.`
         : `${held} OF 5 FRONTS HELD. THE LAST BATTLE OPENS AT ${FRONTS_FOR_FINALE}.`;
     el('war-tally').textContent = `${r.sorties} ${r.sorties === 1 ? 'SORTIE' : 'SORTIES'} FLOWN${r.setbacks ? `. AFTER YOUR LAST DEFEAT THE ENEMY SENDS ${r.setbacks} MORE ${r.setbacks === 1 ? 'FIGHTER' : 'FIGHTERS'}` : ''}`;
-    el('war-domains').replaceChildren(...DOMAINS.map((d) => this.domainRow(d)));
+    for (const id of ['fronts', 'formations'] as const) el(`war-tab-${id}`).classList.toggle('active', id === this.tab);
+    document.querySelectorAll<HTMLElement>('#war-layers .war-layer').forEach((b) => {
+      const on = this.layers.has(b.dataset.layer as Layer);
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    el('war-domains').replaceChildren(
+      ...(this.tab === 'fronts' ? DOMAINS.map((d) => this.domainRow(d)) : [make('p', 'war-commit-note', war.hasWon(side, 'corps') ? 'One formation fights along on every sortie.' : `One formation fights along on every sortie. After a defeat it rests for ${REFIT_SORTIES}.`), ...FORMATIONS.filter((f) => f.side === side).map((f) => this.formationRow(f))])
+    );
     el('war-missions').replaceChildren(...CAMPAIGNS.flatMap((c) => [this.campaignRow(c), ...INDO_PAK_MISSIONS.filter((m) => m.campaign === c).map((m) => this.missionRow(m))]));
     this.draw();
   }
@@ -144,6 +178,45 @@ export class WarRoom {
     track.append(...Array.from({ length: needed }, (_, i) => make('i', i < won ? 'on' : '')));
     row.append(head, track, make('p', '', DOMAIN_INFO[d].reward));
     return row;
+  }
+
+  /** A formation of the side you lead. Pressing it commits it, pressing again sends it home. */
+  private formationRow(f: Formation): HTMLElement {
+    const rest = this.war.restsFor(this.side, f.id);
+    const chosen = this.war.committed(this.side)?.id === f.id;
+    const row = make('button', `war-formation ${chosen ? 'active' : ''}`) as HTMLButtonElement;
+    row.disabled = rest > 0;
+    row.setAttribute('aria-pressed', String(chosen));
+    const head = make('span', 'war-formation-head');
+    head.append(make('b', '', f.name), make('span', 'war-domain-count', chosen ? 'COMMITTED' : rest ? `RESTS FOR ${rest}` : ''));
+    row.append(head, make('small', '', `${f.seat ? `${f.seat.name}. ` : ''}${f.parts}`), make('small', 'war-formation-effect', `${FORMATION_KINDS[f.kind].effect}${FORMATION_KINDS[f.kind].land ? ', on land' : ''}`));
+    row.addEventListener('click', () => {
+      this.war.commit(this.side, chosen ? null : f.id);
+      this.refresh();
+    });
+    return row;
+  }
+
+  /** Name and note of whatever lies under the cursor. */
+  private tip(e: MouseEvent | null): void {
+    const tip = el('war-tip');
+    const box = this.canvas.getBoundingClientRect();
+    const k = this.canvas.width / box.width;
+    const near = e && this.things.map((t) => ({ t, d: Math.hypot(t.x / k - (e.clientX - box.left), t.y / k - (e.clientY - box.top)) })).filter((q) => q.d < 11).sort((a, b) => a.d - b.d).slice(0, 3);
+    tip.classList.toggle('hidden', !near?.length);
+    if (!near?.length) return;
+    tip.replaceChildren(
+      ...near.map(({ t }) => {
+        const p = make('p', '');
+        const b = make('b', '', t.title);
+        b.style.color = t.colour;
+        p.append(b, make('span', '', t.note));
+        return p;
+      })
+    );
+    const { x, y } = near[0].t;
+    tip.style.left = `${Math.min(x / k + 12, box.width - 250)}px`;
+    tip.style.top = `${y / k + 12}px`;
   }
 
   /** The heading of a chapter, with what winning all of it brings. */
@@ -241,34 +314,47 @@ export class WarRoom {
     lines(RIVERS, 'rgba(98, 160, 200, 0.35)', 1);
     lines(BORDER, 'rgba(255, 240, 220, 0.85)', 1.6);
     lines(DISPUTED, 'rgba(255, 240, 220, 0.85)', 1.6, [2, 4]);
-    write('INDIA', ...at(78.6, 22.6), 'rgba(255, 176, 102, 0.55)', 22, 700, 'center');
-    write('PAKISTAN', ...at(66.9, 28.9), 'rgba(111, 224, 160, 0.55)', 18, 700, 'center');
+    write('INDIA', ...at(79, 20.6), 'rgba(255, 176, 102, 0.55)', 22, 700, 'center');
+    write('PAKISTAN', ...at(65.6, 28.4), 'rgba(111, 224, 160, 0.55)', 18, 700, 'center');
     write('ARABIAN SEA', ...at(65.4, 18.6), 'rgba(143, 216, 255, 0.4)', 14, 600, 'center');
 
-    for (const b of AIR_BASES) {
-      const [x, y] = at(b.lon, b.lat);
-      ctx.fillStyle = COLOUR[b.side];
-      ctx.beginPath();
-      ctx.moveTo(x, y - 4 * dpr);
-      ctx.lineTo(x + 3.6 * dpr, y + 3 * dpr);
-      ctx.lineTo(x - 3.6 * dpr, y + 3 * dpr);
-      ctx.fill();
-    }
-    for (const p of PLACES) {
-      const [x, y] = at(p.lon, p.lat);
-      ctx.strokeStyle = ctx.fillStyle = COLOUR[p.side];
-      ctx.lineWidth = 1.6 * dpr;
-      ctx.beginPath();
-      if (p.kind === 'port') ctx.rect(x - 3.5 * dpr, y - 3.5 * dpr, 7 * dpr, 7 * dpr);
-      else ctx.arc(x, y, 4.5 * dpr, 0, Math.PI * 2);
-      ctx.stroke();
-      const left = p.side === 'pakistan';
-      write(p.name, x + (left ? -8 : 8) * dpr, y + (p.name === 'SONMIANI' ? -4 : p.name === 'ORMARA' ? 14 : 4) * dpr, 'rgba(238, 248, 255, 0.72)', 10, 500, left ? 'right' : 'left');
-    }
+    this.things = [];
+    const names: Array<Spot & { always: boolean }> = [];
+    const mark = (x: number, y: number, title: string, note: string, side: WarSide, label = title, always = false): void => {
+      const spot = { x, y, title, note, colour: COLOUR[side] };
+      this.things.push(spot);
+      if (label) names.push({ ...spot, title: label, always });
+    };
+    if (this.layers.has('bases'))
+      for (const b of AIR_BASES) {
+        const [x, y] = at(b.lon, b.lat);
+        ctx.fillStyle = COLOUR[b.side];
+        ctx.beginPath();
+        ctx.moveTo(x, y - 4 * dpr);
+        ctx.lineTo(x + 3.6 * dpr, y + 3 * dpr);
+        ctx.lineTo(x - 3.6 * dpr, y + 3 * dpr);
+        ctx.fill();
+        mark(x, y, b.name.toUpperCase(), 'Air base', b.side, '');
+      }
+    if (this.layers.has('places'))
+      for (const p of WAR_PLACES) {
+        const [x, y] = at(p.lon, p.lat);
+        this.symbol(ctx, p.kind, x, y, dpr, COLOUR[p.side]);
+        mark(x, y, p.name, `${p.note}, position rounded`, p.side);
+      }
+    const ours = this.war.committed(this.side)?.id;
+    if (this.layers.has('formations'))
+      for (const f of FORMATIONS) {
+        if (!f.seat) continue;
+        const [x, y] = at(f.seat.lon, f.seat.lat);
+        this.unit(ctx, f.kind, x, y, dpr, COLOUR[f.side], f.id === ours);
+        mark(x, y, f.name, `${f.seat.name}, ${FORMATION_KINDS[f.kind].label.toLowerCase()}. ${f.parts}`, f.side, f.name.split(' CORPS')[0] + (f.name.includes(' CORPS') ? ' CORPS' : ''), f.id === ours);
+      }
 
     const won = this.war.of(this.side).won;
     const target = INDO_PAK_MISSIONS.find((m) => m.id === this.picked)!.theater;
     this.spots = [];
+    const taken: Array<[number, number, number, number]> = [];
     for (const id of WAR_THEATERS) {
       const front = FRONTS[id];
       const [px, py] = at(THEATERS[id].longitudeDeg, THEATERS[id].latitudeDeg);
@@ -305,6 +391,73 @@ export class WarRoom {
       const name = `${front.name}  ${here.filter((m) => won.includes(m.id)).length}/${here.length}`;
       write(name, x + (front.left ? -19 : 19) * dpr, y + 4 * dpr, active ? '#ffffff' : '#ffc4c4', 12.5, 700, front.left ? 'right' : 'left');
       this.spots.push({ id, x, y, r: 19 * dpr });
+      const wide = ctx.measureText(name).width;
+      taken.push([x - r - 3 * dpr, y - r - 3 * dpr, 2 * r + 6 * dpr, 2 * r + 6 * dpr], [front.left ? x - 19 * dpr - wide : x + 19 * dpr, y - 9 * dpr, wide, 15 * dpr]);
     }
+
+    // The other names go where there is room. Every one of them can be read under the cursor.
+    for (const n of names.sort((a, b) => Number(b.always) - Number(a.always))) {
+      ctx.font = `500 ${10 * dpr}px ${FONT}`;
+      const wide = ctx.measureText(n.title).width;
+      const box = [[9 * dpr, 4 * dpr], [-9 * dpr - wide, 4 * dpr], [-wide / 2, 17 * dpr], [-wide / 2, -9 * dpr]]
+        .map(([ox, oy]): [number, number, number, number] => [n.x + ox, n.y + oy - 9 * dpr, wide, 12 * dpr])
+        .find((q) => q[0] > 2 && q[0] + q[2] < w - 2 && !taken.some((t) => q[0] < t[0] + t[2] && t[0] < q[0] + q[2] && q[1] < t[1] + t[3] && t[1] < q[1] + q[3]) && !this.things.some((t) => (t.x !== n.x || t.y !== n.y) && t.x > q[0] - 3 * dpr && t.x < q[0] + q[2] + 3 * dpr && t.y > q[1] - 3 * dpr && t.y < q[1] + q[3] + 3 * dpr));
+      if (!box) continue;
+      taken.push(box);
+      write(n.title, box[0], box[1] + 9 * dpr, n.always ? '#ffffff' : 'rgba(238, 248, 255, 0.72)', 10, n.always ? 700 : 500);
+    }
+  }
+
+  private symbol(ctx: CanvasRenderingContext2D, kind: WarPlaceKind, x: number, y: number, dpr: number, colour: string): void {
+    const s = 4 * dpr;
+    ctx.strokeStyle = ctx.fillStyle = colour;
+    ctx.lineWidth = 1.5 * dpr;
+    ctx.beginPath();
+    if (kind === 'port') ctx.rect(x - s * 0.9, y - s * 0.9, s * 1.8, s * 1.8);
+    else if (kind === 'space') ctx.arc(x, y, s * 1.1, 0, Math.PI * 2);
+    else if (kind === 'radar') {
+      // A dish on its mast.
+      ctx.arc(x, y - s * 0.5, s, 0.1 * Math.PI, 1.1 * Math.PI);
+      ctx.closePath();
+      ctx.moveTo(x, y + s * 0.5);
+      ctx.lineTo(x, y + s * 1.3);
+    } else if (kind === 'dam') {
+      ctx.arc(x, y + s * 1.4, s * 1.8, 1.2 * Math.PI, 1.8 * Math.PI);
+      ctx.moveTo(x - s * 1.4, y + s * 1.1);
+      ctx.lineTo(x + s * 1.4, y + s * 1.1);
+    } else if (kind === 'power') {
+      ctx.moveTo(x + s * 0.4, y - s * 1.3);
+      ctx.lineTo(x - s * 0.7, y + s * 0.2);
+      ctx.lineTo(x + s * 0.7, y - s * 0.1);
+      ctx.lineTo(x - s * 0.4, y + s * 1.3);
+    } else {
+      ctx.moveTo(x, y - s * 1.3);
+      ctx.lineTo(x + s, y + s * 0.4);
+      ctx.arc(x, y + s * 0.4, s, 0, Math.PI);
+      ctx.closePath();
+    }
+    ctx.stroke();
+  }
+
+  /** A formation in the manner of a staff map: a box, crossed for infantry, with an oval for tanks. */
+  private unit(ctx: CanvasRenderingContext2D, kind: FormationKind, x: number, y: number, dpr: number, colour: string, chosen: boolean): void {
+    const [a, b] = [7 * dpr, 4.6 * dpr];
+    ctx.fillStyle = chosen ? '#ffffff' : 'rgba(4, 12, 20, 0.88)';
+    ctx.strokeStyle = chosen ? '#0a1a26' : colour;
+    ctx.lineWidth = 1.4 * dpr;
+    ctx.fillRect(x - a, y - b, 2 * a, 2 * b);
+    ctx.beginPath();
+    ctx.rect(x - a, y - b, 2 * a, 2 * b);
+    if (kind === 'strike' || kind === 'armour') {
+      ctx.moveTo(x + a * 0.65, y);
+      ctx.ellipse(x, y, a * 0.65, b * 0.55, 0, 0, Math.PI * 2);
+    }
+    if (kind !== 'armour') {
+      ctx.moveTo(x - a, y - b);
+      ctx.lineTo(x + a, y + b);
+      ctx.moveTo(x + a, y - b);
+      ctx.lineTo(x - a, y + b);
+    }
+    ctx.stroke();
   }
 }

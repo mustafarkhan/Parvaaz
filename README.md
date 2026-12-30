@@ -50,8 +50,10 @@ Time of day (dawn, day, golden hour, dusk, night) and weather (clear, fair, over
 
 A war of its own, chosen in the hangar and playable from either country. It is fiction; the ground is real.
 
-- **Four fronts**, 64 km across, from open data: the Line of Control at Poonch, the plain between Sialkot and Jammu, the Thar desert at Longewala, and the coast at Sir Creek.
-- **Sixteen missions** across army, air force, navy, space and cyber, two of them with nuclear weapons. The war room shows them on a map of the subcontinent. Winning a domain helps in every later mission, a defeat brings one more enemy fighter, and three domains open the last battle. Each country's war is saved in the browser.
+- **Thirteen fronts**, 64 km across, from open data: the Line of Control at Poonch, Kashmir Valley, Kargil, Islamabad, the Jhelum at Mangla, Sialkot, Lahore and Amritsar, the Sutlej at Sri Ganganagar, Delhi, the Thar desert, Karachi, Sir Creek and Mumbai. Towns carry their real names.
+- **Formations:** the strike, armoured, holding, mountain and missile forces of both armies, as encyclopedias describe them. One of them can be committed to each sortie, and rests after a defeat.
+- **Real places, made-up targets:** landmarks and garrison towns are rounded to about 10 km. The sites that missions attack, with their plans and guards, are invented. Dams and nuclear plants are never targets.
+- **35 missions** in seven campaigns across army, air force, navy, space and cyber, two of them with nuclear weapons. The war room shows them on a map of the subcontinent. Winning a domain helps in every later mission, a defeat brings one more enemy fighter, and three domains open the last battle. Each country's war is saved in the browser.
 - **Cyber cell:** `-` chooses an attack and `=` starts it, or throws out an intruder. It can cut the command network, blind radars, jam a satellite or wreck a building from within 22 km. Every attack raises the trace, and at 100 the cell is locked out for a while.
 
 - **Forces of both sides:** ballistic missile launchers (Prithvi, Pralay, Agni-P, Shaurya; Fatah, Ghaznavi, Nasr, Shaheen, Ababeel), layered air defence, armour, submarines and satellites. The names come from open sources; numbers, ranges and speeds are made up for the game. Two weapons are pure fiction, so that both sides can fight everywhere: Pakistan's anti-satellite missile and its submarine-launched ballistic missile.

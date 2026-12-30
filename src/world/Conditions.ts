@@ -125,6 +125,18 @@ const LAND: Record<TheaterId, Record<SeasonId, { snowLineM: number; snow: number
     autumn: { snowLineM: 9000, snow: 0, look: [0.2, 0, 0.5] },
     winter: { snowLineM: 9000, snow: 0, look: [0, 0.4, 0] },
   },
+  jhelum: {
+    spring: { snowLineM: 9000, snow: 0, look: [0, 0.9, 0] },
+    summer: { snowLineM: 9000, snow: 0, look: [0, 0.5, 0.1] },
+    autumn: { snowLineM: 9000, snow: 0, look: [0.3, 0, 0.4] },
+    winter: { snowLineM: 9000, snow: 0, look: [0, 0.2, 0.2] },
+  },
+  sutlej: {
+    spring: { snowLineM: 9000, snow: 0, look: [0, 0.5, 0.2] },
+    summer: { snowLineM: 9000, snow: 0, look: [0, 0.1, 0.5] },
+    autumn: { snowLineM: 9000, snow: 0, look: [0.1, 0, 0.5] },
+    winter: { snowLineM: 9000, snow: 0, look: [0, 0.4, 0] },
+  },
   islamabad: {
     spring: { snowLineM: 9000, snow: 0, look: [0, 0.9, 0] },
     summer: { snowLineM: 9000, snow: 0, look: [0, 0.5, 0] },
@@ -162,7 +174,7 @@ export function setLand(id: TheaterId, season: SeasonId, w: WeatherProfile): voi
 }
 
 /** Hours before or after noon at which "day" is set in each theatre, as the turn of the Earth in degrees. */
-const DAY_TURN: Record<TheaterId, number> = { alpine: -46, canyon: 58, pacific: -58, poonch: -44, sialkot: 46, thar: 52, sircreek: -50, kashmir: 48, kargil: -46, lahore: -48, islamabad: 50, delhi: 46, mumbai: 52, karachi: -52 };
+const DAY_TURN: Record<TheaterId, number> = { alpine: -46, canyon: 58, pacific: -58, poonch: -44, sialkot: 46, thar: 52, sircreek: -50, kashmir: 48, kargil: -46, lahore: -48, islamabad: 50, delhi: 46, mumbai: 52, karachi: -52, jhelum: -47, sutlej: -50 };
 
 /** Where the sun stands: compass direction and height, for a latitude, season and time of day. */
 export function sunPosition(id: TheaterId, latitudeDeg: number, season: SeasonId, time: TimeId): { azimuthDeg: number; elevationDeg: number } {
@@ -242,7 +254,7 @@ export function weatherFor(weather: WeatherId, id: TheaterId, season: SeasonId):
   if ((id === 'poonch' || id === 'kashmir' || id === 'kargil') && season === 'winter') return { ...w, label: 'SNOWSTORM', summary: 'Snow and hard gusts over the passes. Heat seekers hardly work.', rain: 0, snow: 0.9, lightning: false, sky: 0.75, fogPerM: 0.00016, fogHeightM: 2600, gustMps: 6, heatRange: 0.45, opticalRange: 0.35 };
   if (id === 'thar' && season !== 'winter') return { ...w, label: 'SANDSTORM', summary: 'The dunes are in the air. Radar works, cameras and heat seekers hardly do.', coverage: 0.4, cloudDropM: 100, rain: 0, dust: 1, lightning: false, sun: 0.42, sky: 0.8, fogPerM: 0.0002, fogHeightM: 900, gustMps: 6, heatRange: 0.45, opticalRange: 0.25 };
   if ((id === 'sircreek' || id === 'mumbai' || id === 'karachi') && (season === 'summer' || season === 'autumn')) return { ...w, label: 'CYCLONE', summary: 'Heavy seas, driving rain and violent gusts off the Arabian Sea.', coverage: 0.95, fogPerM: 0.00009, gustMps: 7.5, sea: 2.1, heatRange: 0.4, opticalRange: 0.4 };
-  if ((id === 'delhi' || id === 'lahore') && season === 'spring') return { ...w, label: 'DUST STORM', summary: 'The hot wind before the rains carries the soil of the plain. Radar works, cameras hardly do.', coverage: 0.5, cloudDropM: 200, rain: 0, dust: 0.8, sun: 0.42, sky: 0.8, fogPerM: 0.00018, fogHeightM: 1100, gustMps: 6, heatRange: 0.5, opticalRange: 0.3 };
+  if ((id === 'delhi' || id === 'lahore' || id === 'sutlej') && season === 'spring') return { ...w, label: 'DUST STORM', summary: 'The hot wind before the rains carries the soil of the plain. Radar works, cameras hardly do.', coverage: 0.5, cloudDropM: 200, rain: 0, dust: 0.8, sun: 0.42, sky: 0.8, fogPerM: 0.00018, fogHeightM: 1100, gustMps: 6, heatRange: 0.5, opticalRange: 0.3 };
   if (id === 'canyon' && (season === 'spring' || season === 'summer')) {
     return { ...w, label: 'DUST STORM', summary: 'A wall of sand fills the canyons. Fly above it, or blind through it on radar.', coverage: 0.55, cloudDropM: 200, rain: 0, dust: 1, lightning: season === 'summer', sun: 0.42, sky: 0.8, fogPerM: 0.00019, fogHeightM: 900, gustMps: 6, heatRange: 0.45, opticalRange: 0.25 };
   }

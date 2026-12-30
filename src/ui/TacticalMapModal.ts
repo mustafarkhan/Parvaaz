@@ -270,6 +270,8 @@ export class TacticalMapModal {
       delhi: 'DELHI',
       mumbai: 'MUMBAI',
       karachi: 'KARACHI',
+      jhelum: 'JHELUM',
+      sutlej: 'SUTLEJ',
     };
     const own = isWarSide(this.side) ? this.side : null;
     for (const id of (Object.keys(THEATERS) as TheaterId[]).filter((t) => isWarTheater(t) === Boolean(own))) {
@@ -344,7 +346,8 @@ export class TacticalMapModal {
 
   /** Writes the briefing for the chosen mission. */
   public brief(combat: TacticalDirector, layout: BattleLayout): void {
-    showBriefing(combat.activeScenario, layout, combat);
+    const side = WAR_SIDES.find((s) => s === combat.side);
+    showBriefing(combat.activeScenario, layout, combat, side && this.war?.committed(side));
     this.nextDrawMs = 0;
   }
 

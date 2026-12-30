@@ -1,4 +1,4 @@
-/** India v Pakistan: eleven real fronts from both ends, both orders of battle, every mission, the cyber cell and the running war. */
+/** India v Pakistan: thirteen real fronts from both ends, both orders of battle, every mission, the cyber cell and the running war. */
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
@@ -6,11 +6,15 @@ import { PLAYABLE_AIRCRAFT } from '../src/aircraft/AircraftRegistry';
 import { BLOC_IDS, BLOCS, rivalOf, WAR_SIDES } from '../src/combat/Blocs';
 import { CYBER_OPS, CyberOps, RELAY_M } from '../src/combat/CyberOps';
 import { INDO_PAK_MISSIONS } from '../src/combat/IndoPakMissions';
-import { CAMPAIGNS, DOMAINS, FINALE_ID, IndoPakWar, openBattle, WINS_TO_HOLD } from '../src/combat/IndoPakWar';
+import { CAMPAIGNS, DOMAINS, FINALE_ID, IndoPakWar, openBattle, REFIT_SORTIES, WINS_TO_HOLD } from '../src/combat/IndoPakWar';
 import { MISSION_SCENARIOS } from '../src/combat/Missions';
 import { STRIKES } from '../src/combat/StrikeCommand';
 import { TacticalDirector } from '../src/combat/TacticalDirector';
+import { FORMATION_KINDS, FORMATIONS, formationsOn } from '../src/data/formations';
 import { AIR_BASES, FRONT_LINE } from '../src/data/southAsia';
+import { WAR_PLACES } from '../src/data/warPlaces';
+import { WAR_TOWNS } from '../src/data/warTowns';
+import { formationLine } from '../src/ui/Briefing';
 import { F22FlightModel } from '../src/physics/F22FlightModel';
 import { VectorEntity, WarSide, WarTheaterId } from '../src/types/sim';
 import { isSeaTheater, WAR_THEATERS } from '../src/world/BattleLayout';
@@ -30,7 +34,7 @@ const check = (ok: boolean, label: string, detail: string | number) => {
 const DT = 1 / 20;
 const FRONTS = WAR_THEATERS;
 /** Fronts with the border or the Line of Control between the two bases. */
-const ON_THE_LINE: WarTheaterId[] = ['poonch', 'sialkot', 'thar', 'kashmir', 'kargil', 'lahore'];
+const ON_THE_LINE: WarTheaterId[] = ['poonch', 'sialkot', 'thar', 'kashmir', 'kargil', 'lahore', 'jhelum', 'sutlej'];
 
 type World = { layout: ReturnType<typeof prepareHeights>['layout']; ground: (x: number, z: number) => number; water: number };
 const worlds = {} as Record<WarTheaterId, Record<WarSide, World>>;
@@ -114,6 +118,22 @@ for (const side of WAR_SIDES) {
 }
 check(!BLOC_IDS.some((id) => WAR_SIDES.includes(id as WarSide)), 'The world war keeps its four sides', BLOC_IDS.join(', '));
 check(AIR_BASES.filter((b) => b.side === 'india').length > 8 && AIR_BASES.filter((b) => b.side === 'pakistan').length > 8, 'The war room knows both air forces\' bases', AIR_BASES.length);
+
+console.log('Places and formations');
+{
+  const rough = (n: number): boolean => Math.abs(n * 10 - Math.round(n * 10)) < 1e-6;
+  const seats = FORMATIONS.flatMap((f) => (f.seat ? [f.seat] : []));
+  check([...WAR_PLACES, ...seats].every((p) => rough(p.lat) && rough(p.lon)), 'Landmarks and garrison towns are rounded to about 10 km', `${WAR_PLACES.length} places, ${seats.length} garrisons`);
+  check(!INDO_PAK_MISSIONS.some((m) => JSON.stringify(m.goal).match(/\bdam\b|nuclear plant|reactor/i)) && !WAR_PLACES.some((p) => /nuclear|atomic/i.test(p.note)), 'No dam and no nuclear plant is a target', 'none');
+  check(WAR_SIDES.every((s) => ['strike', 'armour', 'holding', 'mountain', 'missile', 'airdefence', 'commando'].every((k) => FORMATIONS.some((f) => f.side === s && f.kind === k))) && new Set(FORMATIONS.map((f) => f.id)).size === FORMATIONS.length, 'Both armies have every kind of formation', FORMATIONS.length);
+  const empty = FRONTS.flatMap((id) => WAR_SIDES.filter((s) => !formationsOn(s, id).length && !(['delhi', 'mumbai', 'karachi', 'islamabad', 'sircreek'] as string[]).includes(id)).map((s) => `${id} ${s}`));
+  check(!empty.length, 'Both armies stand on every land front', empty.join(', ') || 'all');
+  const bare = FRONTS.flatMap((id) => WAR_SIDES.flatMap((s) => worlds[id][s].layout.sites.filter((q) => !q.town || !WAR_TOWNS[id].some(([n]) => n === q.town)).map((q) => `${id} ${q.type}`)));
+  check(bare.length < 20 && FRONTS.every((id) => WAR_TOWNS[id].length > 7), 'Targets are named after a real town nearby', `${bare.length} without a town: ${[...new Set(bare.map((b) => b.split(' ')[0]))].join(', ')}`);
+  const m = INDO_PAK_MISSIONS.find((q) => q.id === 'ip_corps')!;
+  const line = formationLine(m, { side: 'india', enemy: 'pakistan' }, FORMATIONS.find((f) => f.id === 'in_2'));
+  check(line.includes('II CORPS (1st Armoured') && line.includes('KHARGA is committed'), 'The briefing names who stands on both sides', line.slice(0, 80));
+}
 
 const battle = (id: string, side: WarSide) => {
   const m = MISSION_SCENARIOS.find((x) => x.id === id)!;
@@ -245,6 +265,34 @@ console.log('The running war');
   const again = new IndoPakWar(store);
   check(again.frontsHeld('india') === 5 && again.of('india').sorties === war.of('india').sorties, 'It is still there after closing the game', `${again.of('india').sorties} sorties`);
   check(new IndoPakWar({ getItem: () => '{"india":{"won":["x",7,"ip_sead"],"setbacks":"a"}}', setItem: () => {} }).of('india').won.join() === 'ip_sead' && new IndoPakWar({ getItem: () => 'broken', setItem: () => {} }).frontsHeld('india') === 0, 'A damaged save does no harm', 'cleaned');
+
+  {
+    let saved = '';
+    const box = { getItem: () => saved || null, setItem: (_: string, v: string) => void (saved = v) };
+    const w = new IndoPakWar(box);
+    const tanks = INDO_PAK_MISSIONS.find((m) => m.id === 'ip_corps')!;
+    check(!w.commit('india', 'pk_1') && w.commit('india', 'in_2') && w.committed('india')!.id === 'in_2', 'You can commit a formation of your own army only', 'in_2');
+    const a = w.adjusted('india', tanks);
+    check(a.forces!.friendlyArmor === tanks.forces!.friendlyArmor! + 3 && a.forces!.friendlyHelos === tanks.forces!.friendlyHelos! + 1, 'A strike corps brings its tanks and a helicopter', JSON.stringify(a.forces));
+    check(!w.adjusted('india', plain).forces!.friendlyArmor, 'It is no use at sea', plain.id);
+    w.commit('india', 'in_rocket');
+    check(w.adjusted('india', plain).strikes!.ballistic === (plain.strikes!.ballistic ?? 1) + 2, 'A missile force is', JSON.stringify(w.adjusted('india', plain).strikes));
+    const idle = FORMATIONS.filter((f) => {
+      const v = new IndoPakWar();
+      v.commit(f.side, f.id);
+      return !INDO_PAK_MISSIONS.some((m) => JSON.stringify(v.adjusted(f.side, m)) !== JSON.stringify(new IndoPakWar().adjusted(f.side, m)));
+    });
+    check(!idle.length && Object.keys(FORMATION_KINDS).length > 6, 'Every formation changes something', idle.map((f) => f.id).join(', ') || 'all');
+    w.record('india', 'ip_patrol', false);
+    check(!w.committed('india') && w.restsFor('india', 'in_rocket') === REFIT_SORTIES && !w.commit('india', 'in_rocket'), 'After a defeat it has to rest', w.restsFor('india', 'in_rocket'));
+    check(new IndoPakWar(box).restsFor('india', 'in_rocket') === REFIT_SORTIES, 'Also after closing the game', 'saved');
+    w.record('india', 'ip_patrol', true);
+    w.record('india', 'ip_patrol', true);
+    check(w.commit('india', 'in_rocket') && new IndoPakWar(box).committed('india')?.id === 'in_rocket', 'Then it is ready again', w.of('india').sorties);
+    for (const m of INDO_PAK_MISSIONS) if (m.campaign === 'corps') w.record('india', m.id, true);
+    w.record('india', 'ip_patrol', false);
+    check(w.committed('india')?.id === 'in_rocket', 'With the strike corps campaign won it needs no rest', 'in_rocket');
+  }
 
   war.deploy('india', FINALE_ID);
   const { d, run } = battle(FINALE_ID, 'india');

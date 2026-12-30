@@ -382,11 +382,11 @@ before the game is shared; so must those under the Sketchfab Standard licence th
   (courtesy of the U.S. Geological Survey) and ETOPO1 (U.S. National Oceanic and Atmospheric Administration).
   Full list: [Tilezen attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). Resampled, with
   heights shifted so lakes and seas meet the game's water level.
-- **India v Pakistan fronts** (`poonch`, `sialkot`, `thar`, `sircreek`, `kashmir`, `kargil`, `lahore`, `islamabad`, `delhi`, `mumbai`, `karachi`;
+- **India v Pakistan fronts** (`poonch`, `sialkot`, `thar`, `sircreek`, `kashmir`, `kargil`, `lahore`, `islamabad`, `delhi`, `mumbai`, `karachi`, `jhelum`, `sutlej`;
   listed in `tools/bake/south_asia_theatres.py`, packed by `tools/bake/bake_south_asia.py`): elevation from the same
   Terrain Tiles; colour from the [ESA WorldCover](https://esa-worldcover.org) 2021 Sentinel-2 composite, © ESA WorldCover project,
   contains modified Copernicus Sentinel data (2021), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Resampled, cropped and recoloured.
-  In `kashmir` and `kargil` the snow above the snow line is redrawn, because the composite has gaps and hard edges there.
+  In `kashmir` and `kargil` the snow above the snow line is redrawn, because the composite has gaps and hard edges there. Lakes and broad rivers are painted blue, because the composite shows them as dark as woods.
 
 In the India v Pakistan war the game paints Indian roundels over the French and Russian markings of the Rafale, Mirage 2000,
 Su-30 and MiG-29 (`src/aircraft/Markings.ts`). The model files themselves are unchanged.
@@ -395,6 +395,19 @@ Su-30 and MiG-29 (`src/aircraft/Markings.ts`). The model files themselves are un
 
 Borders, coast and rivers from [Natural Earth](https://www.naturalearthdata.com), air base positions from
 [OurAirports](https://ourairports.com/data/), both public domain. Packed by `tools/bake/bake_south_asia_map.py`.
+
+Landmarks (`src/data/warPlaces.ts`) and army formations (`src/data/formations.ts`) are typed in by hand from encyclopedias and
+newspapers. Positions are rounded to a tenth of a degree. What the missions attack, its plan and its guards are made up.
+Sources: [Structure of the Pakistan Army](https://en.wikipedia.org/wiki/Structure_of_the_Pakistan_Army),
+[I Corps (Pakistan)](https://en.wikipedia.org/wiki/I_Corps_(Pakistan)),
+[ThePrint on Pakistan's corps](https://theprint.in/defence/mapping-pakistan-armys-corps-commands-their-strategic-roles-from-rawalpindi-to-loc/2628655),
+[Army Rocket Force Command](https://www.wikiwand.com/en/articles/Army_Rocket_Force_Command),
+[ThePrint on India's strike corps](https://theprint.in/defence/indias-strike-corps-to-be-split-into-integrated-battle-groups-govt-approves-1st-in-china-focused-17-msc/2826115),
+[II Corps (India)](https://en.wikipedia.org/wiki/II_Corps_(India)), [XXI Corps (India)](https://en.wikipedia.org/wiki/XXI_Corps_(India)),
+[33rd Armoured Division](https://en.wikipedia.org/wiki/33rd_Armoured_Division_(India)),
+[PAF Base Sakesar](https://en.wikipedia.org/wiki/PAF_Base_Sakesar),
+[the Badin raid of 1965](https://www.tribuneindia.com/news/archive/16-squadron-badin-radar-raid-653654) and
+[the Amritsar radar in 1965](https://salute.co.in/saving-fish-oil-battle-of-amritsar-radar-1965/).
 
 ## Ground textures
 
@@ -415,6 +428,7 @@ each outline is reduced to a box with a heading and a number of storeys.
 
 The India v Pakistan fronts come from the [Overture Maps Foundation](https://overturemaps.org), release 2026-12-16.0, under the same
 licence. Its buildings combine OpenStreetMap with outlines by Google and Microsoft. Packed by `tools/bake/bake_towns_overture.py`.
+Town names in `src/data/warTowns.ts` come from the same release and are made by `tools/bake/bake_place_names.py`.
 
 ## The Earth from space
 

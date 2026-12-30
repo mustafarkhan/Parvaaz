@@ -67,15 +67,18 @@
           <div id="war-sides" class="war-sides"></div>
         </header>
         <section class="war-fronts">
-          <div class="blade-header">FIVE FRONTS</div>
+          <div class="war-tabs"><button id="war-tab-fronts" class="war-tab">FIVE FRONTS</button><button id="war-tab-formations" class="war-tab">FORMATIONS</button></div>
           <div id="war-domains"></div>
         </section>
         <section class="war-map-box">
-          <canvas id="war-map"></canvas>
-          <div class="war-legend">
-            <span>▲ AIR BASE</span><span>□ NAVAL PORT</span><span>○ LAUNCH SITE</span><span>◎ FRONT</span><span>··· LINE OF CONTROL</span>
+          <div class="war-map-frame">
+            <canvas id="war-map"></canvas>
+            <div id="war-tip" class="war-tip hidden"></div>
           </div>
-          <p class="war-note">A fictional war. Borders follow Natural Earth, which shows who runs a place today and takes no side in any claim. The forward strips near the great cities are made up.</p>
+          <div class="war-legend">
+            <span id="war-layers" class="war-layers"></span><span>◎ FRONT</span><span>··· LINE OF CONTROL</span>
+          </div>
+          <p class="war-note">A fictional war. Borders follow Natural Earth, which shows who runs a place today and takes no side in any claim. Landmarks and garrison towns are rounded to about 10 km. What the missions attack is made up, with its guards and its place, and no dam or nuclear plant is ever a target.</p>
         </section>
         <section class="war-list">
           <div class="blade-header">CAMPAIGNS</div>
@@ -170,6 +173,7 @@
             <p id="brief-route" class="brief-route"></p>
             <h4>ENEMY</h4>
             <p><span id="brief-forces"></span> <span id="brief-threats"></span></p>
+            <p id="brief-formations" class="brief-route"></p>
             <h4>STRIKES YOU CAN CALL IN</h4>
             <div id="brief-strikes" class="brief-strikes"></div>
             <h4>NUCLEAR RELEASE</h4>

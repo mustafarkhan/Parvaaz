@@ -58,6 +58,7 @@ export class Structures {
 
   public spawn(layout: BattleLayout): void {
     const seen = new Map<StructureType, number>();
+    const towns = new Map(layout.sites.flatMap((s) => (s.town ? [[s.type, s.town] as const] : [])));
     for (const s of enemyStructures(layout)) {
       const k = STRUCTURES[s.type];
       const n = (seen.get(s.type) ?? 0) + 1;
@@ -67,7 +68,7 @@ export class Structures {
       const mesh = new THREE.Group().add(building);
       const v = this.d.spawnVector({
         callsign: n > 1 ? `${k.callsign} ${n}` : k.callsign,
-        typeLabel: s.model === 'shelters' ? 'JET SHELTERS' : k.label,
+        typeLabel: s.model === 'shelters' ? 'JET SHELTERS' : towns.has(s.type) ? `${towns.get(s.type)} ${k.label}` : k.label,
         rwrCode: s.type === 'radar' ? 'EW' : 'BD',
         faction: 'hostile',
         kind: 'structure',

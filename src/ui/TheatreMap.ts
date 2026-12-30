@@ -4,6 +4,7 @@ import type { TacticalDirector } from '../combat/TacticalDirector';
 import { hiddenUnderwater } from '../combat/WarForces';
 import { FlightState, StructureType, TheaterId, VectorEntity } from '../types/sim';
 import { FRONT_LINE } from '../data/southAsia';
+import { WAR_TOWNS } from '../data/warTowns';
 import { isSeaTheater, isWarTheater, type BattleLayout } from '../world/BattleLayout';
 import { getRealTerrain } from '../world/RealTerrain';
 import { REAL_TERRAIN_SIZE_M } from '../world/TerrainGrid';
@@ -115,11 +116,13 @@ export class TheatreMap {
       ctx.font = `${weight} ${px}px ${FONT}`;
       const w = ctx.measureText(text).width;
       // Right of the symbol if there is room, else left of it.
-      for (const [lx, ly] of [[x + 9, y + px * 0.36], [x - 9 - w, y + px * 0.36], [x - w / 2, y - 9], [x - w / 2, y + 10 + px]]) {
+      const spots = [[x + 9, y + px * 0.36], [x - 9 - w, y + px * 0.36], [x - w / 2, y - 9], [x - w / 2, y + 10 + px]];
+      const fits = spots.some(([lx]) => lx - 2 > v.x && lx + w + 2 < v.x + v.w);
+      for (const [lx, ly] of spots) {
         const box: [number, number, number, number] = [lx - 2, ly - px, w + 4, px + 3];
         const inside = box[0] > v.x && box[0] + box[2] < v.x + v.w && box[1] > v.y && box[1] + box[3] < v.y + v.h;
         const clash = taken.some((t) => box[0] < t[0] + t[2] && t[0] < box[0] + box[2] && box[1] < t[1] + t[3] && t[1] < box[1] + box[3]);
-        if (!always && (!inside || clash)) continue;
+        if (always ? !inside && fits : !inside || clash) continue;
         taken.push(box);
         ctx.lineWidth = 3;
         ctx.strokeStyle = 'rgba(3, 9, 15, 0.82)';
@@ -308,6 +311,18 @@ export class TheatreMap {
       if (crowd && said.has(u.kind)) continue;
       if (crowd) said.add(u.kind);
       if (named && !opts.plan) label(u.typeLabel.replace(/ \(.*\)/, '').slice(0, 22), p.x, p.y, own ? '#bfe8ff' : u.objective ? '#ffd873' : '#ffc4c4', 500, size - 1);
+    }
+
+    // Real towns, where there is room left. The great ones are written larger.
+    if (isWarTheater(id)) {
+      let room = Math.min(16, Math.round((v.w * v.h) / (size * size * 220)));
+      for (const [name, x, z, big] of WAR_TOWNS[id]) {
+        if (room <= 0) break;
+        const p = this.toMap(v, x, z);
+        const before = taken.length;
+        label(name, p.x - 9, p.y, 'rgba(236, 240, 232, 0.85)', big >= 4 ? 700 : 500, size - (big >= 4 ? 0.5 : 2));
+        if (taken.length > before) room--;
+      }
     }
 
     for (const r of combat.strikes.rounds) {

@@ -2,7 +2,9 @@ import { NUCLEAR_LEVELS, STRIKE_IDS, STRIKES } from '../combat/StrikeCommand';
 import { SHOW_MODES, type ShowMode } from '../camera/StrikeShow';
 import type { TacticalDirector } from '../combat/TacticalDirector';
 import { MissionBriefing, MissionScenario, NuclearLevel, WarForceCounts } from '../types/sim';
-import type { BattleLayout } from '../world/BattleLayout';
+import { Formation, FORMATION_KINDS, formationsOn } from '../data/formations';
+import { isSeaTheater, isWarTheater, type BattleLayout } from '../world/BattleLayout';
+import { WAR_SIDES } from '../combat/Blocs';
 
 const FORCE_NAMES: Array<[keyof WarForceCounts, string, string]> = [
   ['flakGuns', 'flak gun', 'flak guns'],
@@ -55,8 +57,29 @@ export function briefingOf(m: MissionScenario): MissionBriefing & { forces: stri
 
 const el = (id: string): HTMLElement => document.getElementById(id)!;
 
+/** Whose divisions stand where, in the India v Pakistan war. */
+export function formationLine(m: MissionScenario, combat: Pick<TacticalDirector, 'side' | 'enemy'>, committed?: Formation): string {
+  const front = m.theater;
+  if (m.war !== 'indopak' || !front || !isWarTheater(front)) return '';
+  const enemy = WAR_SIDES.find((s) => s === combat.enemy);
+  const own = WAR_SIDES.find((s) => s === combat.side);
+  if (!enemy || !own) return '';
+  const name = (f: Formation): string => `${f.name} (${f.parts})`;
+  const foe = formationsOn(enemy, front).map(name);
+  const ours = formationsOn(own, front).map((f) => f.name);
+  const idle = committed && FORMATION_KINDS[committed.kind].land && isSeaTheater(front);
+  return [
+    foe.length ? `Facing you: ${foe.join('; ')}.` : '',
+    ours.length ? `On your side: ${ours.join(', ')}.` : '',
+    committed ? (idle ? `${committed.name} cannot help at sea.` : `${committed.name} is committed: ${FORMATION_KINDS[committed.kind].effect.toLowerCase()}.`) : 'No formation is committed. Choose one in the war room.',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
 /** Fills the briefing board: situation, tasks in order, enemy, distance, time and strikes. */
-export function showBriefing(m: MissionScenario, layout: BattleLayout, combat: TacticalDirector): void {
+export function showBriefing(m: MissionScenario, layout: BattleLayout, combat: TacticalDirector, committed?: Formation): void {
+  el('brief-formations').textContent = formationLine(m, combat, committed);
   const b = briefingOf(m);
   el('brief-title').textContent = m.title.split(' // ')[0];
   el('brief-tag').textContent = m.title.split(' // ')[1] ?? m.tag;

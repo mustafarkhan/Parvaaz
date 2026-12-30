@@ -144,6 +144,8 @@ export interface TerrainUniforms {
   uBiome: { value: number };
   /** What open ground is made of: 0 as the biome has it, 1 drifting sand, 2 tidal mud and salt. */
   uGround: { value: number };
+  /** 1 where the photo has its lakes painted in the blue that only they have. */
+  uLakes: { value: number };
   /** The same choice as uBiome, for the water. */
   uSeaBiome: { value: number };
   uWaterLevel: { value: number };
@@ -287,6 +289,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
     shader.uniforms.uReach = uniforms.uReach;
     shader.uniforms.uBiome = uniforms.uBiome;
     shader.uniforms.uGround = uniforms.uGround;
+    shader.uniforms.uLakes = uniforms.uLakes;
     shader.uniforms.uWaterLevel = uniforms.uWaterLevel;
     shader.uniforms.uSunDir = uniforms.uSunDir;
     shader.uniforms.uViewMatrix = uniforms.uViewMatrix;
@@ -372,6 +375,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
         ${SHADE_FILL_GLSL}
         uniform int uBiome;
         uniform int uGround;
+        uniform float uLakes;
         uniform highp sampler2D tHeight;
         ${REAL_ELEVATION_GLSL}
         uniform float uWaterLevel;
@@ -631,6 +635,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
         if (uReal) {
           // Satellite colour carries the scene; close to the ground, tiled textures add the grain it lacks.
           vec3 land = texture2D(tLand, uvLand).rgb;
+          float inland = uLakes * smoothstep(1.3, 1.6, land.b / max(land.g, 0.002)) * smoothstep(1.2, 1.7, land.b / max(land.r, 0.002));
           // Where the photo shows sea but the elevation says land, grow scrub instead of dark water.
           // In a great city the same colours are roofs and concrete, and only the dark ones are ponds and rivers.
           if (uGround == 3) land = mix(land, max(land.r, land.g) * vec3(1.0, 0.95, 0.84), smoothstep(-0.004, 0.006, land.b - land.g) * smoothstep(0.03, 0.06, land.g));
@@ -838,6 +843,12 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
             land = mix(land, vec3(0.42), road.y * 0.7);
             tWorldNormal = normalize(mix(tWorldNormal, landN, on));
             lampGlow = vec3(0.075, 0.042, 0.013) * uLamps * road.w * (road.z + 0.1 * road.x);
+          }
+          if (inland > 0.0) {
+            // Lakes high above the sea have no sheet of water of their own: the ground itself turns smooth and mirrors the sky.
+            land = mix(land, vec3(0.013, 0.034, 0.042), inland);
+            tWorldNormal = normalize(mix(tWorldNormal, vec3(nMicro.x * 0.03, 1.0, nMicro.y * 0.03), inland));
+            tRough = mix(tRough, 0.16, inland);
           }
           baseLit = land * 1.3 * mix(1.0, 0.75, wetRim);
         }
