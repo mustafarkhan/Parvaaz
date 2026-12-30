@@ -10,14 +10,15 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 import shapely
 
-CENTRES = {"poonch": (33.62, 74.05), "sialkot": (32.612, 74.60), "thar": (27.45, 70.17), "sircreek": (23.52, 68.32)}
+from south_asia_theatres import THEATRES
+
 MOST = 125000  # buildings kept, largest first, so the game's frame rate holds in the densest valley
 HALF = 32000.0
 ROADS = {"motorway": 11, "trunk": 8, "primary": 5.5, "secondary": 4.8, "tertiary": 4.2, "unclassified": 3.2, "residential": 3.2, "standard_gauge": 2.4, "narrow_gauge": 2.0, "broad_gauge": 2.6}
 HOST = "https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/"
 name = sys.argv[1]
 release = sys.argv[2] if len(sys.argv) > 2 else "2026-12-16.0"
-lat0, lon0 = CENTRES[name]
+lat0, lon0 = THEATRES[name][:2]
 KX, KZ = 111320 * math.cos(math.radians(lat0)), 111132
 BOX = (lon0 - HALF / KX, lat0 - HALF / KZ, lon0 + HALF / KX, lat0 + HALF / KZ)
 

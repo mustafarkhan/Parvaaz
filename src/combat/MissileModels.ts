@@ -55,6 +55,7 @@ const BALLISTIC_SHAPES: Array<[string, MissileShape, number]> = [
   ['GHAURI', 'fattah', 1.5],
   ['GHAZNAVI', 'fateh110', 1.3],
   ['FATAH', 'fateh110', 1.3],
+  ['ABDALI', 'fateh110', 1.1],
   ['NASR', 'prsm', 1.6],
   ['ABABEEL', 'kheibar', 1.6],
   ['PRITHVI', 'fp7', 1.4],

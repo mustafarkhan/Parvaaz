@@ -1,8 +1,9 @@
-import { MissionScenario, WarDomain, WarSide } from '../types/sim';
+import { CampaignId, GoalTarget, MissionScenario, WarDomain, WarForceCounts, WarSide } from '../types/sim';
 import { INDO_PAK_MISSIONS } from './IndoPakMissions';
 import { MISSION_SCENARIOS } from './Missions';
 import type { SatelliteRole } from './SpaceLayer';
 import type { TacticalDirector } from './TacticalDirector';
+import { isSeaTheater } from '../world/BattleLayout';
 
 export const DOMAINS: WarDomain[] = ['army', 'air', 'navy', 'space', 'cyber'];
 
@@ -14,6 +15,20 @@ export const DOMAIN_INFO: Record<WarDomain, { name: string; reward: string }> = 
   space: { name: 'SPACE', reward: 'Their satellite starts each mission blind for two minutes, and you get a second anti-satellite missile' },
   cyber: { name: 'CYBER', reward: 'Your cyber cell starts with two more points, and their command network is down for the first minute' },
 };
+
+/** The war as a story, one part of the map after the other, and what winning a whole chapter brings to the others. */
+export const CAMPAIGN_INFO: Record<CampaignId, { name: string; reward: string }> = {
+  punjab: { name: 'PUNJAB', reward: 'Two more salvos of long-range interceptors in every mission' },
+  kashmir: { name: 'KASHMIR AND THE LINE OF CONTROL', reward: 'Mountain troops clear the way: one missile team and one flak gun fewer in every phase' },
+  desert: { name: 'THE DESERT', reward: 'Two more attack helicopters fly with you over land' },
+  sea: { name: 'THE ARABIAN SEA', reward: 'One more salvo of torpedoes and submarine cruise missiles at sea' },
+  capitals: { name: 'THE CAPITALS', reward: 'Your batteries are safe at home: the enemy has one missile battery fewer where there are several' },
+  endgame: { name: 'THE LAST DAYS', reward: 'A ceasefire' },
+};
+export const CAMPAIGNS = Object.keys(CAMPAIGN_INFO) as CampaignId[];
+
+/** Missions of one domain that have to be won to hold its front. */
+export const WINS_TO_HOLD = 3;
 
 /** Fronts that must be won before the last battle opens. */
 export const FRONTS_FOR_FINALE = 3;
@@ -71,14 +86,19 @@ export class IndoPakWar {
     this.save();
   }
 
-  /** Share of a front's missions that have been won, 0 to 1. */
-  public held(side: WarSide, domain: WarDomain): number {
+  /** Victories on a front so far, and how many hold it. */
+  public progress(side: WarSide, domain: WarDomain): { won: number; needed: number } {
     const all = INDO_PAK_MISSIONS.filter((m) => m.domain === domain);
-    return all.filter((m) => this.records[side].won.includes(m.id)).length / all.length;
+    return { won: all.filter((m) => this.records[side].won.includes(m.id)).length, needed: Math.min(WINS_TO_HOLD, all.length) };
   }
 
   public holds(side: WarSide, domain: WarDomain): boolean {
-    return this.held(side, domain) >= 1;
+    const p = this.progress(side, domain);
+    return p.won >= p.needed;
+  }
+
+  public hasWon(side: WarSide, campaign: CampaignId): boolean {
+    return INDO_PAK_MISSIONS.every((m) => m.campaign !== campaign || this.records[side].won.includes(m.id));
   }
 
   public frontsHeld(side: WarSide): number {
@@ -121,14 +141,33 @@ export class IndoPakWar {
     if (has('air')) forces.loyalWingmen = (forces.loyalWingmen ?? 0) + 2;
     if (has('navy')) {
       // Ships only help where there is a sea.
-      if (m.theater === 'sircreek') forces.alliedShips = (forces.alliedShips ?? 0) + 1;
+      if (m.theater && isSeaTheater(m.theater)) forces.alliedShips = (forces.alliedShips ?? 0) + 1;
       give('cruise', 2);
       give('antiship', 2);
     }
     if (has('space')) give('asat', 1);
+    const done = (c: CampaignId): boolean => m.campaign !== c && this.hasWon(side, c);
+    const sea = Boolean(m.theater && isSeaTheater(m.theater));
+    if (done('punjab')) strikes.longsam = (strikes.longsam ?? 2) + 2;
+    if (done('desert') && !sea) forces.friendlyHelos = (forces.friendlyHelos ?? 0) + 2;
+    if (done('sea') && sea) {
+      strikes.torpedo = (strikes.torpedo ?? 1) + 1;
+      strikes.subcruise = (strikes.subcruise ?? 1) + 1;
+    }
+    // What a phase is about always stays.
+    const thin = (f: WarForceCounts, targets: GoalTarget[] = []): WarForceCounts =>
+      done('kashmir')
+        ? {
+            ...f,
+            ...(f.manpadTeams && !targets.includes('manpad') ? { manpadTeams: f.manpadTeams - 1 } : {}),
+            ...(f.flakGuns && !targets.includes('aaa') ? { flakGuns: f.flakGuns - 1 } : {}),
+          }
+        : f;
+    const fewer = (n: number | undefined): number | undefined => (done('capitals') && n && n > 1 ? n - 1 : n);
+    const goal = m.goal && { ...m.goal, stages: m.goal.stages?.map((s) => ({ ...s, forces: s.forces && thin(s.forces, s.targets), initialSamSites: fewer(s.initialSamSites) })) };
     // Where fighters are the target, there have to be some.
     const least = m.goal?.targets.includes('fighter') ? 1 : 0;
-    return { ...m, initialHostileFighters: Math.max(least, fighters), forces, strikes: Object.keys(strikes).length ? strikes : undefined };
+    return { ...m, goal, initialSamSites: fewer(m.initialSamSites), initialHostileFighters: Math.max(least, fighters), forces: thin(forces, m.goal?.targets), strikes: Object.keys(strikes).length ? strikes : undefined };
   }
 
   /** Puts the adjusted mission where the battle looks missions up. */

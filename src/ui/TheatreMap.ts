@@ -4,7 +4,7 @@ import type { TacticalDirector } from '../combat/TacticalDirector';
 import { hiddenUnderwater } from '../combat/WarForces';
 import { FlightState, StructureType, TheaterId, VectorEntity } from '../types/sim';
 import { FRONT_LINE } from '../data/southAsia';
-import { isWarTheater, type BattleLayout } from '../world/BattleLayout';
+import { isSeaTheater, isWarTheater, type BattleLayout } from '../world/BattleLayout';
 import { getRealTerrain } from '../world/RealTerrain';
 import { REAL_TERRAIN_SIZE_M } from '../world/TerrainGrid';
 import { sampleTheaterTerrainHeight, THEATERS } from '../world/TheaterWorld';
@@ -137,7 +137,7 @@ export class TheatreMap {
     ctx.rect(v.x, v.y, v.w, v.h);
     ctx.clip();
     const chart = this.chart(id);
-    ctx.fillStyle = id === 'pacific' || id === 'sircreek' ? this.edgeColour(chart) : '#0b1216';
+    ctx.fillStyle = isSeaTheater(id) ? this.edgeColour(chart) : '#0b1216';
     ctx.fillRect(v.x, v.y, v.w, v.h);
     const corner = this.toMap(v, -REAL_TERRAIN_SIZE_M / 2, -REAL_TERRAIN_SIZE_M / 2);
     ctx.imageSmoothingQuality = 'high';

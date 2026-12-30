@@ -1,4 +1,4 @@
-/** India v Pakistan: four real fronts from both ends, both orders of battle, every mission, the cyber cell and the running war. */
+/** India v Pakistan: eleven real fronts from both ends, both orders of battle, every mission, the cyber cell and the running war. */
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
@@ -6,13 +6,14 @@ import { PLAYABLE_AIRCRAFT } from '../src/aircraft/AircraftRegistry';
 import { BLOC_IDS, BLOCS, rivalOf, WAR_SIDES } from '../src/combat/Blocs';
 import { CYBER_OPS, CyberOps, RELAY_M } from '../src/combat/CyberOps';
 import { INDO_PAK_MISSIONS } from '../src/combat/IndoPakMissions';
-import { DOMAINS, FINALE_ID, IndoPakWar, openBattle } from '../src/combat/IndoPakWar';
+import { CAMPAIGNS, DOMAINS, FINALE_ID, IndoPakWar, openBattle, WINS_TO_HOLD } from '../src/combat/IndoPakWar';
 import { MISSION_SCENARIOS } from '../src/combat/Missions';
 import { STRIKES } from '../src/combat/StrikeCommand';
 import { TacticalDirector } from '../src/combat/TacticalDirector';
 import { AIR_BASES, FRONT_LINE } from '../src/data/southAsia';
 import { F22FlightModel } from '../src/physics/F22FlightModel';
 import { VectorEntity, WarSide, WarTheaterId } from '../src/types/sim';
+import { isSeaTheater, WAR_THEATERS } from '../src/world/BattleLayout';
 import { prepareHeights, sampleHeights } from '../src/world/RealTerrain';
 import { decodeTowns } from '../src/world/Towns';
 import { THEATERS } from '../src/world/TheaterWorld';
@@ -27,7 +28,9 @@ const check = (ok: boolean, label: string, detail: string | number) => {
   else failed++;
 };
 const DT = 1 / 20;
-const FRONTS = ['poonch', 'sialkot', 'thar', 'sircreek'] as const;
+const FRONTS = WAR_THEATERS;
+/** Fronts with the border or the Line of Control between the two bases. */
+const ON_THE_LINE: WarTheaterId[] = ['poonch', 'sialkot', 'thar', 'kashmir', 'kargil', 'lahore'];
 
 type World = { layout: ReturnType<typeof prepareHeights>['layout']; ground: (x: number, z: number) => number; water: number };
 const worlds = {} as Record<WarTheaterId, Record<WarSide, World>>;
@@ -60,7 +63,7 @@ for (const id of FRONTS) {
     for (const s of [w.layout.homeBase, w.layout.enemyBase, ...w.layout.sites]) if (w.ground(s.x, s.z) <= water + 2) bad.push(`${side}: wet ground`);
   }
   check(!bad.length, `${id}: bases far apart, six targets, all on dry land`, bad.join('; ') || `${(india.layout.distanceM / 1000).toFixed(0)} km`);
-  if (id !== 'sircreek') {
+  if (ON_THE_LINE.includes(id)) {
     const n = crossings(id, india.layout.homeBase, pakistan.layout.homeBase);
     check(n % 2 === 1 && india.layout.homeBase.x > pakistan.layout.homeBase.x, `${id}: the border runs between the two bases, with India's to the east`, `${n} crossing`);
   }
@@ -94,7 +97,7 @@ for (const id of FRONTS) {
   const small = pools.filter((s) => s < 30).length;
   check(small < 25, 'sircreek: the creeks are joined up, with few loose puddles', `${pools.length} waters, ${small} small`);
 }
-check(worlds.sircreek.india.layout.carrier !== null && worlds.sircreek.pakistan.layout.carrier === null, 'Only India sails a carrier', 'as in reality');
+check(FRONTS.every((id) => worlds[id].india.layout.sea === isSeaTheater(id) && (worlds[id].india.layout.carrier !== null) === isSeaTheater(id) && worlds[id].pakistan.layout.carrier === null), 'Only India sails a carrier', 'as in reality');
 
 console.log('Two sides');
 for (const side of WAR_SIDES) {
@@ -132,6 +135,7 @@ const battle = (id: string, side: WarSide) => {
 console.log('Missions');
 check(DOMAINS.every((k) => INDO_PAK_MISSIONS.some((m) => m.domain === k)) && FRONTS.every((t) => INDO_PAK_MISSIONS.some((m) => m.theater === t)), 'Every domain and every front has a mission', INDO_PAK_MISSIONS.length);
 check(INDO_PAK_MISSIONS.every((m) => !(m.strikes?.tactical || m.strikes?.strategic || m.strikes?.sealaunch || m.enemyStrikes?.some((e) => STRIKES[e.kind].nuclear)) || m.tag.startsWith('NUCLEAR')), 'Only the missions marked so have nuclear weapons', INDO_PAK_MISSIONS.filter((m) => m.tag.startsWith('NUCLEAR')).length);
+check(CAMPAIGNS.every((c) => INDO_PAK_MISSIONS.filter((m) => m.campaign === c).length >= 3) && INDO_PAK_MISSIONS.every((m) => m.campaign && m.briefing), 'Every mission belongs to a campaign and has its briefing', `${CAMPAIGNS.length} campaigns`);
 for (const m of INDO_PAK_MISSIONS) {
   const bad: string[] = [];
   for (const side of WAR_SIDES) {
@@ -220,6 +224,13 @@ console.log('The running war');
   check(war.adjusted('india', plain).initialHostileFighters === plain.initialHostileFighters && war.adjusted('india', plain).strikes!.antiship === plain.strikes!.antiship, 'A new war changes nothing in a mission', plain.id);
   war.record('india', 'ip_patrol', false);
   check(war.adjusted('india', plain).initialHostileFighters === plain.initialHostileFighters + 1, 'A defeat brings one more fighter', war.of('india').setbacks);
+  const land = INDO_PAK_MISSIONS.find((m) => m.id === 'ip_margalla')!;
+  for (const m of INDO_PAK_MISSIONS.filter((q) => q.domain === 'army').slice(0, WINS_TO_HOLD)) war.record('india', m.id, true);
+  check(war.holds('india', 'army') && !war.holds('india', 'air'), 'Three victories hold a front', war.progress('india', 'army').won);
+  const before = war.adjusted('india', land);
+  for (const m of INDO_PAK_MISSIONS) if (m.campaign === 'punjab' || m.campaign === 'kashmir') war.record('india', m.id, true);
+  const after = war.adjusted('india', land);
+  check(war.hasWon('india', 'kashmir') && !war.hasWon('india', 'sea') && after.strikes!.longsam === before.strikes!.longsam! + 2 && after.forces!.flakGuns === before.forces!.flakGuns! - 1, 'A campaign that is won helps in the others', JSON.stringify(after.strikes));
   for (const m of INDO_PAK_MISSIONS) if (m.id !== FINALE_ID) war.record('india', m.id, true);
   const rich = war.adjusted('india', plain);
   check(war.frontsHeld('india') === 5 && war.isOpen('india', FINALE_ID) && war.next('india') === FINALE_ID, 'Holding the fronts opens it', war.frontsHeld('india'));

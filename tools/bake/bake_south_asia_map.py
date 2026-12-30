@@ -1,4 +1,4 @@
-"""Draws up the war room's map: outlines, disputed lines, rivers, air bases and the four fronts, as src/data/southAsia.ts.
+"""Draws up the war room's map: outlines, disputed lines, rivers, air bases and the fronts, as src/data/southAsia.ts.
 
 Usage: python3 tools/bake/bake_south_asia_map.py <dir>      (needs shapely)
 <dir> holds, from public-domain sources:
@@ -11,13 +11,15 @@ import csv, json, math, os, sys
 from shapely.geometry import box, shape
 from shapely.ops import linemerge, unary_union
 
+from south_asia_theatres import THEATRES
+
 SRC = sys.argv[1]
 VIEW = box(58, 5, 98, 39)
-FRONTS = {"poonch": (33.62, 74.05), "sialkot": (32.612, 74.60), "thar": (27.45, 70.17), "sircreek": (23.52, 68.32)}
+FRONTS = {name: at[:2] for name, at in THEATRES.items()}
 # Well-known air bases by OurAirports code. Everything else about them is left to the public list.
 BASES = {
-    "india": {"VISR": "SRINAGAR", "VILH": "LEH", "VIPK": "PATHANKOT", "VIAM": "AMBALA", "VIHX": "HALWARA", "VISA": "SIRSA", "VIJO": "JODHPUR", "VIJR": "JAISALMER", "VABJ": "BHUJ", "VAJM": "JAMNAGAR", "VIGR": "GWALIOR", "VAPO": "PUNE", "VIAG": "AGRA"},
-    "pakistan": {"OPSD": "SKARDU", "OPMS": "MINHAS", "OPMI": "MIANWALI", "OPSR": "MUSHAF", "OPRQ": "RAFIQUI", "OPPS": "PESHAWAR", "OPRN": "NUR KHAN", "OPJA": "SHAHBAZ", "PK-0070": "BHOLARI", "OPMR": "MASROOR", "PK-0049": "KHALID"},
+    "india": {"VISR": "SRINAGAR", "VILH": "LEH", "VIPK": "PATHANKOT", "VIAM": "AMBALA", "VIHX": "HALWARA", "VISA": "SIRSA", "VIJO": "JODHPUR", "VIJR": "JAISALMER", "VABJ": "BHUJ", "VAJM": "JAMNAGAR", "VIGR": "GWALIOR", "VAPO": "PUNE", "VIAG": "AGRA", "VIAW": "AWANTIPUR", "VIUX": "UDHAMPUR", "VIAX": "ADAMPUR", "VIBT": "BATHINDA", "VIDX": "HINDON", "VIPX": "PHALODI", "VIUT": "UTTARLAI", "VA1K": "NALIYA", "VOSX": "SULUR", "VOTJ": "THANJAVUR"},
+    "pakistan": {"OPSD": "SKARDU", "OPMS": "MINHAS", "OPMI": "MIANWALI", "OPSR": "MUSHAF", "OPRQ": "RAFIQUI", "OPPS": "PESHAWAR", "OPRN": "NUR KHAN", "OPJA": "SHAHBAZ", "PK-0070": "BHOLARI", "OPMR": "MASROOR", "PK-0049": "KHALID", "PK-0009": "MURID", "OPSF": "FAISAL", "OPSK": "SUKKUR", "OPRS": "RISALPUR"},
 }
 
 

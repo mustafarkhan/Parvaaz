@@ -946,6 +946,28 @@ body.watching #flight-hint { display: none; }
   position: static;
   margin-top: 0;
 }
+.war-campaign {
+  flex: none;
+  padding: 10px 2px 2px;
+}
+.war-campaign-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ac-amber, #ffb066);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.war-campaign.won .war-campaign-head,
+.war-campaign.won .war-domain-count {
+  color: var(--ac-green);
+}
+.war-campaign p {
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1.35;
+}
 .war-mission {
   display: grid;
   grid-template-columns: 46px 1fr auto;

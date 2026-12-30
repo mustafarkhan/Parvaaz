@@ -381,9 +381,11 @@ before the game is shared; so must those under the Sketchfab Standard licence th
   (courtesy of the U.S. Geological Survey) and ETOPO1 (U.S. National Oceanic and Atmospheric Administration).
   Full list: [Tilezen attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). Resampled, with
   heights shifted so lakes and seas meet the game's water level.
-- **India v Pakistan fronts** (`poonch`, `sialkot`, `thar`, `sircreek`; packed by `tools/bake/bake_south_asia.py`): elevation from the same
+- **India v Pakistan fronts** (`poonch`, `sialkot`, `thar`, `sircreek`, `kashmir`, `kargil`, `lahore`, `islamabad`, `delhi`, `mumbai`, `karachi`;
+  listed in `tools/bake/south_asia_theatres.py`, packed by `tools/bake/bake_south_asia.py`): elevation from the same
   Terrain Tiles; colour from the [ESA WorldCover](https://esa-worldcover.org) 2021 Sentinel-2 composite, © ESA WorldCover project,
   contains modified Copernicus Sentinel data (2021), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Resampled, cropped and recoloured.
+  In `kashmir` and `kargil` the snow above the snow line is redrawn, because the composite has gaps and hard edges there.
 
 In the India v Pakistan war the game paints Indian roundels over the French and Russian markings of the Rafale, Mirage 2000,
 Su-30 and MiG-29 (`src/aircraft/Markings.ts`). The model files themselves are unchanged.
@@ -410,7 +412,7 @@ Cliff Side (James Ray Cock, Jenelle van Heerden, Dario Barresi).
 under the [Open Database Licence 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Packed by `tools/bake/bake_towns.py`:
 each outline is reduced to a box with a heading and a number of storeys.
 
-The four India v Pakistan fronts come from the [Overture Maps Foundation](https://overturemaps.org), release 2026-12-16.0, under the same
+The India v Pakistan fronts come from the [Overture Maps Foundation](https://overturemaps.org), release 2026-12-16.0, under the same
 licence. Its buildings combine OpenStreetMap with outlines by Google and Microsoft. Packed by `tools/bake/bake_towns_overture.py`.
 
 ## The Earth from space

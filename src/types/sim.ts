@@ -6,8 +6,10 @@ export type FccMode = 'FBW' | 'PSM';
 export type MouseControlMode = 'director' | 'stick' | 'off';
 export type CameraMode = 'chase' | 'wing' | 'cockpit' | 'hood' | 'flyby' | 'missile' | 'hangar' | 'strike';
 export type TheaterId = 'alpine' | 'canyon' | 'pacific' | WarTheaterId;
-/** The four fronts of the India v Pakistan war, each a real 64 km square on their border or coast. */
-export type WarTheaterId = 'poonch' | 'sialkot' | 'thar' | 'sircreek';
+/** The fronts of the India v Pakistan war, each a real 64 km square: their border, their coast and their great cities. */
+export type WarTheaterId = 'poonch' | 'sialkot' | 'thar' | 'sircreek' | 'kashmir' | 'kargil' | 'lahore' | 'islamabad' | 'delhi' | 'mumbai' | 'karachi';
+/** Chapters of that war, each a run of missions in one part of the map. */
+export type CampaignId = 'kashmir' | 'punjab' | 'desert' | 'sea' | 'capitals' | 'endgame';
 
 export type AircraftId =
   | 'f22'
@@ -497,6 +499,7 @@ export interface MissionScenario {
   war?: 'indopak';
   /** The front of that war the mission is fought on. The last battle is on all of them. */
   domain?: WarDomain | 'all';
+  campaign?: CampaignId;
   /** The cyber cell takes part. `sabotage` lets it wreck the buildings named, while the jet carries its signal. */
   cyber?: { points?: number; sabotage?: StructureType[] };
   /** The written briefing in the hangar. */
