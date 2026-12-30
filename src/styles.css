@@ -323,6 +323,17 @@ kbd {
   gap: 3px;
 }
 
+.nation-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin: 6px 0;
+}
+
+.nation-row .pill-row {
+  flex-wrap: wrap;
+}
+
 .aircraft-roster {
   display: flex;
   flex-direction: column;

@@ -37,6 +37,7 @@ import { drawAfterSky } from '../shaders/GlowPass';
 import { BLOCS, shipOf } from '../combat/Blocs';
 import { createShipModel } from '../combat/ShipModels';
 import { createModelInstance } from './ModelLibrary';
+import { parkedLivery } from '../aircraft/Livery';
 import {
   MAX_BASES,
   MAX_CLEARINGS,
@@ -1020,7 +1021,7 @@ export class TheaterWorld {
       const carrier = american ? createModelInstance('units/carrier_us') : createShipModel('carrier');
       carrier.position.set(sea.x, wl, sea.z);
       if (american) for (const [x, z, deg] of [[27, -30, 150], [28, -14, 150], [28, 2, 150], [28, 18, 150], [28, 34, 150]]) {
-        const jet = createModelInstance(own.deckJet);
+        const jet = createModelInstance(own.deckJet, undefined, undefined, parkedLivery(own.deckJet, this.side));
         jet.position.set(x, 24.75, z);
         jet.rotation.y = THREE.MathUtils.degToRad(deg);
         carrier.add(jet);
@@ -1031,7 +1032,7 @@ export class TheaterWorld {
         hawkeye.rotation.y = THREE.MathUtils.degToRad(60);
         carrier.add(hawkeye);
         for (const [model, x, y, z, deg] of [['seahawk', 26, 25, 148, 90], ['v22', 26, 25.9, 122, 90]] as const) {
-          const craft = createModelInstance(`units/${model}`);
+          const craft = createModelInstance(`units/${model}`, undefined, undefined, parkedLivery(model, this.side));
           craft.position.set(x, y, z);
           craft.rotation.y = THREE.MathUtils.degToRad(deg);
           carrier.add(craft);
@@ -1125,7 +1126,8 @@ export class TheaterWorld {
     this.terrainUniforms.uClearDir.value[slot].set(Math.cos(yaw), Math.sin(yaw));
     if (!real) g.add(createEarthwork(this.terrainUniforms, { half: new THREE.Vector2(BASE_PAD.halfX, 1060), bankM: 300, topM: 0 }, 60, 120));
 
-    const bloc = BLOCS[own ? this.side : this.enemy];
+    const holder = own ? this.side : this.enemy;
+    const bloc = BLOCS[holder];
     const surface = createRunwaySurface(site.headingDeg);
     const grounds = createBaseGrounds(this.terrainUniforms.uSunDir);
     surface.position.y = grounds.position.y = 0.7;
@@ -1141,7 +1143,7 @@ export class TheaterWorld {
     }
     const stands: Array<[number, number, number]> = [[66, -240, 180], [66, -80, 180], [66, 80, 180], [142, -330, -90], [142, -260, -90], [142, -130, -90], [142, -60, -90], [142, 40, -90]];
     for (const [x, z, deg] of stands) {
-      const jet = createModelInstance(bloc.deckJet);
+      const jet = createModelInstance(bloc.deckJet, undefined, undefined, parkedLivery(bloc.deckJet, holder));
       jet.position.set(x, 2.65, z);
       jet.rotation.y = THREE.MathUtils.degToRad(deg);
       g.add(jet);
@@ -1153,7 +1155,7 @@ export class TheaterWorld {
       g.add(truck);
     }
     bloc.parked.forEach((model, i) => {
-      const plane = createModelInstance(`units/${model}`);
+      const plane = createModelInstance(`units/${model}`, undefined, undefined, parkedLivery(model, holder));
       plane.position.set(-66, 0.7, 60 + i * 85);
       plane.rotation.y = THREE.MathUtils.degToRad(-90);
       g.add(plane);

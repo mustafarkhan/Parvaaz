@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dress } from '../aircraft/Livery';
 import { createModelInstance } from '../world/ModelLibrary';
 
 const paint = (color: number, roughness = 0.8, metalness = 0.08): THREE.MeshStandardMaterial =>
@@ -99,7 +100,7 @@ function foil(root: number, tip: number, span: number, sweep: number, thick: num
 
 /** Unmanned wingman, 9 m long: chined body, top intake, swept wing and V tail. Nose towards -Z. */
 export function createLoyalWingman(label = ''): THREE.Group {
-  if (label.includes('KIZILELMA')) return createModelInstance('units/kizilelma');
+  if (label.includes('KIZILELMA')) return createModelInstance('units/kizilelma', undefined, undefined, (m) => dress(m, 'kizilelma', 'turkey'));
   const g = new THREE.Group();
   const skin = paint(0x6f7a82, 0.5, 0.25);
   const dark = paint(0x15191c, 0.5, 0.3);

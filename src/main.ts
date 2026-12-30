@@ -32,7 +32,8 @@ import { DistantDetail } from './world/DistantDetail';
 import { AircraftId, BlocId, CameraMode, MouseControlMode, QualityTier, SeasonId, TheaterId, TimeId, WeatherId, StartId, WarDomain } from './types/sim';
 import { BaseOps } from './combat/BaseOps';
 import { BLOCS, isWarSide, rivalOf } from './combat/Blocs';
-import { wearIndianMarkings } from './aircraft/Markings';
+import { LiveryTracker } from './aircraft/Livery';
+import { flownBy, NationId } from './aircraft/Nations';
 import { CyberOps } from './combat/CyberOps';
 import { DOMAIN_INFO, FINALE_ID, IndoPakWar, openBattle } from './combat/IndoPakWar';
 import { CyberPanel } from './ui/CyberPanel';
@@ -124,6 +125,10 @@ class AlpineRaptorEngine {
   private readonly cyberPanel = new CyberPanel();
 
   private activeAircraftId: AircraftId = 'f22';
+  /** The country the player flies for: the last one picked that has the jet, otherwise the usual one. */
+  private nation: NationId = 'usa';
+  private pickedNation: NationId | null = null;
+  private readonly liveries = new LiveryTracker();
   private nightVision = false;
   private maxDpr = 1.45;
   private slowFrames = { time: 0, count: 0 };
@@ -242,6 +247,7 @@ class AlpineRaptorEngine {
     this.tacticalModal.showDifficulty(this.combat.difficulty.id);
     try {
       if (localStorage.getItem('parvaaz.start') === 'base') this.startAt = 'base';
+      this.pickedNation = localStorage.getItem('parvaaz.nation') as NationId | null;
     } catch {
       // Private browsing.
     }
@@ -274,7 +280,11 @@ class AlpineRaptorEngine {
 
   private selectPlayableAircraft(id: AircraftId): void {
     this.activeAircraftId = id;
-    const spec = this.aircraftMesh.setAircraft(id);
+    const flyers = flownBy(this.combat.side, id);
+    this.nation = flyers.find((n) => n === this.pickedNation) ?? flyers[0];
+    this.liveries.reset();
+    this.tacticalModal.showNations(flyers, this.nation);
+    const spec = this.aircraftMesh.setAircraft(id, this.nation);
     this.flight.applyAircraftSpec(id);
     this.combat.applyAircraftLoadout(id);
     this.sound.setGunFrequency(spec.gunFreqHz);
@@ -301,7 +311,6 @@ class AlpineRaptorEngine {
     this.combat.enemy = enemy === side ? rivalOf(side) : enemy;
     this.world.side = side;
     this.world.enemy = this.combat.enemy;
-    wearIndianMarkings(isWarSide(side));
     this.tacticalModal.showSides(side, this.combat.enemy);
     this.warp = 1;
     const { roster } = BLOCS[side];
@@ -699,6 +708,15 @@ class AlpineRaptorEngine {
     document.getElementById('btn-audio')?.addEventListener('click', () => this.inputs.onToggleAudio?.());
     document.getElementById('btn-toggle-help')?.addEventListener('click', () => this.inputs.onToggleHelp?.());
 
+    this.tacticalModal.onSelectNation = (nation) => {
+      this.pickedNation = nation;
+      try {
+        localStorage.setItem('parvaaz.nation', nation);
+      } catch {
+        // Private browsing.
+      }
+      this.selectPlayableAircraft(this.activeAircraftId);
+    };
     this.tacticalModal.onSelectAircraft = (id) => {
       this.selectPlayableAircraft(id);
       // A jet of another size may fit the carrier where this one did not, or the other way round.
@@ -1001,6 +1019,7 @@ class AlpineRaptorEngine {
     }
     this.cyberPanel.update(this.cyber, s, !inHangar && !this.inputs.isMapOpen && !this.strikeCam.round);
     this.aircraftMesh.setGear(s.gearDown);
+    this.liveries.update(dt, this.combat.vectors, this.combat.group, this.combat.side, this.combat.enemy, this.nation);
 
     const isCockpit = !inHangar && this.cameraRig.mode === 'cockpit';
     const isHood = !inHangar && this.cameraRig.mode === 'hood';

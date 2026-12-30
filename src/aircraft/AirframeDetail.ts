@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { findMarkings } from './Markings';
 
 /**
  * Panel lines, fasteners and worn paint for airframes whose source files carry colour only.
@@ -55,7 +54,8 @@ export interface PaintTone {
 }
 
 export function addAirframeDetail(root: THREE.Object3D, tone: PaintTone = { colour: 1, tint: [1, 1, 1] }): void {
-  findMarkings(root);
+  // Copies keep this, so the livery finds the model inside them.
+  root.userData.airframe = true;
   const skins = new Set<THREE.MeshStandardMaterial>();
   let hasOwnDetail = false;
   root.traverse((o) => {
