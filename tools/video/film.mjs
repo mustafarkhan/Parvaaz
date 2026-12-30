@@ -10,7 +10,7 @@
  * If the cut stops with "stuck at frame", the Mac's encoder has stalled: add "encoder":"prefer-software" to CUT.
  * FILM=trailer does the same with trailer.js, trailer.json and trailer_music.py, FILM=showcase with the long demo and FILM=intro with the two-minute intro.
  *
- * FILM=war is the India v Pakistan film. Join it with join.swift.
+ * FILM=war is the India v Pakistan film, FILM=victory the second one, where Pakistan wins. Join them with join.swift.
  *
  * Needs the dev server on port 5173 (or its address in GAME), Google Chrome, and `playwright-core` and `mp4-muxer` in NODE_LIBS.
  */
@@ -23,7 +23,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = process.env.OUT ?? path.join(here, 'out');
 const need = createRequire(path.join(process.env.NODE_LIBS ?? here, 'x.js'));
 const { chromium } = need('playwright-core');
-const FILM = process.env.FILM ?? 'demo'; // 'demo', 'trailer', 'showcase', 'intro', 'domains' or 'war'
+const FILM = process.env.FILM ?? 'demo'; // 'demo', 'trailer', 'showcase', 'intro', 'domains', 'war' or 'victory'
 const [mode, list] = process.argv.slice(2);
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -57,6 +57,7 @@ if (mode === 'cut') {
   // The long demo borrows some shots of the trailer, and the intro borrows from both.
   if (FILM === 'showcase' || FILM === 'intro' || FILM === 'domains') await page.addScriptTag({ path: path.join(here, 'trailer.js') });
   if (FILM === 'intro' || FILM === 'domains') await page.addScriptTag({ path: path.join(here, 'showcase.js') });
+  if (FILM === 'victory') await page.addScriptTag({ path: path.join(here, 'war.js') });
   if (FILM !== 'demo') await page.addScriptTag({ path: path.join(here, `${FILM}.js`) });
   await page.click('#btn-resume', { timeout: 20000 });
   for (const item of list.split(',')) {

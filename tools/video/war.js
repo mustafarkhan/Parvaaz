@@ -127,7 +127,8 @@
 
   const base = { warm: 46, clouds: 0.35, flash: false, blur: true, grade: 'warm', punch: 0.8, season: 'winter' };
   const shots = {};
-  const scene = (name, o, cap) => { shots[name] = { ...base, ...o, over: cap ? (t) => { o.over?.(t); caption(cap, t - 0.3, o.dur - 0.5); } : o.over }; };
+  const raw = {};
+  const scene = (name, o, cap) => { raw[name] = o; shots[name] = { ...base, ...o, over: cap ? (t) => { o.over?.(t); caption(cap, t - 0.3, o.dur - 0.5); } : o.over }; };
   const IN = { side: 'india', enemy: 'pakistan' };
   const PK = { side: 'pakistan', enemy: 'india' };
 
@@ -563,4 +564,6 @@
     },
   });
   window.addShots(shots);
+  // The second film is built from the same tools.
+  window.warKit = { raw, base, caption, line, slam, inOut, sea, sun, hdgOf, above, still, face, sunny, drive, open, wet, ship, steer, order, watch, strike, battery, wing, column, salvo, drones, orbit, three, INDIA, PAK, RED, EDGE };
 })();

@@ -1,6 +1,6 @@
 """The song of the war film: a voice, a flute and plucked strings over a drone, that grow into a battle and end alone again.
 
-96 beats a minute, D minor, up a tone for the breakthrough. Original melody. Timed to war.json.
+96 beats a minute, D minor, up a tone for the breakthrough. Original melody. Timed to war.json or, with FILM=victory, to victory.json.
 Usage: FILM=war python3 war_music.py out.wav
 """
 from synth import *
@@ -305,8 +305,8 @@ for b in range(bars):
             put(music, once('key', ch[3] + 12, make=lambda: key(ch[3] + 12)), t0 + 2 * BEAT, 0.12, 0.2, 0.9)
     elif feel == 'end':
         if first and n < length - 1:
-            voice(TUNE[breath] if n < 2 else [(0, 74, 1), (1, 77, 1), (2, 76, 2), (4, 74, 5)], t0, 0.24, 0, 0)
-            people(TUNE[breath] if n < 2 else [(0, 74, 1), (1, 77, 1), (2, 76, 2), (4, 74, 5)], t0, 0.09, 0)
+            voice(TUNE[breath] if n < max(2, length - 3) else [(0, 74, 1), (1, 77, 1), (2, 76, 2), (4, 74, 5)], t0, 0.24, 0, 0)
+            people(TUNE[breath] if n < max(2, length - 3) else [(0, 74, 1), (1, 77, 1), (2, 76, 2), (4, 74, 5)], t0, 0.09, 0)
         for i, q in enumerate((0, 1, 2, 3, 2, 1, 2, 1)):
             if n < length - 1:
                 put(music, once('key', ch[q] + 12, make=lambda: key(ch[q] + 12)), t0 + i * S8, 0.085, -0.2, 0.7)
