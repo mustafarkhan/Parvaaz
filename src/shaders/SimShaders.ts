@@ -1336,6 +1336,14 @@ vec3 groundFog(const vec3 colour, const vec3 path) {
 }
 `;
 
+/** By day, takes the pink out of light that has come a very long way through the air, keeping its brightness. */
+const PALE_HAZE = `
+vec3 paleHaze(vec3 colour, float amount, float sunHeight) {
+  float lit = dot(colour, vec3(0.2126, 0.7152, 0.0722));
+  return mix(colour, lit * vec3(0.98, 1.0, 1.05), amount * smoothstep(0.12, 0.3, sunHeight));
+}
+`;
+
 export function keepCloudsOffNearObjects(aerialPerspectiveShader: string): string {
   const from = 'vec4 overlay = texture(overlayBuffer, uv);';
   if (!aerialPerspectiveShader.includes(from)) throw new Error('Aerial perspective shader changed: cannot mask clouds');
@@ -1365,7 +1373,7 @@ export function keepCloudsOffNearObjects(aerialPerspectiveShader: string): strin
   outputColor.rgb = groundFog(moonTint(stormTint(outputColor.rgb, smoothstep(400.0, 5000.0, length(path)), 0.0), smoothstep(60.0, 400.0, length(path))), path);
 }
 `
-    .replace(declared, `${declared}\n${NIGHT_AND_FOG}`)
+    .replace(declared, `${declared}\n${PALE_HAZE}${NIGHT_AND_FOG}`)
     .replace(solid, 'if (false) {')
     .replace(haze, 'radiance = radiance + inscatter * uDaylight;')
     .split(overlaid).join('outputColor.rgb = outputColor.rgb * (1.0 - overlay.a) + overlay.rgb * uDaylight * (1.0 + uFlash);')
@@ -1377,8 +1385,7 @@ export function keepCloudsOffNearObjects(aerialPerspectiveShader: string): strin
       vec3 eyeUp = vCameraPosition / eyeR;
       float rim = -sqrt(max(0.0, 1.0 - pow(min(1.0, ATMOSPHERE.bottom_radius / eyeR), 2.0)));
       float low = 1.0 - smoothstep(0.0, 0.09, dot(rayDirection, eyeUp) - rim);
-      float lit = dot(outputColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-      outputColor.rgb = mix(outputColor.rgb, lit * vec3(0.96, 1.005, 1.07), low * smoothstep(0.12, 0.3, dot(sunDirection, eyeUp)));
+      outputColor.rgb = paleHaze(outputColor.rgb, low, dot(sunDirection, eyeUp));
     }
     // At night the sun's disc stands in for the moon.
     outputColor.rgb = uNight > 0.5 ? min(moonTint(outputColor.rgb * uDaylight, 1.0), vec3(0.28)) + stars(rayDirection, vCameraPosition) : outputColor.rgb;
@@ -1416,7 +1423,9 @@ bool cloudBad(const vec4 v) {
       ? [
           [
             'applyAerialPerspective(cameraPosition, frontPosition, shadowLength, color);',
-            'applyAerialPerspective(cameraPosition, frontPosition, min(shadowLength, 5000.0), color);',
+            // Far clouds are seen through the same pink air as the sky just above the horizon.
+            `applyAerialPerspective(cameraPosition, frontPosition, min(shadowLength, 5000.0), color);
+      color.rgb = paleHaze(color.rgb, smoothstep(8000.0, 40000.0, frontDepth), dot(sunDirection, normalize(cameraPosition)));`,
           ],
           // The stock ground haze ignores the blue light scattered along its way, so it turned the horizon orange
           // and the whole view creamy. The atmosphere model already provides the right haze.
@@ -1451,5 +1460,5 @@ bool cloudBad(const vec4 v) {
   }
   // After the precision statements, before any function that uses it.
   const at = out.indexOf('layout(location = 0) out');
-  return out.slice(0, at) + helper + out.slice(at);
+  return out.slice(0, at) + helper + (stage === 'march' ? PALE_HAZE : '') + out.slice(at);
 }
