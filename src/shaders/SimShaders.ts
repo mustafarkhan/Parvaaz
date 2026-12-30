@@ -1194,8 +1194,8 @@ export const CANOPY_POST_FRAGMENT_SHADER = /* glsl */ `
     col *= 1.0 - vignette * (0.12 + overG * 0.72);
     col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), overG * 0.55);
 
-    if (uGLoad < -1.8) {
-      float redOut = clamp((-uGLoad - 1.8) / 2.2, 0.0, 0.45);
+    if (uGLoad < -4.6) {
+      float redOut = clamp((-uGLoad - 4.6) / 2.2, 0.0, 0.45);
       col = mix(col, vec3(0.85, 0.12, 0.08), redOut * smoothstep(0.05, 0.6, r2));
     }
 
