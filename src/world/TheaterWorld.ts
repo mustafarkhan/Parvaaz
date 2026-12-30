@@ -184,6 +184,50 @@ export const THEATERS: Record<TheaterId, TheaterConfig> = {
     spawnHeadingDeg: 315,
     spawnSpeedMps: 260,
   },
+  jhelum: {
+    id: 'jhelum',
+    name: 'JHELUM // MANGLA AND THE LINE OF CONTROL',
+    subtitle: 'Mangla lake, Mirpur, Bhimber and Naushera from measured elevation',
+    tag: 'RIVER AND FOOTHILLS',
+    description: 'A great reservoir in the west, the Jhelum winding out of it, and long ridges that rise towards the Line of Control.',
+    latitudeDeg: 33.02,
+    longitudeDeg: 73.97,
+    worldSizeM: 64000,
+    waterLevelM: 120,
+    cloudAltitudeM: 3000,
+    cloudCoverage: 0.36,
+    fogDensity: 3.2e-05,
+    sunElevationDeg: 26,
+    sunAzimuthDeg: 140,
+    skyZenith: [0.09, 0.25, 0.54],
+    skyHorizon: [0.70, 0.74, 0.78],
+    hazeColor: [0.74, 0.76, 0.76],
+    spawnPos: [0, 1700, 4600],
+    spawnHeadingDeg: 315,
+    spawnSpeedMps: 260,
+  },
+  sutlej: {
+    id: 'sutlej',
+    name: 'SUTLEJ // BAHAWALNAGAR AND SRI GANGANAGAR',
+    subtitle: 'Canal country between the Sutlej and the desert',
+    tag: 'CANAL AND DESERT EDGE',
+    description: 'Green fields on one side of the border, sandy fields and canals on the other, and no hill anywhere to hide behind.',
+    latitudeDeg: 29.93,
+    longitudeDeg: 73.58,
+    worldSizeM: 64000,
+    waterLevelM: 120,
+    cloudAltitudeM: 2500,
+    cloudCoverage: 0.36,
+    fogDensity: 3.2e-05,
+    sunElevationDeg: 26,
+    sunAzimuthDeg: 140,
+    skyZenith: [0.09, 0.25, 0.54],
+    skyHorizon: [0.70, 0.74, 0.78],
+    hazeColor: [0.74, 0.76, 0.76],
+    spawnPos: [0, 1700, 4600],
+    spawnHeadingDeg: 315,
+    spawnSpeedMps: 260,
+  },
   thar: {
     id: 'thar',
     name: 'THAR DESERT // LONGEWALA',
@@ -385,7 +429,9 @@ export const THEATERS: Record<TheaterId, TheaterConfig> = {
 };
 
 /** Which set of ground, houses and sea a theatre is drawn with: 0 mountain, 1 desert, 2 warm coast and plain. */
-const BIOME: Record<TheaterId, 0 | 1 | 2> = { alpine: 0, canyon: 1, pacific: 2, poonch: 0, sialkot: 2, thar: 1, sircreek: 2, kashmir: 0, kargil: 0, lahore: 2, islamabad: 2, delhi: 2, mumbai: 2, karachi: 1 };
+const BIOME: Record<TheaterId, 0 | 1 | 2> = { alpine: 0, canyon: 1, pacific: 2, poonch: 0, sialkot: 2, jhelum: 2, sutlej: 2, thar: 1, sircreek: 2, kashmir: 0, kargil: 0, lahore: 2, islamabad: 2, delhi: 2, mumbai: 2, karachi: 1 };
+/** Theatres whose photo has its lakes painted blue by `lakes` in tools/bake/bake_south_asia.py. */
+const LAKES: TheaterId[] = ['jhelum', 'islamabad', 'kashmir'];
 /** Ground that needs its own drawing: 1 the dunes of the Thar, 2 the mudflats of Sir Creek, 3 a great city. */
 const GROUND: Partial<Record<TheaterId, 1 | 2 | 3>> = { thar: 1, sircreek: 2, lahore: 3, islamabad: 3, delhi: 3, mumbai: 3, karachi: 3 };
 
@@ -732,6 +778,7 @@ export class TheaterWorld {
       uReach: { value: new THREE.Vector2(LAND_REACH_M, LAND_REACH_M * Math.SQRT2) },
       uBiome: { value: 0 },
       uGround: { value: 0 },
+      uLakes: { value: 0 },
       uSeaBiome: { value: 0 },
       uWaterLevel: { value: this.currentTheater.waterLevelM },
       uSunDir: { value: this.sunDirection.clone() },
@@ -1138,6 +1185,7 @@ export class TheaterWorld {
 
     this.terrainUniforms.uBiome.value = BIOME[id];
     this.terrainUniforms.uGround.value = GROUND[id] ?? 0;
+    this.terrainUniforms.uLakes.value = Number(LAKES.includes(id));
     // Karachi stands on desert, but its sea is as warm and open as the others.
     this.terrainUniforms.uSeaBiome.value = isSeaTheater(id) ? 2 : BIOME[id];
     // Mudflats and city shores lie only a metre or two above the tide. From high up the depth buffer cannot tell the two

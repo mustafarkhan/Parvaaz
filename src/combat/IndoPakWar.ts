@@ -1,4 +1,5 @@
 import { CampaignId, GoalTarget, MissionScenario, WarDomain, WarForceCounts, WarSide } from '../types/sim';
+import { Formation, formation, FORMATION_KINDS } from '../data/formations';
 import { INDO_PAK_MISSIONS } from './IndoPakMissions';
 import { MISSION_SCENARIOS } from './Missions';
 import type { SatelliteRole } from './SpaceLayer';
@@ -20,6 +21,7 @@ export const DOMAIN_INFO: Record<WarDomain, { name: string; reward: string }> = 
 export const CAMPAIGN_INFO: Record<CampaignId, { name: string; reward: string }> = {
   punjab: { name: 'PUNJAB', reward: 'Two more salvos of long-range interceptors in every mission' },
   kashmir: { name: 'KASHMIR AND THE LINE OF CONTROL', reward: 'Mountain troops clear the way: one missile team and one flak gun fewer in every phase' },
+  corps: { name: 'THE STRIKE CORPS', reward: 'A formation you commit is ready again at once, even after a defeat' },
   desert: { name: 'THE DESERT', reward: 'Two more attack helicopters fly with you over land' },
   sea: { name: 'THE ARABIAN SEA', reward: 'One more salvo of torpedoes and submarine cruise missiles at sea' },
   capitals: { name: 'THE CAPITALS', reward: 'Your batteries are safe at home: the enemy has one missile battery fewer where there are several' },
@@ -34,15 +36,22 @@ export const WINS_TO_HOLD = 3;
 export const FRONTS_FOR_FINALE = 3;
 export const FINALE_ID = 'ip_final';
 
+/** Sorties a formation has to rest after a defeat. */
+export const REFIT_SORTIES = 2;
+
 export interface WarRecord {
   /** Mission ids won so far. */
   won: string[];
   /** Sorties lost since the last victory. The enemy grows bolder, up to a point. */
   setbacks: number;
   sorties: number;
+  /** The formation that comes along on the next sorties. */
+  committed: string | null;
+  /** Formations that rest, and the number of the sortie after which each is ready again. */
+  refit: Record<string, number>;
 }
 
-const fresh = (): WarRecord => ({ won: [], setbacks: 0, sorties: 0 });
+const fresh = (): WarRecord => ({ won: [], setbacks: 0, sorties: 0, committed: null, refit: {} });
 const STORE = 'parvaaz.indopak';
 
 /** The war between India and Pakistan as it stands, kept apart for each side the player may lead. */
@@ -59,7 +68,12 @@ export class IndoPakWar {
           won: INDO_PAK_MISSIONS.map((m) => m.id).filter((id) => r.won!.includes(id)),
           setbacks: Math.min(2, Math.max(0, Number(r.setbacks) || 0)),
           sorties: Math.max(0, Number(r.sorties) || 0),
+          committed: null,
+          refit: {},
         };
+        const now = this.records[side];
+        for (const [id, until] of Object.entries(r.refit ?? {})) if (formation(id)?.side === side && Number(until) > now.sorties) now.refit[id] = Math.min(Number(until), now.sorties + REFIT_SORTIES);
+        this.commit(side, r.committed ?? null);
       }
     } catch {
       // A damaged or blocked store starts a new war.
@@ -75,6 +89,24 @@ export class IndoPakWar {
     this.save();
   }
 
+  /** The formation that fights along, if there is one. */
+  public committed(side: WarSide): Formation | undefined {
+    return formation(this.records[side].committed);
+  }
+
+  /** Sorties until a formation is ready again. */
+  public restsFor(side: WarSide, id: string): number {
+    return Math.max(0, (this.records[side].refit[id] ?? 0) - this.records[side].sorties);
+  }
+
+  /** Commits a formation of this side, one at a time. Null sends it home. */
+  public commit(side: WarSide, id: string | null): boolean {
+    if (id !== null && (formation(id)?.side !== side || this.restsFor(side, id) > 0)) return false;
+    this.records[side].committed = id;
+    this.save();
+    return true;
+  }
+
   public record(side: WarSide, missionId: string, won: boolean): void {
     if (!INDO_PAK_MISSIONS.some((m) => m.id === missionId)) return;
     const r = this.records[side];
@@ -82,7 +114,13 @@ export class IndoPakWar {
     if (won) {
       r.setbacks = 0;
       if (!r.won.includes(missionId)) r.won.push(missionId);
-    } else r.setbacks = Math.min(2, r.setbacks + 1);
+    } else {
+      r.setbacks = Math.min(2, r.setbacks + 1);
+      if (r.committed && !this.hasWon(side, 'corps')) {
+        r.refit[r.committed] = r.sorties + REFIT_SORTIES;
+        r.committed = null;
+      }
+    }
     this.save();
   }
 
@@ -154,16 +192,30 @@ export class IndoPakWar {
       strikes.torpedo = (strikes.torpedo ?? 1) + 1;
       strikes.subcruise = (strikes.subcruise ?? 1) + 1;
     }
+    const extra = this.committed(side);
+    // An army corps is no use at sea.
+    const kind = extra && (!sea || !FORMATION_KINDS[extra.kind].land) ? extra.kind : null;
+    if (kind === 'strike' || kind === 'armour') forces.friendlyArmor = (forces.friendlyArmor ?? 0) + 3;
+    if (kind === 'strike') forces.friendlyHelos = (forces.friendlyHelos ?? 0) + 1;
+    if (kind === 'holding') forces.friendlyArmor = (forces.friendlyArmor ?? 0) + 1;
+    if (kind === 'holding' || kind === 'artillery') forces.friendlyRockets = (forces.friendlyRockets ?? 0) + (kind === 'artillery' ? 2 : 1);
+    if (kind === 'missile') {
+      give('ballistic', 1);
+      give('ballistic', 1);
+      give('cruise', 2);
+    }
+    if (kind === 'airdefence') strikes.longsam = (strikes.longsam ?? 2) + 2;
+    const cleared = (done('kashmir') ? 1 : 0) + (kind === 'mountain' ? 1 : 0);
     // What a phase is about always stays.
     const thin = (f: WarForceCounts, targets: GoalTarget[] = []): WarForceCounts =>
-      done('kashmir')
+      cleared
         ? {
             ...f,
-            ...(f.manpadTeams && !targets.includes('manpad') ? { manpadTeams: f.manpadTeams - 1 } : {}),
-            ...(f.flakGuns && !targets.includes('aaa') ? { flakGuns: f.flakGuns - 1 } : {}),
+            ...(f.manpadTeams && !targets.includes('manpad') ? { manpadTeams: Math.max(0, f.manpadTeams - cleared) } : {}),
+            ...(f.flakGuns && !targets.includes('aaa') ? { flakGuns: Math.max(0, f.flakGuns - cleared) } : {}),
           }
         : f;
-    const fewer = (n: number | undefined): number | undefined => (done('capitals') && n && n > 1 ? n - 1 : n);
+    const fewer = (n: number | undefined): number | undefined => (n && n > 1 ? Math.max(1, n - (done('capitals') ? 1 : 0) - (kind === 'commando' ? 1 : 0)) : n);
     const goal = m.goal && { ...m.goal, stages: m.goal.stages?.map((s) => ({ ...s, forces: s.forces && thin(s.forces, s.targets), initialSamSites: fewer(s.initialSamSites) })) };
     // Where fighters are the target, there have to be some.
     const least = m.goal?.targets.includes('fighter') ? 1 : 0;

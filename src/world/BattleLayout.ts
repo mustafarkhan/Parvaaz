@@ -1,10 +1,13 @@
 import { StructureType, TheaterId, WarTheaterId } from '../types/sim';
 import { BaseSite, findBaseSite, valleySite } from './BaseSite';
+import { WAR_TOWNS } from '../data/warTowns';
 import { REAL_TERRAIN_SAMPLES, REAL_TERRAIN_SIZE_M } from './TerrainGrid';
 
 /** Something worth a strike of its own, away from the enemy's air base. */
 export interface TargetSite {
   type: StructureType;
+  /** The nearest town on the real map. The site itself, its plan and its guards are made up. */
+  town?: string;
   x: number;
   z: number;
   groundM: number;
@@ -66,9 +69,12 @@ const REGIONS: Record<TheaterId, Region> = {
   islamabad: { home: [27000, -21000], homeName: 'FORWARD STRIP MURREE', enemy: [-7500, 7000], enemyName: 'NUR KHAN AIR BASE', carrier: null, enemyDepthM: 15000 },
   delhi: { home: [20300, -9700], homeName: 'HINDON AIR BASE', enemy: [-26000, 14000], enemyName: 'FORWARD STRIP JHAJJAR', carrier: null, enemyDepthM: 15000 },
   mumbai: { home: [7200, -15400], homeName: 'SANTACRUZ AIRFIELD', enemy: [10500, 27000], enemyName: 'FORWARD STRIP ALIBAG', carrier: [-20000, -20000], enemyDepthM: 23000, otherStation: { at: [-24000, 24000], enemyDepthM: 25000 } },
+  // Mangla's own airfield below the great dam, and a strip across the Line of Control in the first hills.
+  jhelum: { home: [25500, -16500], homeName: 'NAUSHERA STRIP', enemy: [-27000, 2500], enemyName: 'MANGLA AIRFIELD', carrier: null, enemyDepthM: 15000 },
+  sutlej: { home: [23500, 9000], homeName: 'SRI GANGANAGAR STRIP', enemy: [-27000, -7000], enemyName: 'BAHAWALNAGAR AIRFIELD', carrier: null, enemyDepthM: 15000 },
   karachi: { home: [28500, 6500], homeName: 'FORWARD STRIP GHARO', enemy: [-16300, -10400], enemyName: 'MASROOR AIR BASE', carrier: [8000, 27500], enemyDepthM: 23000 },
 };
-export const WAR_THEATERS: WarTheaterId[] = ['kargil', 'kashmir', 'poonch', 'islamabad', 'sialkot', 'lahore', 'delhi', 'thar', 'karachi', 'sircreek', 'mumbai'];
+export const WAR_THEATERS: WarTheaterId[] = ['kargil', 'kashmir', 'poonch', 'islamabad', 'jhelum', 'sialkot', 'lahore', 'sutlej', 'delhi', 'thar', 'karachi', 'sircreek', 'mumbai'];
 /** Theatres with open sea, for ships and submarines. */
 export const isSeaTheater = (id: TheaterId): boolean => id === 'pacific' || id === 'sircreek' || id === 'mumbai' || id === 'karachi';
 export const isWarTheater = (id: TheaterId): id is WarTheaterId => (WAR_THEATERS as TheaterId[]).includes(id);
@@ -97,10 +103,21 @@ export function battleLayout(id: TheaterId, height: Height, waterLevelM: number,
   const distanceM = Math.hypot(dx, dz);
   return {
     home, homeBase, homeName: r.homeName, carrier, enemyBase, enemyName: r.enemyName,
-    sites: findSites(height, waterLevelM, enemyBase),
+    sites: findSites(height, waterLevelM, enemyBase).map((s) => ({ ...s, town: townNear(id, s.x, s.z) })),
     axisDeg: ((Math.atan2(dx, -dz) / DEG) + 360) % 360, distanceM, frontM: distanceM - r.enemyDepthM,
     sea: isSeaTheater(id),
   };
+}
+
+/** The town a place on one of the real fronts would be named after. */
+function townNear(id: TheaterId, x: number, z: number): string | undefined {
+  let best: string | undefined;
+  let least = 14000;
+  for (const [name, tx, tz] of isWarTheater(id) ? WAR_TOWNS[id] : []) {
+    const d = Math.hypot(tx - x, tz - z);
+    if (d < least) [best, least] = [name, d];
+  }
+  return best;
 }
 
 /** Spreads the targets over the most level ground around the enemy base, clear of its runway's approaches. */

@@ -121,6 +121,8 @@ class AlpineRaptorEngine {
   private readonly tacticalModal: TacticalMapModal;
   private readonly war: IndoPakWar;
   private readonly warRoom: WarRoom;
+  /** The formation that was committed when the war room was opened. */
+  private sentAlong?: string;
   private readonly cyber: CyberOps;
   private readonly cyberPanel = new CyberPanel();
 
@@ -410,7 +412,9 @@ class AlpineRaptorEngine {
   }
 
   private openWarRoom(): void {
-    if (isWarSide(this.combat.side)) this.warRoom.show(this.combat.side);
+    if (!isWarSide(this.combat.side)) return;
+    this.sentAlong = this.war.committed(this.combat.side)?.id;
+    this.warRoom.show(this.combat.side);
   }
 
   private loadTheaterAndSortie(theaterId: TheaterId, scenarioId: string): void {
@@ -746,7 +750,12 @@ class AlpineRaptorEngine {
       if (indoPak) this.openWarRoom();
     };
     this.tacticalModal.onOpenWarRoom = () => this.openWarRoom();
-    this.warRoom.onLeave = () => this.warRoom.close();
+    this.warRoom.onLeave = () => {
+      this.warRoom.close();
+      // A formation committed just now belongs to the mission that is already set up.
+      const { side, activeScenario } = this.combat;
+      if (isWarSide(side) && activeScenario.war && this.war.committed(side)?.id !== this.sentAlong) this.pickMission(activeScenario.id);
+    };
     this.warRoom.onChooseSide = (side) => {
       if (side !== this.combat.side) {
         this.chooseSides(side, rivalOf(side));

@@ -7,9 +7,9 @@ export type MouseControlMode = 'director' | 'stick' | 'off';
 export type CameraMode = 'chase' | 'wing' | 'cockpit' | 'hood' | 'flyby' | 'missile' | 'hangar' | 'strike';
 export type TheaterId = 'alpine' | 'canyon' | 'pacific' | WarTheaterId;
 /** The fronts of the India v Pakistan war, each a real 64 km square: their border, their coast and their great cities. */
-export type WarTheaterId = 'poonch' | 'sialkot' | 'thar' | 'sircreek' | 'kashmir' | 'kargil' | 'lahore' | 'islamabad' | 'delhi' | 'mumbai' | 'karachi';
+export type WarTheaterId = 'poonch' | 'sialkot' | 'thar' | 'sircreek' | 'kashmir' | 'kargil' | 'lahore' | 'islamabad' | 'delhi' | 'mumbai' | 'karachi' | 'jhelum' | 'sutlej';
 /** Chapters of that war, each a run of missions in one part of the map. */
-export type CampaignId = 'kashmir' | 'punjab' | 'desert' | 'sea' | 'capitals' | 'endgame';
+export type CampaignId = 'corps' | 'kashmir' | 'punjab' | 'desert' | 'sea' | 'capitals' | 'endgame';
 
 export type AircraftId =
   | 'f22'

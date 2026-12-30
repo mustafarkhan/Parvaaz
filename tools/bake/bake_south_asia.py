@@ -124,6 +124,20 @@ def mend_snow(rgb, band, h, line_m, bare):
     return np.clip(out * (1 - snow) + np.array([236, 240, 246], np.float32) * snow, 0, 255)
 
 
+def lakes(rgb, band):
+    """Paints reservoirs and broad rivers a clear blue. In the composite they are as dark and green as woods, and the game would
+    grow trees on them."""
+    index = (band[1] - band[3]) / np.maximum(1, band[1] + band[3])
+    wet = ndimage.binary_opening(ndimage.binary_closing(index > 0.05, iterations=2), iterations=5)
+    label, n = ndimage.label(wet)
+    wet &= ndimage.sum_labels(wet, label, np.arange(n + 1))[label] > 4000
+    soft = ndimage.gaussian_filter(wet.astype(np.float32), 1.5)[..., None]
+    light = ndimage.gaussian_filter(rgb.mean(-1), 3)[..., None]
+    blue = np.array([22, 50, 66], np.float32) + np.clip(light - 45, -10, 40) * np.array([0.5, 0.6, 0.6], np.float32)
+    print("lakes", round(float(wet.mean()) * 100, 2), "%", flush=True)
+    return rgb * (1 - soft) + blue * soft
+
+
 def tidal_water(index):
     """Sea and creeks from the water index. Creeks come out joined up and wide enough to survive the game's smoothing."""
     # The filters below take whatever lies beyond the edge for dry land, so give them some margin.
@@ -158,6 +172,7 @@ def main():
         if name in SNOW_LINE_M:
             rgb = mend_snow(rgb, band, h, *SNOW_LINE_M[name])
         if floor is not None:
+            rgb = lakes(rgb, band)
             # No lake or sea here: shift the land so its lowest valley lies just above the water plane.
             h = h - np.percentile(h, 0.05) + water + floor
             h = np.maximum(h, water + 6)
