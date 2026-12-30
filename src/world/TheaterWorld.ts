@@ -346,7 +346,7 @@ async function fetchBytes(url: string): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await res.arrayBuffer());
 }
 
-const GROUND_LAYERS = 5;
+const GROUND_LAYERS = 7;
 
 function makeGroundArray(size: number, data: Uint8Array<ArrayBuffer>): THREE.DataArrayTexture {
   const tex = new THREE.DataArrayTexture(data, size, size, GROUND_LAYERS);
@@ -1171,7 +1171,7 @@ export class TheaterWorld {
     this.updateTerrainFollow(playerPos);
     for (const d of this.dishes) d.rotation.y = timeSec * 1.1;
     for (const l of this.runwayLights) l.update(playerPos, this.isNight, this.weatherProfile.sun < 0.5 || this.sunElevationDeg < 8);
-    this.towns.update(this.camera.position, this.sampleHeight(this.camera.position.x, this.camera.position.z));
+    this.towns.update(this.camera.position, this.sampleHeight(this.camera.position.x, this.camera.position.z), this.renderer, this.sunDirection);
     this.forest.update(
       this.camera,
       playerPos,

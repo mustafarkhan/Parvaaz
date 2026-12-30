@@ -1,3 +1,4 @@
+import { FIELDS_GLSL } from '../world/FieldShader';
 import { ROADS_GLSL } from '../world/RoadShader';
 import { land, LAND_GLSL } from '../world/Conditions';
 import * as THREE from 'three';
@@ -165,6 +166,9 @@ export interface TerrainUniforms {
   /** Real roads and railways, from Towns.ts. */
   tRoads?: { value: THREE.Texture | null };
   uRoads?: { value: boolean };
+  /** Shadows of the houses seen from above, and the middle and width of that picture. */
+  tTownShade?: { value: THREE.Texture | null };
+  uTownShade?: { value: THREE.Vector3 };
 }
 
 function makeFallbackDataTexture(r: number, g: number, b: number): THREE.DataTexture {
@@ -294,7 +298,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
     shader.uniforms.uClearDir = uniforms.uClearDir;
     shader.uniforms.tGround = uniforms.tGround;
     shader.uniforms.tGroundRelief = uniforms.tGroundRelief;
-    Object.assign(shader.uniforms, land, { tRoads: uniforms.tRoads ?? { value: null }, uRoads: uniforms.uRoads ?? { value: false } });
+    Object.assign(shader.uniforms, land, { tRoads: uniforms.tRoads ?? { value: null }, uRoads: uniforms.uRoads ?? { value: false }, tTownShade: uniforms.tTownShade ?? { value: null }, uTownShade: uniforms.uTownShade ?? { value: new THREE.Vector3() } });
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -382,6 +386,9 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
         ${FOREST_MASK_GLSL}
         ${LAND_GLSL}
         ${ROADS_GLSL}
+        ${FIELDS_GLSL}
+        uniform sampler2D tTownShade;
+        uniform vec3 uTownShade;
         uniform float uLamps;
         vec3 lampGlow = vec3(0.0);
         const mat2 GROUND_TURN = mat2(0.819, 0.574, -0.574, 0.819);
@@ -674,9 +681,29 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           vec3 side = pow(abs(landN), vec3(5.0));
           side /= side.x + side.y + side.z;
           float cliff = (side.x + side.z) * (1.0 - 0.7 * snow);
-          float flatLayer = snow > 0.5 ? 3.0 : uBiome == 1 || (uGround == 2 && woods < 0.4) ? 4.0 : green > 0.45 ? 2.0 : 0.0;
-          vec3 grain = groundDetail(flatLayer, tXZ, uBiome == 2 ? 40.0 : 55.0);
-          vec2 bump = groundRelief(flatLayer, tXZ, 55.0).xy * (1.0 - cliff) * (uBiome == 1 ? 0.95 : 1.0);
+          // Bare rock only shows on slopes. Level land is grass or soil, with ragged edges between them.
+          float ragged = nMeso.x * 0.5 + nMicro.y * 0.35;
+          bool stony = length(landN.xz) + 0.16 * ragged > (uBiome == 0 ? 0.33 : 0.42);
+          float flatLayer = snow > 0.5 ? 3.0 : uBiome == 1 || (uGround == 2 && woods < 0.4) ? 4.0 : stony ? (green > 0.45 ? 2.0 : 0.0) : green + ragged * 0.6 > 0.3 ? 5.0 : 6.0;
+          float grainM = flatLayer > 5.5 ? 8.0 : flatLayer > 4.5 ? 18.0 : uBiome == 2 ? 40.0 : 55.0;
+          vec3 grain = groundDetail(flatLayer, tXZ, grainM);
+          vec2 bump = groundRelief(flatLayer, tXZ, flatLayer > 4.5 ? grainM : 55.0).xy * (flatLayer > 5.5 ? 0.6 : 1.0) * (1.0 - cliff) * (uBiome == 1 ? 0.95 : 1.0);
+          if (flatLayer > 5.5) grain = mix(vec3(1.0), grain, 0.7);
+          // Farmland: each field its own crop, with rows, and a bank of rough grass between neighbours.
+          float farm = uBiome == 1 || uGround == 2 ? 0.0 : (1.0 - smoothstep(0.07, 0.15, length(landN.xz))) * (1.0 - woods) * (1.0 - mown) * (1.0 - snow) * (1.0 - smoothstep(5.0, 16.0, px0));
+          if (uBiome == 0) farm *= 1.0 - smoothstep(620.0, 900.0, tHC);
+          if (uRoads) farm *= 1.0 - smoothstep(0.12, 0.4, texture2D(tRoads, uvLand).a);
+          if (farm > 0.01) {
+            vec3 crop = fieldsAt(tXZ);
+            float lumHere = dot(land, vec3(0.2126, 0.7152, 0.0722)), kind = crop.x;
+            vec3 tint = kind < 0.3 ? vec3(0.62, 1.12, 0.36) : kind < 0.5 ? vec3(0.92, 1.1, 0.42) : kind < 0.72 ? vec3(1.42, 1.02, 0.46) : kind < 0.87 ? vec3(1.02, 0.72, 0.45) : vec3(1.15, 0.98, 0.55);
+            land = mix(land, lumHere * tint, 0.62 * farm);
+            float rowM = kind < 0.5 ? 1.1 : kind < 0.72 ? 2.6 : 0.85;
+            float rows = sin(crop.z / rowM * 6.2832) * (1.0 - smoothstep(0.2, 0.5, px0 / rowM));
+            land *= 1.0 + farm * rows * (kind < 0.72 ? 0.2 : 0.28);
+            float bank = 1.0 - smoothstep(0.7, 1.5 + px0, crop.y);
+            land = mix(land, lumHere * vec3(0.52, 0.72, 0.28), bank * farm * 0.75 * (1.0 - smoothstep(1.5, 6.0, px0)));
+          }
           if (uGround > 0) {
             // Fine sand and mud: only a little of the scanned grain, or its repeat shows from the air.
             float keep = uGround == 1 ? mix(0.22, 0.75, vNear) : mix(0.3, 0.6, vNear);
@@ -766,6 +793,12 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           tWorldNormal = normalize(landN + vec3(bump.x, 0.0, -bump.y) * mix(0.9, 0.45, snow) + wallBump * 0.7);
           tSunlit = landS.a;
           tOpen = landS.g;
+          if (uTownShade.z > 0.0) {
+            vec2 st = (tXZ - uTownShade.xy) / uTownShade.z, away = abs(st);
+            float shaded = max(away.x, away.y) < 0.5 ? texture2D(tTownShade, st + 0.5).r * (1.0 - smoothstep(0.4, 0.49, max(away.x, away.y))) : 0.0;
+            tSunlit *= 1.0 - 0.94 * shaded;
+            tOpen *= 1.0 - 0.25 * shaded;
+          }
           // The images show dark sea right up to the shore; a strip of beach hides the mismatch.
           if (uGround == 2) {
             // Mud darkens towards the tide line, and dry patches between the creeks are white with salt.

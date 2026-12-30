@@ -9,8 +9,8 @@ import sys
 import numpy as np
 from PIL import Image
 
-LAYERS = ['aerial_rocks_02', 'cliff_side', 'aerial_grass_rock', 'snow_field_aerial', 'aerial_beach_01']
-KEEP_HUE = [0.25, 0.3, 0.45, 0.2, 0.5]
+LAYERS = ['aerial_rocks_02', 'cliff_side', 'aerial_grass_rock', 'snow_field_aerial', 'aerial_beach_01', 'grass_ground', 'dry_mud_field_001']
+KEEP_HUE = [0.25, 0.3, 0.45, 0.2, 0.5, 0.45, 0.4]
 src = sys.argv[1]
 detail, relief = [], []
 for name, hue in zip(LAYERS, KEEP_HUE):

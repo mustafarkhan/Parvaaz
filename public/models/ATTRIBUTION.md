@@ -395,8 +395,9 @@ Borders, coast and rivers from [Natural Earth](https://www.naturalearthdata.com)
 
 ## Ground textures
 
-`public/ground/` is packed by `tools/bake/bake_ground.py` from five Poly Haven scans, all CC0:
-Aerial Rocks 02, Aerial Grass Rock, Snow Field Aerial and Aerial Beach 01 (Rob Tuytel), and
+`public/ground/` is packed by `tools/bake/bake_ground.py` from seven [Poly Haven](https://polyhaven.com) scans, all CC0:
+Aerial Rocks 02, Aerial Grass Rock, Snow Field Aerial and Aerial Beach 01 (Rob Tuytel),
+Grass Ground (Charlotte Baglioni), Dry Mud Field 001 (Rob Tuytel, Rico Cilliers), and
 Cliff Side (James Ray Cock, Jenelle van Heerden, Dario Barresi).
 
 ## Fonts
