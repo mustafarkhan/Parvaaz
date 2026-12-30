@@ -879,7 +879,7 @@ class AlpineRaptorEngine {
 
     const inHangar = this.tacticalModal.isOpen();
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.flight.state.quaternion);
-    const ctrl = this.inputs.poll(dt, fwd);
+    const ctrl = this.inputs.poll(dt, fwd, this.flight.stickAim);
 
     // The jet flies itself behind the briefing screen, and while the pilot reads the theatre map.
     const s = this.flight.state;
@@ -902,6 +902,8 @@ class AlpineRaptorEngine {
             launchMissilePressed: false,
             deployCountermeasurePressed: inHangar ? false : ctrl.deployCountermeasurePressed,
             mouseActive: false,
+            assisted: false,
+            stickAim: null,
           }
         : ctrl;
     if (this.warp > 1) {
@@ -982,7 +984,7 @@ class AlpineRaptorEngine {
       this.combat.getLockedTarget(),
       this.aircraftMesh.currentSpec,
       inHangar,
-      activeCtrl.mouseActive ? activeCtrl.mouseAimWorldDir : null
+      activeCtrl.mouseActive ? activeCtrl.mouseAimWorldDir : this.flight.stickAim
       );
     }
     // The blast wave of a big explosion shakes the picture as it passes.

@@ -10,7 +10,7 @@ import { ease, shape } from '../../src/controls/InputController';
 import { AircraftId, ControlInputs } from '../../src/types/sim';
 
 const DT = 1 / 60;
-const none = (): ControlInputs => ({ pitch: 0, roll: 0, yaw: 0, throttleDelta: 0, throttleDirect: null, airbrake: false, fireGun: false, launchMissilePressed: false, deployCountermeasurePressed: false, cycleTargetPressed: false, mouseAimWorldDir: new THREE.Vector3(0, 0, -1), mouseActive: false, freeLookYaw: 0, freeLookPitch: 0 }) as ControlInputs;
+const none = (): ControlInputs => ({ pitch: 0, roll: 0, yaw: 0, throttleDelta: 0, throttleDirect: null, airbrake: false, fireGun: false, launchMissilePressed: false, deployCountermeasurePressed: false, cycleTargetPressed: false, mouseAimWorldDir: new THREE.Vector3(0, 0, -1), mouseActive: false, assisted: true, freeLookYaw: 0, freeLookPitch: 0 }) as ControlInputs;
 const dir = (yaw: number, pitch: number): THREE.Vector3 => {
   const y = THREE.MathUtils.degToRad(yaw), p = THREE.MathUtils.degToRad(pitch);
   return new THREE.Vector3(Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p));
@@ -47,7 +47,7 @@ export function fly(id: AircraftId, plan: Plan, speed = 250) {
     if (plan.keys) { const k = plan.keys(t); c.pitch = shape((p = ease(p, k[0], DT))); c.roll = shape((r = ease(r, k[1], DT))); c.yaw = shape((y = ease(y, k[2] ?? 0, DT))); }
     f.step(DT, c, () => 0, -100);
     const s = f.state;
-    rig.update(DT, s, 0, 0, t, null, null, PLAYABLE_AIRCRAFT[id], false, c.mouseActive ? c.mouseAimWorldDir : null);
+    rig.update(DT, s, 0, 0, t, null, null, PLAYABLE_AIRCRAFT[id], false, c.mouseActive ? c.mouseAimWorldDir : f.stickAim);
     rig.camera.updateMatrixWorld();
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(rig.camera.quaternion);
     const at = s.position.clone().project(rig.camera);

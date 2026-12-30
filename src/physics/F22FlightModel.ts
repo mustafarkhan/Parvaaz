@@ -25,6 +25,12 @@ const MAX_TVC_RAD = THREE.MathUtils.degToRad(20); // +/- 20 deg 2D pitch vectori
 const GRAVITY = 9.80665;
 /** The damping in the control loop eats part of every pitch rate asked for. */
 const RATE_LOSS = 1.33;
+/** How far ahead of the nose a full key or stick asks for, in radians. */
+const STICK_TURN = 0.45;
+const STICK_CLIMB = 0.32;
+const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+/** The most the computer pushes the nose down with, in g. */
+const PUSH_G = 4.2;
 
 /** Jets that carry an automatic ground collision avoidance system in service. */
 const GCAS_FITTED = new Set<AircraftId>(['f16', 'f22', 'f35']);
@@ -50,6 +56,11 @@ export class F22FlightModel {
   private heldClimbRad: number | null = null;
   /** The roll rate asked for, built up over a moment so the wings start and stop moving gently. */
   private rollAsk = 0;
+  /** Where the keys or the stick send the jet: compass direction, climb angle and the same as a direction. */
+  private readonly stick = { yaw: 0, climb: 0, side: 0, rise: 0, looping: false };
+  /** Direction the assisted keys or stick are flying to, or null while something else flies. */
+  public stickAim: THREE.Vector3 | null = null;
+  private readonly _stickDir = new THREE.Vector3();
 
   // Scratch vectors to avoid GC churn at 120Hz
   private readonly _invQuat = new THREE.Quaternion();
@@ -148,6 +159,7 @@ export class F22FlightModel {
     this.gcasSec = 0;
     this.heldClimbRad = null;
     this.rollAsk = 0;
+    this.stickAim = null;
     this.state.accelMps2 = 0;
     this.state.sonicBoomPulse = 0;
     this.prevMach = startSpd / 330;
@@ -168,9 +180,73 @@ export class F22FlightModel {
     return this.groundRule === 'solid' && !this.state.gearDown && (g === 'all' || (g === 'fitted' && GCAS_FITTED.has(this.spec.id)));
   }
 
+  /**
+   * Turns the keys or the stick into a direction to fly to. Held over, the direction runs ahead of the nose and the
+   * jet turns after it. Let go, it stays where the nose is about to be, so the jet levels out on that course.
+   */
+  private flyStick(inputs: ControlInputs, dt: number): THREE.Vector3 {
+    const s = this.state;
+    const k = this.stick;
+    const nose = this._forwardWorld.set(0, 0, -1).applyQuaternion(s.quaternion);
+    const right = this._rightWorld.set(1, 0, 0).applyQuaternion(s.quaternion);
+    const top = this._upWorld.set(0, 1, 0).applyQuaternion(s.quaternion);
+    const yaw = Math.atan2(nose.x, -nose.z);
+    const climb = Math.asin(THREE.MathUtils.clamp(nose.y, -1, 1));
+    if (!this.stickAim) {
+      k.yaw = yaw;
+      k.climb = climb;
+      k.side = k.rise = 0;
+      k.looping = false;
+      this.stickAim = this._stickDir;
+    }
+    // Speed of the nose over the horizon.
+    const w = s.angularVelocity;
+    const swingUp = w.x * Math.cos(THREE.MathUtils.degToRad(s.rollDeg)) - w.y * Math.sin(THREE.MathUtils.degToRad(s.rollDeg));
+    const swingRight = (w.x * Math.sin(THREE.MathUtils.degToRad(s.rollDeg)) - w.y * Math.cos(THREE.MathUtils.degToRad(s.rollDeg))) / Math.max(0.3, Math.cos(climb));
+    const turning = Math.abs(inputs.roll) > 0.02 || Math.abs(inputs.yaw) > 0.02;
+    const climbing = Math.abs(inputs.pitch) > 0.02;
+
+    // Pulled past the vertical it goes over the top, and it rolls upright when the pull ends.
+    if (climbing && inputs.pitch > 0.3 && Math.abs(inputs.roll) < 0.3 && climb > 1.05) k.looping = true;
+    if (k.looping && inputs.pitch < 0.1) {
+      k.looping = false;
+      k.yaw = yaw;
+      k.climb = climb;
+    }
+    if (k.looping) {
+      k.side = k.rise = 0;
+      return this._stickDir.copy(nose).addScaledVector(top, 0.55).addScaledVector(right, inputs.roll * 0.12).normalize();
+    }
+
+    // The lead builds up while the key is held, so a tap is a nudge and a long press is a hard turn.
+    const build = (now: number, want: number, start: number): number => {
+      const from = want * now < 0 ? 0 : now;
+      const step = (start + 3.5 * Math.abs(from)) * dt;
+      return Math.abs(want) < Math.abs(from) ? want : from + THREE.MathUtils.clamp(want - from, -step, step);
+    };
+    const side = build(k.side, turning ? inputs.roll * STICK_TURN + inputs.yaw * 0.09 : 0, 0.13);
+    // Pulling in a turn is there to tighten it, so it climbs only a little.
+    const rise = build(k.rise, climbing ? inputs.pitch * STICK_CLIMB * (inputs.pitch > 0 ? 1 - 0.85 * Math.abs(inputs.roll) : 1) : 0, 0.1);
+    // On letting go the aim stays put just ahead of the nose instead of falling back to it.
+    const letGo = (ahead: number, lead: number, was: number, swing: number, coast: number): number => {
+      const way = Math.sign(was);
+      return ahead * way <= 0 ? ahead : way * Math.min(ahead * way, Math.max(lead * way, swing * way * coast));
+    };
+    const easing = (lead: number, was: number): boolean => Math.abs(lead) < Math.abs(was) && lead * was >= 0;
+    if (easing(side, k.side)) k.yaw = yaw + letGo(wrapAngle(k.yaw - yaw), side, k.side, swingRight, 0.42);
+    else if (turning) k.yaw = yaw + side;
+    if (easing(rise, k.rise)) k.climb = climb + letGo(k.climb - climb, rise, k.rise, swingUp, 0.22);
+    else if (climbing) k.climb = climb + rise;
+    k.climb = THREE.MathUtils.clamp(k.climb, -1.35, 1.45);
+    k.side = side;
+    k.rise = rise;
+    const flat = Math.cos(k.climb);
+    return this._stickDir.set(Math.sin(k.yaw) * flat, Math.sin(k.climb), -Math.cos(k.yaw) * flat);
+  }
+
   /** Out of control: no thrust, a slow roll and the nose dropping. */
   private deadStick(inputs: ControlInputs): ControlInputs {
-    return { ...inputs, pitch: -0.12, roll: 0.55, yaw: 0.1, mouseActive: false, throttleDirect: 0 };
+    return { ...inputs, pitch: -0.12, roll: 0.55, yaw: 0.1, mouseActive: false, assisted: false, throttleDirect: 0 };
   }
 
   /** Rolls upright and pulls when the flight path meets the terrain in under two seconds. */
@@ -196,6 +272,7 @@ export class F22FlightModel {
     return {
       ...inputs,
       mouseActive: false,
+      assisted: false,
       roll: THREE.MathUtils.clamp(-s.rollDeg / 35, -1, 1),
       pitch: upright ? 1 : 0.15,
       yaw: 0,
@@ -338,14 +415,19 @@ export class F22FlightModel {
     let cmdYaw = inputs.yaw;
     const currentRoll = -s.angularVelocity.z;
     let trimPitchRate = 0;
+    let steered = false;
 
     const manualStickOverride =
       Math.abs(inputs.pitch) > 0.08 ||
       Math.abs(inputs.roll) > 0.08 ||
       Math.abs(inputs.yaw) > 0.08;
 
-    if (inputs.mouseActive && inputs.mouseAimWorldDir && !manualStickOverride) {
-      this._desiredDir.copy(inputs.mouseAimWorldDir).normalize();
+    const mouse = inputs.mouseActive && inputs.mouseAimWorldDir !== null && !manualStickOverride;
+    const assisted = !mouse && Boolean(inputs.assisted) && !s.onGround && s.fccMode === 'FBW' && speed > 70 && s.hp > 0;
+    if (!assisted) this.stickAim = null;
+    if (mouse || assisted) {
+      steered = true;
+      this._desiredDir.copy(assisted ? this.flyStick(inputs, dt) : inputs.mouseAimWorldDir!).normalize();
       this._localTarget.copy(this._desiredDir).applyQuaternion(this._invQuat);
 
       // Desired target in body coordinates (Forward = -Z, Right = +X, Up = +Y)
@@ -365,23 +447,28 @@ export class F22FlightModel {
       const uy = this._upWorld.y / level;
       // The bank steers the flight path and the pull steers the nose. The path trails the nose in a hard turn, so the
       // wings come level as the path arrives, and the nose does not swing back.
-      const pathRight = errRight - beta * 0.8;
+      const pathRight = errRight - beta * 0.5;
       const pathUp = errUp + THREE.MathUtils.clamp(alpha, -0.1, 0.35) * 0.8;
       const side = pathRight * uy - pathUp * ux;
       const rise = pathRight * ux + pathUp * uy;
       // Eager for a real turn, unhurried for a small correction.
       const pull = (Math.max(speed, 90) * (0.6 + 1.1 * THREE.MathUtils.smoothstep(err, 0.05, 0.4))) / GRAVITY;
-      let lift = pull * rise + level;
-      // It pushes the nose down for a gentle dive, and rolls over to pull only for a steep one.
-      const over = THREE.MathUtils.smoothstep(-rise, 0.6, 0.9);
-      lift = Math.max(lift, level * 0.9 * (1 - over) + lift * over);
-      const rollErr = Math.atan2(pull * side * uy + lift * ux, lift * uy - pull * side * ux);
+      const lift = pull * rise + level;
+      const turn = pull * side;
+      // Downwards it pushes with the wings level. Only a target well to the side is worth rolling past the vertical for,
+      // and the last few degrees sideways are left to the rudder until the nose is down.
+      const aside = THREE.MathUtils.smoothstep(Math.abs(side), Math.abs(rise) * 0.3, Math.abs(rise) * 0.55 + 0.01);
+      const far = THREE.MathUtils.smoothstep(err, 0.2, 0.32);
+      const lean = Math.max(aside, THREE.MathUtils.smoothstep(lift, 0, level * 0.9));
+      const hold = lift > level * 0.9 ? lift : THREE.MathUtils.lerp(level * 0.9, Math.max(lift, (0.25 - 3.45 * far) * Math.abs(turn)), aside);
+      const bankWant = Math.atan2(turn * lean, hold);
+      const rollErr = Math.atan2(Math.sin(bankWant) * uy + Math.cos(bankWant) * ux, Math.cos(bankWant) * uy - Math.sin(bankWant) * ux);
       cmdRoll = THREE.MathUtils.clamp((rollErr * 2.7 - currentRoll * 0.2) / (3.2 * this.spec.rollRateMult), -1, 1);
 
       const aligned = THREE.MathUtils.clamp(Math.cos(rollErr), 0, 1);
-      cmdPitch = THREE.MathUtils.clamp(errUp * 3.6, -1, 1) * (errUp > 0 ? 0.25 + 0.75 * aligned : 1);
-      // Rudder only takes out the last few degrees.
-      cmdYaw = THREE.MathUtils.clamp(errRight * 2.2, -0.35, 0.35) * THREE.MathUtils.clamp(1.4 - err * 5, 0, 1);
+      cmdPitch = THREE.MathUtils.clamp(errUp * (assisted ? 2.4 : 3.6), -1, 1) * (errUp > 0 ? 0.1 + 0.9 * aligned * aligned : 1 - 0.8 * aside * (1 - aligned));
+      // Rudder takes out the last few degrees, and all of the sideways error while the wings are level in a push.
+      cmdYaw = THREE.MathUtils.clamp(errRight * 3, -0.6, 0.6) * Math.max(THREE.MathUtils.clamp(1.4 - err * 5, 0, 1), rise < 0 ? 1 - aside : 0);
       // In a bank it pulls just enough to carry the turn, or the nose would sink towards the inside.
       const bank = THREE.MathUtils.clamp(Math.atan2(-ux, uy), -1.1, 1.1);
       if (s.fccMode === 'FBW' && uy > 0) trimPitchRate = (GRAVITY / Math.max(speed, 90)) * Math.tan(bank) * Math.sin(bank) * level;
@@ -445,7 +532,8 @@ export class F22FlightModel {
     const brakeDrag = s.surfaces.airbrakeDeploy * 0.085 + s.surfaces.bayDoorsOpen * 0.012;
     const cD = 0.0155 + inducedDrag + transonicBump + highAlphaPlateDrag + brakeDrag + (1 - wings) * 0.03 + (s.gearDown ? 0.03 + 0.035 * flaps : 0);
 
-    const cY = -0.82 * beta;
+    // Steered, the body and fins carry the jet sideways too, so the path follows the nose instead of sliding past it.
+    const cY = -(steered ? 3.2 : 0.82) * beta;
 
     // Lift & Drag reside in Wind/Stability axes, rotate by alpha/beta into Body frame
     const liftN = qBar * WING_AREA_M2 * cL;
@@ -497,7 +585,9 @@ export class F22FlightModel {
     if (s.fccMode === 'FBW') {
       // Never asks for more than the airframe may take, so a full pull is always safe to hold.
       const most = ((7.6 * GRAVITY) / Math.max(speed, 60)) * RATE_LOSS + THREE.MathUtils.clamp(8.7 - s.gLoad, 0, 4) * 0.05;
-      const least = (((inputs.mouseActive ? -1.3 : -2.6) * GRAVITY) / Math.max(speed, 60)) * RATE_LOSS;
+      const least = steered
+        ? -((PUSH_G * GRAVITY) / Math.max(speed, 60)) * RATE_LOSS - THREE.MathUtils.clamp(s.gLoad + PUSH_G - 1, -2, 2) * 0.06
+        : ((-2.6 * GRAVITY) / Math.max(speed, 60)) * RATE_LOSS;
       targetPitchRate = THREE.MathUtils.clamp(targetPitchRate + trimPitchRate * RATE_LOSS, least, most);
     }
     this.rollAsk += (cmdRoll * (s.fccMode === 'PSM' ? 3.2 : 3.8) * this.spec.rollRateMult * grip - this.rollAsk) * Math.min(1, 10 * dt);
@@ -549,7 +639,7 @@ export class F22FlightModel {
         : // The computer holds the nose against the wing's own wish to drop it, up to high angles.
           // With the wheels down it lets the nose follow the speed, which keeps a landing gentle.
           -qBar * WING_AREA_M2 * MEAN_CHORD_M * 0.24 * (Math.sin(alpha) - Math.sin(THREE.MathUtils.clamp(alpha, -0.2, 0.3)) * (s.gearDown ? 0 : grip));
-    const weathercockYawStiffness = -qBar * WING_AREA_M2 * WING_SPAN_M * 0.16 * beta;
+    const weathercockYawStiffness = -qBar * WING_AREA_M2 * WING_SPAN_M * (steered ? 0.07 : 0.16) * beta;
 
     const aeroPitchTorque =
       pitchError * 1180000 * aeroAuthority - currentPitchRate * 390000 * aeroAuthority;
@@ -669,7 +759,7 @@ export class F22FlightModel {
 
     s.verticalSpeedMps = s.velocity.y;
     s.stallWarning = !s.onGround && ((s.speedIas < 135 && absAlphaDeg > 20) || absAlphaDeg > 32);
-    s.overGWarning = s.gLoad > 8.8 || s.gLoad < -2.8;
+    s.overGWarning = s.gLoad > 8.8 || s.gLoad < -4.8;
     s.pullUpWarning =
       !s.gearDown && s.altitudeAglM < 240 && s.verticalSpeedMps < -22 && s.altitudeAglM / -s.verticalSpeedMps < 4.2;
   }

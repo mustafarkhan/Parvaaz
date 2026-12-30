@@ -141,6 +141,10 @@ export interface ControlInputs {
   cycleTargetPressed: boolean;
   mouseAimWorldDir: THREE.Vector3 | null;
   mouseActive: boolean;
+  /** Keys and stick turn, climb and level the jet. Without it they move the control surfaces directly. */
+  assisted?: boolean;
+  /** Where the assisted keys or stick are flying to, for the marker on screen. */
+  stickAim?: THREE.Vector3 | null;
   freeLookYaw: number;
   freeLookPitch: number;
 }

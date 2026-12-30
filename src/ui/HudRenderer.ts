@@ -191,8 +191,9 @@ export class HudRenderer {
     }
 
     // 4. Mouse Aim Flight Director / HOBS Reticle
-    if (inputs.mouseActive && inputs.mouseAimWorldDir) {
-      const aimWorld = state.position.clone().addScaledVector(inputs.mouseAimWorldDir, 1500);
+    const steerDir = inputs.mouseActive ? inputs.mouseAimWorldDir : inputs.stickAim;
+    if (steerDir) {
+      const aimWorld = state.position.clone().addScaledVector(steerDir, 1500);
       const aimPt = this.projectWorld(aimWorld, camera);
       if (aimPt.inFront) {
         ctx.save();
