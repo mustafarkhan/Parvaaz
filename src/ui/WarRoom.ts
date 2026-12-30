@@ -1,25 +1,38 @@
 import { BLOCS } from '../combat/Blocs';
 import { INDO_PAK_MISSIONS } from '../combat/IndoPakMissions';
-import { DOMAIN_INFO, DOMAINS, FINALE_ID, FRONTS_FOR_FINALE, IndoPakWar } from '../combat/IndoPakWar';
+import { CAMPAIGN_INFO, CAMPAIGNS, DOMAIN_INFO, DOMAINS, FINALE_ID, FRONTS_FOR_FINALE, IndoPakWar } from '../combat/IndoPakWar';
 import { AIR_BASES, BORDER, DISPUTED, LAND, RIVERS } from '../data/southAsia';
-import { MissionScenario, WarDomain, WarSide, WarTheaterId } from '../types/sim';
+import { CampaignId, MissionScenario, WarDomain, WarSide, WarTheaterId } from '../types/sim';
+import { WAR_THEATERS } from '../world/BattleLayout';
 import { THEATERS } from '../world/TheaterWorld';
 
-const FRONTS: WarTheaterId[] = ['poonch', 'sialkot', 'thar', 'sircreek'];
-const FRONT_NAME: Record<WarTheaterId, string> = { poonch: 'LINE OF CONTROL', sialkot: 'SIALKOT PLAIN', thar: 'THAR DESERT', sircreek: 'ARABIAN SEA' };
-const PLACE: Record<WarTheaterId, string> = { poonch: 'Line of Control', sialkot: 'Sialkot plain', thar: 'Thar desert', sircreek: 'Arabian Sea' };
+/** Every front on the big map: its name there, its name in the list, and where the ring and its label go. In the crowded
+ * north the ring stands aside, with a line to the place itself. */
+const FRONTS: Record<WarTheaterId, { name: string; place: string; ring?: [number, number]; left?: boolean }> = {
+  kargil: { name: 'KARGIL', place: 'Kargil', ring: [30, -30] },
+  kashmir: { name: 'KASHMIR VALLEY', place: 'Kashmir Valley', ring: [-24, -52], left: true },
+  poonch: { name: 'LINE OF CONTROL', place: 'Line of Control', ring: [48, 6] },
+  islamabad: { name: 'ISLAMABAD', place: 'Islamabad', ring: [-34, -26], left: true },
+  sialkot: { name: 'SIALKOT PLAIN', place: 'Sialkot plain', ring: [40, 14] },
+  lahore: { name: 'LAHORE FRONT', place: 'Lahore front', ring: [-34, 10], left: true },
+  delhi: { name: 'DELHI', place: 'Delhi' },
+  thar: { name: 'THAR DESERT', place: 'Thar desert' },
+  karachi: { name: 'KARACHI', place: 'Karachi', ring: [30, 26] },
+  sircreek: { name: 'SIR CREEK', place: 'Arabian Sea', ring: [-20, 40], left: true },
+  mumbai: { name: 'MUMBAI', place: 'Mumbai' },
+};
+/** Names in the mission titles, which are written in capitals. */
+const NAMES = /\b(lahore|srinagar|kargil|mumbai|karachi|islamabad|potohar|control)\b/g;
 const COLOUR: Record<WarSide, string> = { india: '#ffb066', pakistan: '#6fe0a0' };
-/** Places everyone knows from the news: fleet ports, launch sites and the two capitals. */
-const PLACES: Array<{ side: WarSide; kind: 'port' | 'space' | 'capital'; name: string; lat: number; lon: number }> = [
-  { side: 'india', kind: 'port', name: 'MUMBAI', lat: 18.92, lon: 72.84 },
+/** Places everyone knows from the news: fleet ports and launch sites. The great cities are fronts of their own. */
+const PLACES: Array<{ side: WarSide; kind: 'port' | 'space'; name: string; lat: number; lon: number }> = [
   { side: 'india', kind: 'port', name: 'KARWAR', lat: 14.77, lon: 74.13 },
+  { side: 'india', kind: 'port', name: 'KOCHI', lat: 9.96, lon: 76.27 },
   { side: 'india', kind: 'port', name: 'VISAKHAPATNAM', lat: 17.7, lon: 83.28 },
-  { side: 'pakistan', kind: 'port', name: 'KARACHI', lat: 24.82, lon: 66.97 },
   { side: 'pakistan', kind: 'port', name: 'ORMARA', lat: 25.2, lon: 64.66 },
+  { side: 'pakistan', kind: 'port', name: 'GWADAR', lat: 25.12, lon: 62.33 },
   { side: 'india', kind: 'space', name: 'SRIHARIKOTA', lat: 13.72, lon: 80.23 },
   { side: 'pakistan', kind: 'space', name: 'SONMIANI', lat: 25.42, lon: 66.6 },
-  { side: 'india', kind: 'capital', name: 'NEW DELHI', lat: 28.61, lon: 77.21 },
-  { side: 'pakistan', kind: 'capital', name: 'ISLAMABAD', lat: 33.69, lon: 73.05 },
 ];
 const VIEW = { west: 60.5, east: 86, south: 12.5, north: 37.3 };
 const SQUEEZE = Math.cos((25.5 * Math.PI) / 180);
@@ -117,19 +130,30 @@ export class WarRoom {
         : `${held} OF 5 FRONTS HELD. THE LAST BATTLE OPENS AT ${FRONTS_FOR_FINALE}.`;
     el('war-tally').textContent = `${r.sorties} ${r.sorties === 1 ? 'SORTIE' : 'SORTIES'} FLOWN${r.setbacks ? `. AFTER YOUR LAST DEFEAT THE ENEMY SENDS ${r.setbacks} MORE ${r.setbacks === 1 ? 'FIGHTER' : 'FIGHTERS'}` : ''}`;
     el('war-domains').replaceChildren(...DOMAINS.map((d) => this.domainRow(d)));
-    el('war-missions').replaceChildren(...INDO_PAK_MISSIONS.map((m) => this.missionRow(m)));
+    el('war-missions').replaceChildren(...CAMPAIGNS.flatMap((c) => [this.campaignRow(c), ...INDO_PAK_MISSIONS.filter((m) => m.campaign === c).map((m) => this.missionRow(m))]));
     this.draw();
   }
 
   private domainRow(d: WarDomain): HTMLElement {
-    const all = INDO_PAK_MISSIONS.filter((m) => m.domain === d);
-    const done = all.filter((m) => this.war.of(this.side).won.includes(m.id)).length;
-    const row = make('div', `war-domain ${done === all.length ? 'held' : ''}`);
+    const { won, needed } = this.war.progress(this.side, d);
+    const held = won >= needed;
+    const row = make('div', `war-domain ${held ? 'held' : ''}`);
     const head = make('div', 'war-domain-head');
-    head.append(make('span', '', DOMAIN_INFO[d].name), make('span', 'war-domain-count', done === all.length ? 'HELD' : `${done} OF ${all.length}`));
+    head.append(make('span', '', DOMAIN_INFO[d].name), make('span', 'war-domain-count', held ? 'HELD' : `${won} OF ${needed}`));
     const track = make('div', 'war-track');
-    track.append(...all.map((m) => make('i', this.war.of(this.side).won.includes(m.id) ? 'on' : '')));
+    track.append(...Array.from({ length: needed }, (_, i) => make('i', i < won ? 'on' : '')));
     row.append(head, track, make('p', '', DOMAIN_INFO[d].reward));
+    return row;
+  }
+
+  /** The heading of a chapter, with what winning all of it brings. */
+  private campaignRow(c: CampaignId): HTMLElement {
+    const all = INDO_PAK_MISSIONS.filter((m) => m.campaign === c);
+    const won = all.filter((m) => this.war.of(this.side).won.includes(m.id)).length;
+    const row = make('div', `war-campaign ${won === all.length ? 'won' : ''}`);
+    const head = make('div', 'war-campaign-head');
+    head.append(make('span', '', CAMPAIGN_INFO[c].name), make('span', 'war-domain-count', won === all.length ? 'WON' : `${won} OF ${all.length}`));
+    row.append(head, make('p', '', CAMPAIGN_INFO[c].reward));
     return row;
   }
 
@@ -139,9 +163,9 @@ export class WarRoom {
     const row = make('button', `war-mission ${m.id === this.picked ? 'active' : ''} ${won ? 'won' : ''}`) as HTMLButtonElement;
     row.disabled = !open;
     const text = make('span', 'war-mission-text');
-    const what = m.title.split(' // ')[1].toLowerCase();
-    const place = PLACE[m.theater as WarTheaterId];
-    const line = what === place.toLowerCase() ? place : `${what[0].toUpperCase()}${what.slice(1)}, ${place}`;
+    const what = m.title.split(' // ')[1].toLowerCase().replace(NAMES, (n) => n[0].toUpperCase() + n.slice(1));
+    const place = FRONTS[m.theater as WarTheaterId].place;
+    const line = `${what[0].toUpperCase()}${what.slice(1)}${what.toLowerCase().includes(place.toLowerCase()) ? '' : `, ${place}`}`;
     text.append(make('b', '', m.title.split(' // ')[0]), make('small', '', open ? line : `Hold ${FRONTS_FOR_FINALE} fronts to open it`));
     row.append(make('span', 'war-mission-domain', m.domain === 'all' ? 'ALL' : DOMAIN_INFO[m.domain as WarDomain].name.split(' ')[0]), text, make('span', 'war-mission-mark', won ? 'WON' : open ? '' : 'LOCKED'));
     row.addEventListener('click', () => this.pick(m.id));
@@ -236,21 +260,35 @@ export class WarRoom {
       ctx.lineWidth = 1.6 * dpr;
       ctx.beginPath();
       if (p.kind === 'port') ctx.rect(x - 3.5 * dpr, y - 3.5 * dpr, 7 * dpr, 7 * dpr);
-      else ctx.arc(x, y, (p.kind === 'space' ? 4.5 : 4) * dpr, 0, Math.PI * 2);
-      if (p.kind === 'capital') ctx.fill();
-      else ctx.stroke();
-      const left = p.name === 'ORMARA' || p.name === 'SONMIANI' || p.name === 'ISLAMABAD';
-      write(p.name, x + (left ? -8 : 8) * dpr, y + (p.name === 'SONMIANI' ? -4 : p.name === 'KARACHI' ? 14 : 4) * dpr, 'rgba(238, 248, 255, 0.72)', 10, 500, left ? 'right' : 'left');
+      else ctx.arc(x, y, 4.5 * dpr, 0, Math.PI * 2);
+      ctx.stroke();
+      const left = p.side === 'pakistan';
+      write(p.name, x + (left ? -8 : 8) * dpr, y + (p.name === 'SONMIANI' ? -4 : p.name === 'ORMARA' ? 14 : 4) * dpr, 'rgba(238, 248, 255, 0.72)', 10, 500, left ? 'right' : 'left');
     }
 
     const won = this.war.of(this.side).won;
     const target = INDO_PAK_MISSIONS.find((m) => m.id === this.picked)!.theater;
     this.spots = [];
-    for (const id of FRONTS) {
-      const [x, y] = at(THEATERS[id].longitudeDeg, THEATERS[id].latitudeDeg);
+    for (const id of WAR_THEATERS) {
+      const front = FRONTS[id];
+      const [px, py] = at(THEATERS[id].longitudeDeg, THEATERS[id].latitudeDeg);
+      const [x, y] = [px + (front.ring?.[0] ?? 0) * dpr, py + (front.ring?.[1] ?? 0) * dpr];
       const here = INDO_PAK_MISSIONS.filter((m) => m.theater === id);
       const active = id === target;
       const r = 13 * dpr;
+      if (front.ring) {
+        const far = Math.hypot(x - px, y - py);
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(x + ((px - x) / far) * r, y + ((py - y) / far) * r);
+        ctx.strokeStyle = 'rgba(255, 196, 196, 0.7)';
+        ctx.lineWidth = 1.2 * dpr;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(px, py, 2.4 * dpr, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffc4c4';
+        ctx.fill();
+      }
       // The ring has one piece for each mission, bright once it is won.
       here.forEach((m, i) => {
         const a = -Math.PI / 2 + (i / here.length) * Math.PI * 2;
@@ -264,11 +302,8 @@ export class WarRoom {
       ctx.arc(x, y, (active ? 5 : 3.5) * dpr, 0, Math.PI * 2);
       ctx.fillStyle = active ? '#ffffff' : '#ff6a6f';
       ctx.fill();
-      // The two northern fronts are close together, so one name goes above and one below.
-      const dy = id === 'poonch' ? -15 : id === 'sialkot' ? 21 : 4;
-      const name = `${FRONT_NAME[id]}  ${here.filter((m) => won.includes(m.id)).length}/${here.length}`;
-      if (id === 'sircreek') write(name, x - 19 * dpr, y + 16 * dpr, active ? '#ffffff' : '#ffc4c4', 12.5, 700, 'right');
-      else write(name, x + 19 * dpr, y + dy * dpr, active ? '#ffffff' : '#ffc4c4', 12.5, 700);
+      const name = `${front.name}  ${here.filter((m) => won.includes(m.id)).length}/${here.length}`;
+      write(name, x + (front.left ? -19 : 19) * dpr, y + 4 * dpr, active ? '#ffffff' : '#ffc4c4', 12.5, 700, front.left ? 'right' : 'left');
       this.spots.push({ id, x, y, r: 19 * dpr });
     }
   }

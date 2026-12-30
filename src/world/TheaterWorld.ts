@@ -26,7 +26,7 @@ import { castTerrainShadows, flyFrom, getRealTerrain, loadRealTerrain, sampleHei
 import { Forest } from './Forest';
 import { baseRunway, carrierRunway, createRunwaySurface, createUsDeckPaint, createWires, RunwayLights } from './Airfields';
 import { Runway } from './Runway';
-import { BASE_PAD, battleLayout, BattleLayout, isWarTheater } from './BattleLayout';
+import { BASE_PAD, battleLayout, BattleLayout, isSeaTheater, isWarTheater } from './BattleLayout';
 import { BASE_PLAN, BASE_VEHICLES, isSceneryAtEnemyBase } from './BasePlan';
 import { createBaseGrounds, createStructure } from './StructureKit';
 import { BaseSite } from './BaseSite';
@@ -228,10 +228,166 @@ export const THEATERS: Record<TheaterId, TheaterConfig> = {
     spawnHeadingDeg: 315,
     spawnSpeedMps: 260,
   },
+  kashmir: {
+    id: 'kashmir',
+    name: 'KASHMIR VALLEY // SRINAGAR AND THE LINE OF CONTROL',
+    subtitle: 'Srinagar, Baramulla, Gulmarg and Haveli from measured elevation',
+    tag: 'MOUNTAIN VALLEY',
+    description: 'Rice fields and orchards on the valley floor, walled in by the Pir Panjal, with the Line of Control behind its western ridge.',
+    latitudeDeg: 33.98,
+    longitudeDeg: 74.47,
+    worldSizeM: 64000,
+    waterLevelM: 120,
+    cloudAltitudeM: 4900,
+    cloudCoverage: 0.38,
+    fogDensity: 2.8e-05,
+    sunElevationDeg: 26,
+    sunAzimuthDeg: 140,
+    skyZenith: [0.07, 0.23, 0.54],
+    skyHorizon: [0.60, 0.72, 0.86],
+    hazeColor: [0.66, 0.75, 0.86],
+    spawnPos: [0, 3900, 4600],
+    spawnHeadingDeg: 315,
+    spawnSpeedMps: 260,
+  },
+  kargil: {
+    id: 'kargil',
+    name: 'KARGIL HEIGHTS // DRASS AND TIGER HILL',
+    subtitle: 'Kargil, Drass, Tololing and Tiger Hill from measured elevation',
+    tag: 'HIGH-ALTITUDE WAR',
+    description: 'Bare rock peaks more than five thousand metres high look down on the one road to Leh.',
+    latitudeDeg: 34.56,
+    longitudeDeg: 75.95,
+    worldSizeM: 64000,
+    waterLevelM: 120,
+    cloudAltitudeM: 4700,
+    cloudCoverage: 0.26,
+    fogDensity: 2.2e-05,
+    sunElevationDeg: 26,
+    sunAzimuthDeg: 140,
+    skyZenith: [0.05, 0.19, 0.50],
+    skyHorizon: [0.58, 0.72, 0.88],
+    hazeColor: [0.64, 0.76, 0.90],
+    spawnPos: [0, 4200, 4600],
+    spawnHeadingDeg: 315,
+    spawnSpeedMps: 260,
+  },
+  lahore: {
+    id: 'lahore',
+    name: 'LAHORE FRONT // LAHORE AND AMRITSAR',
+    subtitle: 'Two great cities 50 km apart, with the Ravi, the canals and the border between them',
+    tag: 'CITY AND CANALS',
+    description: 'Flat fields, canals and villages between Lahore and Amritsar. Both cities have their airfield within minutes of the border.',
+    latitudeDeg: 31.6,
+    longitudeDeg: 74.6,
+    worldSizeM: 64000,
+    waterLevelM: 120,
+    cloudAltitudeM: 2300,
+    cloudCoverage: 0.34,
+    fogDensity: 3.4e-05,
+    sunElevationDeg: 26,
+    sunAzimuthDeg: 140,
+    skyZenith: [0.09, 0.25, 0.54],
+    skyHorizon: [0.70, 0.74, 0.78],
+    hazeColor: [0.74, 0.76, 0.76],
+    spawnPos: [0, 1700, 4600],
+    spawnHeadingDeg: 315,
+    spawnSpeedMps: 260,
+  },
+  islamabad: {
+    id: 'islamabad',
+    name: 'ISLAMABAD // MARGALLA HILLS',
+    subtitle: 'Islamabad, Rawalpindi, the Margalla Hills and the road to Murree',
+    tag: 'CAPITAL DEFENCE',
+    description: 'The capital lies on its grid of streets at the foot of the Margalla Hills, with Rawalpindi and Nur Khan air base beside it.',
+    latitudeDeg: 33.68,
+    longitudeDeg: 73.18,
+    worldSizeM: 64000,
+    waterLevelM: 120,
+    cloudAltitudeM: 3400,
+    cloudCoverage: 0.38,
+    fogDensity: 2.9e-05,
+    sunElevationDeg: 26,
+    sunAzimuthDeg: 140,
+    skyZenith: [0.08, 0.24, 0.54],
+    skyHorizon: [0.64, 0.73, 0.83],
+    hazeColor: [0.69, 0.75, 0.82],
+    spawnPos: [0, 2700, 4600],
+    spawnHeadingDeg: 315,
+    spawnSpeedMps: 260,
+  },
+  delhi: {
+    id: 'delhi',
+    name: 'DELHI // THE YAMUNA PLAIN',
+    subtitle: 'New Delhi, Hindon air base, the Yamuna and Gurugram',
+    tag: 'CAPITAL DEFENCE',
+    description: 'One of the largest cities on Earth on a flat plain, with an air base on either side of the river.',
+    latitudeDeg: 28.62,
+    longitudeDeg: 77.15,
+    worldSizeM: 64000,
+    waterLevelM: 120,
+    cloudAltitudeM: 2400,
+    cloudCoverage: 0.3,
+    fogDensity: 4.0e-05,
+    sunElevationDeg: 26,
+    sunAzimuthDeg: 140,
+    skyZenith: [0.10, 0.25, 0.52],
+    skyHorizon: [0.73, 0.73, 0.73],
+    hazeColor: [0.76, 0.75, 0.72],
+    spawnPos: [0, 1800, 4600],
+    spawnHeadingDeg: 315,
+    spawnSpeedMps: 260,
+  },
+  mumbai: {
+    id: 'mumbai',
+    name: 'MUMBAI // THE WESTERN FLEET',
+    subtitle: 'Mumbai, its naval dockyard, the great harbour and the Arabian Sea',
+    tag: 'FLEET AND HARBOUR',
+    description: 'A city on a peninsula between the open sea and the harbour, home of the Indian Navy\'s Western Fleet.',
+    latitudeDeg: 18.95,
+    longitudeDeg: 72.8,
+    worldSizeM: 64000,
+    waterLevelM: 120,
+    cloudAltitudeM: 1900,
+    cloudCoverage: 0.42,
+    fogDensity: 2.6e-05,
+    sunElevationDeg: 26,
+    sunAzimuthDeg: 140,
+    skyZenith: [0.06, 0.25, 0.58],
+    skyHorizon: [0.62, 0.77, 0.88],
+    hazeColor: [0.66, 0.78, 0.88],
+    spawnPos: [0, 1400, 4600],
+    spawnHeadingDeg: 315,
+    spawnSpeedMps: 260,
+  },
+  karachi: {
+    id: 'karachi',
+    name: 'KARACHI // THE PAKISTAN FLEET',
+    subtitle: 'Karachi, its naval dockyard, Masroor and Faisal air bases and the creeks',
+    tag: 'FLEET AND HARBOUR',
+    description: 'Pakistan\'s largest city and home port of its navy, between dry hills, mangrove creeks and the Arabian Sea.',
+    latitudeDeg: 24.8,
+    longitudeDeg: 67.1,
+    worldSizeM: 64000,
+    waterLevelM: 120,
+    cloudAltitudeM: 2000,
+    cloudCoverage: 0.28,
+    fogDensity: 2.6e-05,
+    sunElevationDeg: 26,
+    sunAzimuthDeg: 140,
+    skyZenith: [0.08, 0.26, 0.57],
+    skyHorizon: [0.70, 0.76, 0.82],
+    hazeColor: [0.72, 0.76, 0.80],
+    spawnPos: [0, 1500, 4600],
+    spawnHeadingDeg: 315,
+    spawnSpeedMps: 260,
+  },
 };
 
 /** Which set of ground, houses and sea a theatre is drawn with: 0 mountain, 1 desert, 2 warm coast and plain. */
-const BIOME: Record<TheaterId, 0 | 1 | 2> = { alpine: 0, canyon: 1, pacific: 2, poonch: 0, sialkot: 2, thar: 1, sircreek: 2 };
+const BIOME: Record<TheaterId, 0 | 1 | 2> = { alpine: 0, canyon: 1, pacific: 2, poonch: 0, sialkot: 2, thar: 1, sircreek: 2, kashmir: 0, kargil: 0, lahore: 2, islamabad: 2, delhi: 2, mumbai: 2, karachi: 1 };
+/** Ground that needs its own drawing: 1 the dunes of the Thar, 2 the mudflats of Sir Creek, 3 a great city. */
+const GROUND: Partial<Record<TheaterId, 1 | 2 | 3>> = { thar: 1, sircreek: 2, lahore: 3, islamabad: 3, delhi: 3, mumbai: 3, karachi: 3 };
 
 // CPU Height Matcher (Identical to GLSL quintic noised + Swiss ridgedMacro)
 function hash12(ix: number, iz: number): number {
@@ -576,6 +732,7 @@ export class TheaterWorld {
       uReach: { value: new THREE.Vector2(LAND_REACH_M, LAND_REACH_M * Math.SQRT2) },
       uBiome: { value: 0 },
       uGround: { value: 0 },
+      uSeaBiome: { value: 0 },
       uWaterLevel: { value: this.currentTheater.waterLevelM },
       uSunDir: { value: this.sunDirection.clone() },
       uViewMatrix: { value: camera.matrixWorldInverse.clone() },
@@ -980,11 +1137,13 @@ export class TheaterWorld {
     this.cloudsEffect.cloudLayers[1].height = 1400;
 
     this.terrainUniforms.uBiome.value = BIOME[id];
-    this.terrainUniforms.uGround.value = id === 'thar' ? 1 : id === 'sircreek' ? 2 : 0;
-    // Sir Creek's mudflats lie only a metre or two above the tide. From high up the depth buffer cannot tell the two
+    this.terrainUniforms.uGround.value = GROUND[id] ?? 0;
+    // Karachi stands on desert, but its sea is as warm and open as the others.
+    this.terrainUniforms.uSeaBiome.value = isSeaTheater(id) ? 2 : BIOME[id];
+    // Mudflats and city shores lie only a metre or two above the tide. From high up the depth buffer cannot tell the two
     // apart, so there the water is counted as a few steps farther away and the land always wins.
     const water = this.waterMesh.material as THREE.Material;
-    water.polygonOffset = id === 'sircreek';
+    water.polygonOffset = isSeaTheater(id) && isWarTheater(id);
     water.polygonOffsetFactor = 0;
     water.polygonOffsetUnits = 4;
     const real = getRealTerrain(id);

@@ -259,6 +259,13 @@ export class TacticalMapModal {
       sialkot: 'SIALKOT',
       thar: 'THAR',
       sircreek: 'SIR CREEK',
+      kashmir: 'KASHMIR VALLEY',
+      kargil: 'KARGIL',
+      lahore: 'LAHORE',
+      islamabad: 'ISLAMABAD',
+      delhi: 'DELHI',
+      mumbai: 'MUMBAI',
+      karachi: 'KARACHI',
     };
     const own = isWarSide(this.side) ? this.side : null;
     for (const id of (Object.keys(THEATERS) as TheaterId[]).filter((t) => isWarTheater(t) === Boolean(own))) {

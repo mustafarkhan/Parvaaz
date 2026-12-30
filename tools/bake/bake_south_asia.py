@@ -12,14 +12,12 @@ from PIL import Image
 from rasterio.windows import from_bounds
 from scipy import ndimage
 
+from south_asia_theatres import THEATRES, WATER_M
+
 SIZE_M = 64000
-# Centre latitude and longitude, height of the game's water plane, and lowest ground above that plane. None keeps real sea level.
-THEATRES = {
-    "poonch": (33.62, 74.05, 120, 25),
-    "sialkot": (32.612, 74.60, 120, 12),
-    "thar": (27.45, 70.17, 120, 30),
-    "sircreek": (23.52, 68.32, 120, None),
-}
+# Theatres so high that the picture of their snow has to be mended, and where the summer snow begins.
+# The second value says whether the land is bare rock.
+SNOW_LINE_M = {"kargil": (4750, True), "kashmir": (3950, False)}
 DEM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/{}/{}.png"
 S2 = "/vsicurl/https://esa-worldcover-s2.s3.eu-central-1.amazonaws.com/rgbnir/2021/N{:02d}/ESA_WorldCover_10m_2021_v200_N{:02d}E{:03d}_S2RGBNIR.tif"
 CACHE = sys.argv[1]
@@ -88,6 +86,44 @@ def photo(band):
     return np.clip(255 * (grey + (rgb - grey) * 1.3), 0, 255)
 
 
+def mend_snow(rgb, band, h, line_m, bare):
+    """The yearly composite is a patchwork on high ground: square blocks of snow from one day beside bare rock from another, with
+    holes between them. Takes the snow and the holes out, fills in the rock around them, and lays snow above one line."""
+    refl = band[:3].astype(np.float32) / 10000
+    up = lambda a: ndimage.zoom(a.astype(np.float32), 2, order=1)
+    if bare:
+        bad = (refl[2] > 0.17) | (refl[2] > refl[0] * 0.98) | (refl.max(0) < 0.062)
+    else:
+        # Forest is as dark as shade, so here only what is bright counts, and only above the trees.
+        bad = (up(h) > line_m - 1300) & ((refl[2] > 0.085) | (refl[0] > 0.17))
+    bad = (band.sum(0) == 0) | ndimage.binary_opening(bad, iterations=1)
+    bad = ndimage.binary_dilation(bad, iterations=6)
+    rock = np.zeros_like(rgb)
+    left = np.ones(bad.shape, np.float32)
+    # Colour from as near as there is any, without a visible edge between one reach and the next.
+    for sigma in (6, 24, 96):
+        w = ndimage.gaussian_filter((~bad).astype(np.float32), sigma)
+        fill = np.stack([ndimage.gaussian_filter(np.where(bad, 0, rgb[..., i]), sigma) for i in range(3)], -1) / np.maximum(w, 1e-4)[..., None]
+        take = left * np.clip(w * 4, 0, 1)
+        rock += fill * take[..., None]
+        left -= take
+    rock += np.median(rgb[~bad], axis=0) * left[..., None]
+    dz, dx = np.gradient(h, SIZE_M / 2048)
+    # The missing grain comes from the shape of the land: gullies dark, ribs light.
+    rib = up(np.clip((h - ndimage.gaussian_filter(h, 2.5)) / 14, -1, 1))
+    grain = np.random.default_rng(1).normal(0, 1, bad.shape).astype(np.float32)
+    grain = ndimage.gaussian_filter(grain, 1.2) * 3
+    rock *= (1 + 0.16 * rib + 0.05 * grain)[..., None]
+    edge = ndimage.gaussian_filter(bad.astype(np.float32), 3)[..., None]
+    out = rgb * (1 - edge) + rock * edge
+    # Snow stays longer on northern slopes and in hollows, and slides off the steepest faces.
+    steep = np.hypot(dx, dz)
+    lie = up(h + 260 * np.clip(dz, -1, 1) - 220 * np.clip(steep - 0.75, 0, 1)) - 150 * rib + 45 * grain
+    snow = np.clip((lie - line_m) / 420, 0, 1)[..., None]
+    snow = snow * snow * (3 - 2 * snow)
+    return np.clip(out * (1 - snow) + np.array([236, 240, 246], np.float32) * snow, 0, 255)
+
+
 def tidal_water(index):
     """Sea and creeks from the water index. Creeks come out joined up and wide enough to survive the game's smoothing."""
     # The filters below take whatever lies beyond the edge for dry land, so give them some margin.
@@ -114,10 +150,13 @@ def tidal_water(index):
 def main():
     os.makedirs("public/terrain", exist_ok=True)
     for name in sys.argv[2:] or THEATRES:
-        lat, lon, water, floor = THEATRES[name]
+        lat, lon, floor = THEATRES[name]
+        water = WATER_M
         h = elevation(name, lat, lon)
         band = imagery(name, lat, lon)
         rgb = photo(band)
+        if name in SNOW_LINE_M:
+            rgb = mend_snow(rgb, band, h, *SNOW_LINE_M[name])
         if floor is not None:
             # No lake or sea here: shift the land so its lowest valley lies just above the water plane.
             h = h - np.percentile(h, 0.05) + water + floor
@@ -127,9 +166,13 @@ def main():
             half = band.reshape(4, 2048, 2, 2048, 2).mean((2, 4))
             unseen = half.sum(0) == 0
             wet = tidal_water((half[1] - half[3]) / np.maximum(1, half[1] + half[3])) | unseen
+            # Lakes in the hills and dark roofs are not the sea.
+            wet &= ndimage.minimum_filter(h, 9) < 6
+            label, _ = ndimage.label(wet)
+            wet = np.isin(label, np.nonzero(np.bincount(label.ravel()) > 1500)[0]) & wet
             sea = ndimage.distance_transform_edt(wet) * SIZE_M / 2048
             shore = ndimage.distance_transform_edt(~wet) * SIZE_M / 2048
-            land = np.maximum(ndimage.gaussian_filter(np.clip(h, 0, 60), 2), 0) + 1.5 + 7 * (1 - np.exp(-shore / 400))
+            land = np.maximum(ndimage.gaussian_filter(np.clip(h, 0, None), 2), 0) + 1.5 + 7 * (1 - np.exp(-shore / 400))
             # The satellite was not switched on over the open sea: paint it, and let the muddy coastal water fade into it.
             big = lambda a: ndimage.zoom(a.astype(np.float32), 2, order=1)[..., None]
             clear = ndimage.gaussian_filter(np.clip((ndimage.distance_transform_edt(~unseen) * SIZE_M / 2048) / 9000, 0, 1), 6)
