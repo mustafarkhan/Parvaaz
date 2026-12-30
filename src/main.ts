@@ -29,7 +29,7 @@ import { InputController } from './controls/InputController';
 import { F22FlightModel } from './physics/F22FlightModel';
 import { CANOPY_POST_FRAGMENT_SHADER, GRADE_FRAGMENT_SHADER, SANITIZE_FRAGMENT_SHADER } from './shaders/SimShaders';
 import { DistantDetail } from './world/DistantDetail';
-import { AircraftId, BlocId, CameraMode, MouseControlMode, QualityTier, SeasonId, TheaterId, TimeId, WeatherId, StartId, WarDomain } from './types/sim';
+import { AircraftId, BlocId, CameraMode, CustomLoadoutSelection, MouseControlMode, QualityTier, SeasonId, TheaterId, TimeId, WeatherId, StartId, WarDomain } from './types/sim';
 import { BaseOps } from './combat/BaseOps';
 import { BLOCS, isWarSide, rivalOf } from './combat/Blocs';
 import { LiveryTracker } from './aircraft/Livery';
@@ -286,7 +286,7 @@ class AlpineRaptorEngine {
     this.tacticalModal.showNations(flyers, this.nation);
     const spec = this.aircraftMesh.setAircraft(id, this.nation);
     this.flight.applyAircraftSpec(id);
-    this.combat.applyAircraftLoadout(id);
+    this.applyLoadout();
     this.sound.setGunFrequency(spec.gunFreqHz);
     this.tacticalModal.buildHangarUi(
       this.activeAircraftId,
@@ -294,6 +294,12 @@ class AlpineRaptorEngine {
       this.combat.activeScenario.id,
       this.combat.customLoadout
     );
+  }
+
+  /** The jet flies under the name that it has in the country of the player, on the displays and for the wingman. */
+  private applyLoadout(selection?: Partial<CustomLoadoutSelection>): void {
+    this.combat.applyAircraftLoadout(this.activeAircraftId, selection);
+    this.combat.playerSpec = this.aircraftMesh.currentSpec;
   }
 
   private savedSides(): [BlocId, BlocId] {
@@ -730,7 +736,7 @@ class AlpineRaptorEngine {
     };
 
     this.tacticalModal.onApplyLoadoutPreset = (selection) => {
-      this.combat.applyAircraftLoadout(this.activeAircraftId, selection);
+      this.applyLoadout(selection);
       this.sound.playAvionicsBeep(760, 0.06, 0.035);
     };
 
