@@ -10,7 +10,9 @@
  * If the cut stops with "stuck at frame", the Mac's encoder has stalled: add "encoder":"prefer-software" to CUT.
  * FILM=trailer does the same with trailer.js, trailer.json and trailer_music.py, FILM=showcase with the long demo and FILM=intro with the two-minute intro.
  *
- * Needs the dev server on port 5173, Google Chrome, and `playwright-core` and `mp4-muxer` in NODE_LIBS.
+ * FILM=war is the India v Pakistan film. Join it with join.swift.
+ *
+ * Needs the dev server on port 5173 (or its address in GAME), Google Chrome, and `playwright-core` and `mp4-muxer` in NODE_LIBS.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,7 +23,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = process.env.OUT ?? path.join(here, 'out');
 const need = createRequire(path.join(process.env.NODE_LIBS ?? here, 'x.js'));
 const { chromium } = need('playwright-core');
-const FILM = process.env.FILM ?? 'demo'; // 'demo', 'trailer', 'showcase', 'intro' or 'domains'
+const FILM = process.env.FILM ?? 'demo'; // 'demo', 'trailer', 'showcase', 'intro', 'domains' or 'war'
 const [mode, list] = process.argv.slice(2);
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -48,7 +50,7 @@ if (mode === 'cut') {
   await page.exposeFunction('readFile', (name) => fs.readFileSync(path.join(OUT, path.basename(name))).toString('base64'));
   console.log(await page.evaluate((t) => window.cutFilm(t), { ...timeline, file: `parvaaz-${FILM}.mp4`, ...JSON.parse(process.env.CUT ?? '{}') }));
 } else {
-  await page.goto('http://127.0.0.1:5173/');
+  await page.goto(process.env.GAME ?? 'http://127.0.0.1:5173/');
   await page.waitForTimeout(6000);
   await page.addScriptTag({ path: path.join(here, 'shots.js') });
   await page.addScriptTag({ path: path.join(here, 'script.js') });
