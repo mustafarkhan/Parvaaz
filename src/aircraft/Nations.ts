@@ -75,8 +75,9 @@ const OPERATORS: Partial<Record<AircraftId, NationId[]>> = {
   eurofighter: ['uk', 'germany', 'italy', 'spain', 'saudi'],
   rafale: ['france', 'greece', 'india', 'egypt', 'uae'],
   gripen: ['sweden', 'brazil'],
-  mirage2000: ['france', 'greece', 'india', 'uae', 'taiwan', 'pakistan'],
+  mirage2000: ['france', 'greece', 'india', 'uae', 'taiwan'],
   mirage4: ['france'],
+  mirage5: ['pakistan'],
   kf21: ['skorea'],
   su30: ['russia', 'india', 'china', 'vietnam'],
   su35: ['russia', 'china'],
@@ -123,14 +124,6 @@ const EXPORTS: Partial<Record<AircraftId, Partial<Record<NationId, Export>>>> = 
       shortName: 'J-35AE',
       flag: 'PAK',
       description: 'The export J-35 in the colours of the Pakistan Air Force: a twin-engine stealth fighter with a very small frontal radar cross-section, PL-15 missiles in its bays and a panoramic glass cockpit.',
-    },
-  },
-  mirage2000: {
-    pakistan: {
-      name: 'DASSAULT MIRAGE 5 ROSE',
-      shortName: 'MIRAGE 5',
-      flag: 'PAK',
-      description: 'The delta-winged strike fighter that Pakistan has flown since the 1970s and rebuilt under Project ROSE. The Mirage 2000 stands in for its shape, handling and weapons until the game has a Mirage 5 model.',
     },
   },
   su57: {

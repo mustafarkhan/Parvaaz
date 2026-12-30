@@ -363,7 +363,7 @@ window.bake = async (url, cfg) => {
           mat.map = tinted.get(m.map.source.uuid);
         } else { const c = m.color.clone().convertLinearToSRGB(); mat.color.setRGB(...fn(c.r, c.g, c.b)).convertSRGBToLinear(); }
       }
-      groups.set(key, { mat, geos: [], spin });
+      groups.set(key, { mat, geos: [], spin, from: m.name });
     }
     g.applyMatrix4(fit);
     if (!g.attributes.normal) g.computeVertexNormals();
@@ -389,6 +389,22 @@ window.bake = async (url, cfg) => {
   for (const [i, { at, size, color, rough = 0.5 }] of (cfg.add ?? []).entries()) {
     const g = new THREE.SphereGeometry(1, 40, 28).scale(...size).translate(...at); g.deleteAttribute('uv');
     groups.set('add' + i, { mat: Object.assign(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.25 }), { name: 'skin_add' + i }), geos: [g.toNonIndexed()] });
+  }
+  // Flat plates over open wheel wells: { on, uv, shapes }, shapes in metres with the nose to -Z, all in the colour that part `on` has at `uv`.
+  if (cfg.plates) {
+    const skin = [...groups.values()].find((k) => k.from === cfg.plates.on);
+    for (const shape of cfg.plates.shapes) {
+      const at = [], n = shape.length;
+      for (let i = 1; i < n - 1; i++) {
+        const [a, b, c] = [shape[0], shape[i], shape[i + 1]], up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0;
+        at.push(...a, ...(up ? c : b), ...(up ? b : c));
+      }
+      const g = new THREE.BufferGeometry(), count = at.length / 3;
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(at), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(at.map((_, i) => (i % 3 === 1 ? -1 : 0))), 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(Array.from({ length: count }, () => cfg.plates.uv).flat()), 2));
+      skin.geos.push(g);
+    }
   }
   const out = new THREE.Group(); let tris = 0;
   for (const { mat, geos, spin = -1 } of groups.values()) {

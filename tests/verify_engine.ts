@@ -107,6 +107,7 @@ const aircraftIds: AircraftId[] = [
   'gripen',
   'mirage2000',
   'mirage4',
+  'mirage5',
   'j15',
   'b1b',
   'su30mkm',
