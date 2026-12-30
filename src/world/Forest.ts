@@ -14,6 +14,55 @@ const SCRUB_CELLS = 84;
 const SCRUB_M = 5;
 type Kind = 'far' | 'near' | 'scrub';
 
+/** Cells are left out in squares of this many when none of them can be on the screen. */
+const BLOCK = 8;
+/** Lowest and highest a tree can stand around the player, relative to the ground below, in metres. */
+const RELIEF_M = 1400;
+
+/** The cells of a square grid that may be on the screen. The graphics card is only handed these. */
+class SeenCells {
+  public readonly cells: THREE.InstancedBufferAttribute;
+  public count = 0;
+  private readonly box = new THREE.Box3();
+
+  constructor(private readonly side: number, private readonly cellM: number) {
+    this.cells = new THREE.InstancedBufferAttribute(new Float32Array(side * side * 2), 2);
+    this.cells.setUsage(THREE.DynamicDrawUsage);
+  }
+
+  public update(view: THREE.Frustum, center: THREE.Vector2, groundM: number): void {
+    const { side, cellM, box } = this;
+    const out = this.cells.array as Float32Array;
+    const low = -side / 2;
+    let n = 0;
+    for (let bz = 0; bz < side; bz += BLOCK) {
+      const nz = Math.min(BLOCK, side - bz);
+      for (let bx = 0; bx < side; bx += BLOCK) {
+        const nx = Math.min(BLOCK, side - bx);
+        const x = low + bx;
+        const z = low + bz;
+        // Every cell of a square beyond the round edge of the forest stays empty.
+        const dx = Math.max(x, -(x + nx), 0);
+        const dz = Math.max(z, -(z + nz), 0);
+        if (dx * dx + dz * dz > low * low) continue;
+        box.min.set((center.x + x) * cellM - 6, groundM - RELIEF_M, (center.y + z) * cellM - 6);
+        box.max.set((center.x + x + nx) * cellM + 6, groundM + RELIEF_M, (center.y + z + nz) * cellM + 6);
+        if (!view.intersectsBox(box)) continue;
+        for (let j = 0; j < nz; j++) {
+          for (let i = 0; i < nx; i++) {
+            out[n++] = x + i;
+            out[n++] = z + j;
+          }
+        }
+      }
+    }
+    this.count = n / 2;
+    this.cells.clearUpdateRanges();
+    this.cells.addUpdateRange(0, n);
+    this.cells.needsUpdate = true;
+  }
+}
+
 /** Two skirts of branches around a trunk line, or one rounded crown for broadleaf trees. */
 function crown(rings: Array<[r: number, y: number]>, sides: number): THREE.BufferGeometry {
   const pos: number[] = [];
@@ -209,23 +258,33 @@ export class Forest {
   private readonly center = { value: new THREE.Vector2() };
   private readonly nearCenter = { value: new THREE.Vector2() };
 
+  private readonly seen: Record<Kind, SeenCells> = {
+    far: new SeenCells(CELLS, CELL_M),
+    near: new SeenCells(NEAR_CELLS, CELL_M),
+    scrub: new SeenCells(SCRUB_CELLS, SCRUB_M),
+  };
+  private groundM = 0;
+  private readonly view = new THREE.Frustum();
+  private readonly viewMatrix = new THREE.Matrix4();
+
   constructor(terrain: TerrainUniforms) {
-    const instanced = (g: THREE.BufferGeometry, cells = CELLS): THREE.InstancedBufferGeometry => {
+    const instanced = (g: THREE.BufferGeometry, kind: Kind): THREE.InstancedBufferGeometry => {
       const out = new THREE.InstancedBufferGeometry();
       out.setIndex(g.index);
       out.setAttribute('position', g.attributes.position);
       out.setAttribute('normal', g.attributes.normal);
       if (g.attributes.aFrond) out.setAttribute('aFrond', g.attributes.aFrond);
-      out.instanceCount = cells * cells;
+      out.setAttribute('aCell', this.seen[kind].cells);
+      out.instanceCount = 0;
       return out;
     };
     this.shapes = {
-      conifer: [instanced(crown([[0.21, 0.06], [0.09, 0.44], [0.16, 0.36], [0.055, 0.74], [0.1, 0.66], [0, 1]], 6)), instanced(spruce(), NEAR_CELLS)],
-      broadleaf: [instanced(crown([[0.12, 0.15], [0.42, 0.45], [0.3, 0.85], [0, 1]], 6)), instanced(leafy(), NEAR_CELLS)],
+      conifer: [instanced(crown([[0.21, 0.06], [0.09, 0.44], [0.16, 0.36], [0.055, 0.74], [0.1, 0.66], [0, 1]], 6), 'far'), instanced(spruce(), 'near')],
+      broadleaf: [instanced(crown([[0.12, 0.15], [0.42, 0.45], [0.3, 0.85], [0, 1]], 6), 'far'), instanced(leafy(), 'near')],
     };
     this.far = new THREE.Mesh(this.shapes.conifer[0], this.material(terrain, 'far'));
     this.near = new THREE.Mesh(this.shapes.conifer[1], this.material(terrain, 'near'));
-    this.scrub = new THREE.Mesh(instanced(bush(), SCRUB_CELLS), this.material(terrain, 'scrub'));
+    this.scrub = new THREE.Mesh(instanced(bush(), 'scrub'), this.material(terrain, 'scrub'));
     this.far.frustumCulled = this.near.frustumCulled = this.scrub.frustumCulled = false;
     this.mesh.add(this.far, this.near, this.scrub);
   }
@@ -259,6 +318,7 @@ export class Forest {
           '#include <common>',
           /* glsl */ `
           #include <common>
+          attribute vec2 aCell;
           uniform vec2 uForestCenter;
           uniform vec2 uNearCenter;
           uniform float uWaterLevel;
@@ -280,7 +340,7 @@ export class Forest {
         .replace(
           '#include <begin_vertex>',
           /* glsl */ `
-          vec2 cell = vec2(gl_InstanceID % ${cells}, gl_InstanceID / ${cells}) - ${cells / 2}.0 + uForestCenter;
+          vec2 cell = aCell + uForestCenter;
           float r1 = hash12(mod(cell, 4096.0)), r2 = hash12(mod(cell, 4096.0) + 17.3), r3 = hash12(mod(cell, 4096.0) + 41.7);
           vec2 at = (cell + vec2(r1, r2)) * ${scrub ? SCRUB_M : CELL_M}.0;
           vec2 landUv = at / 64000.0 + 0.5;
@@ -353,5 +413,20 @@ export class Forest {
     this.scrubCenter.value.set(Math.round((eye[12] - (e[8] / flat) * wide) / SCRUB_M), Math.round((eye[14] - (e[10] / flat) * wide) / SCRUB_M));
     this.scrub.visible = eye[13] - groundM < 350;
     this.nearCenter.value.set(Math.round((eye[12] - (e[8] / flat) * lead) / CELL_M), Math.round((eye[14] - (e[10] / flat) * lead) / CELL_M));
+    this.groundM = groundM;
+  }
+
+  /** Hands the graphics card the trees that may be on the screen. */
+  public show(camera: THREE.PerspectiveCamera): void {
+    if (!this.mesh.visible) return;
+    this.view.setFromProjectionMatrix(this.viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const lay = (mesh: THREE.Mesh, kind: Kind, center: THREE.Vector2): void => {
+      if (!mesh.visible) return;
+      this.seen[kind].update(this.view, center, this.groundM);
+      (mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = this.seen[kind].count;
+    };
+    lay(this.far, 'far', this.center.value);
+    lay(this.near, 'near', this.nearCenter.value);
+    lay(this.scrub, 'scrub', this.scrubCenter.value);
   }
 }

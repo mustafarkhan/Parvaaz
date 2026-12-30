@@ -14,6 +14,8 @@ const CELL_LIMITS_M: [number, number] = [0.25, 1.2];
 const CELL_FRACTION = 1 / 60;
 /** How many screen pixels one grid cell may cover. */
 const MAX_CELL_PX = 1.1;
+/** A part that covers less of the screen than this is not drawn at all. */
+const MIN_PX = 1.3;
 /** Simplifying is spread over frames. */
 const BUDGET_MS = 4;
 
@@ -93,11 +95,20 @@ export class DistantDetail {
   private readonly full = new WeakMap<THREE.Mesh, THREE.BufferGeometry>();
   private readonly centre = new THREE.Vector3();
   private spentMs = 0;
+  /** Parts too small to see, with the layers they were on. */
+  private readonly hidden = new Map<THREE.Mesh, number>();
+
+  /** Brings back every part, for a camera with a longer lens. */
+  public showAll(): void {
+    for (const [mesh, mask] of this.hidden) mesh.layers.mask = mask;
+    this.hidden.clear();
+  }
 
   /** `keepFull` is drawn in full detail at any distance, because the targeting pod looks at it through a long lens. */
   public update(roots: Iterable<THREE.Object3D | null | undefined>, camera: THREE.PerspectiveCamera, screenHeightPx: number, keepFull?: THREE.Object3D | null): void {
     const pixel = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / camera.zoom / screenHeightPx;
     this.spentMs = 0;
+    this.showAll();
     for (const root of roots) {
       if (!root) continue;
       root.traverseVisible((o) => {
@@ -110,12 +121,17 @@ export class DistantDetail {
 
   private pick(mesh: THREE.Mesh, camera: THREE.PerspectiveCamera, pixel: number, keepFull: boolean): void {
     const source = this.full.get(mesh) ?? mesh.geometry;
-    if (this.simplified.get(source) === null) return;
     if (!source.boundingSphere) source.computeBoundingSphere();
     const sphere = source.boundingSphere!;
     const scale = mesh.matrixWorld.getMaxScaleOnAxis();
     const radius = sphere.radius * scale;
     const distance = this.centre.copy(sphere.center).applyMatrix4(mesh.matrixWorld).distanceTo(camera.position) - radius;
+    if (!keepFull && radius * 2 < distance * pixel * MIN_PX && mesh.layers.mask === 1) {
+      this.hidden.set(mesh, mesh.layers.mask);
+      mesh.layers.mask = 0;
+      return;
+    }
+    if (this.simplified.get(source) === null) return;
 
     let simple = this.simplified.get(source);
     const cellM = simple ? simple.cell * scale : THREE.MathUtils.clamp(radius * 2 * CELL_FRACTION, ...CELL_LIMITS_M);

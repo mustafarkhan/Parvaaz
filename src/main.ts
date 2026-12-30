@@ -43,8 +43,10 @@ import { daylight, sunward } from './world/Conditions';
 import { TheatreMap } from './ui/TheatreMap';
 import { HudRenderer } from './ui/HudRenderer';
 import { bindNuclearChoice, bindShowChoice } from './ui/Briefing';
+import { PictureQuality } from './PictureQuality';
 import { TacticalMapModal } from './ui/TacticalMapModal';
-import { TheaterWorld } from './world/TheaterWorld';
+import { hurryModels, modelsReady, setModelRenderer } from './world/ModelPipeline';
+import { TheaterWorld, THEATERS } from './world/TheaterWorld';
 
 class CanopyPostEffect extends Effect {
   constructor() {
@@ -85,6 +87,28 @@ class SanitizeEffect extends Effect {
   }
 }
 
+/** The screen over everything while the player can only wait. Without words it goes away. */
+function showLoading(what: string | null, share = 1): void {
+  const el = document.getElementById('loading');
+  if (!el) return;
+  el.classList.toggle('done', what === null);
+  if (what !== null) document.getElementById('loading-what')!.textContent = what;
+  document.getElementById('loading-share')!.style.width = `${share * 100}%`;
+}
+
+/** Time between pictures while the briefing is open. */
+const BRIEFING_FRAME_MS = 60;
+/** The same while models are being unpacked, which needs the graphics card too. */
+const LOADING_FRAME_MS = 300;
+/** The flight may begin after this long. What is still missing then appears on the way. */
+const LOAD_LIMIT_MS = 5000;
+
+/** The picture quality that was smooth last time. A new player starts in the middle. */
+function savedPictureLevel(): number {
+  const kept = browserStore()?.getItem('parvaaz.picture');
+  return kept === null || kept === undefined ? 2 : Number(kept);
+}
+
 /** Private browsing may refuse to keep anything. */
 function browserStore(): Storage | null {
   try {
@@ -103,6 +127,7 @@ class AlpineRaptorEngine {
   private readonly distantDetail = new DistantDetail();
   private readonly bloomPass: EffectPass;
   private readonly smaaPass: EffectPass;
+  private readonly lensPass: EffectPass;
   private readonly canopyEffect: CanopyPostEffect;
 
   private readonly world: TheaterWorld;
@@ -132,14 +157,29 @@ class AlpineRaptorEngine {
   private pickedNation: NationId | null = null;
   private readonly liveries = new LiveryTracker();
   private nightVision = false;
+  /** Sharpest picture that the chosen quality allows, in pixels of the screen for each pixel of the page. */
   private maxDpr = 1.45;
-  private slowFrames = { time: 0, count: 0 };
+  private sharpness = 1;
+  private readonly picture = new PictureQuality(savedPictureLevel(), (level, index) => {
+    this.sharpness = level.sharpness;
+    this.world.applyCloudLevel(level);
+    this.onResize();
+    try {
+      localStorage.setItem('parvaaz.picture', String(index));
+    } catch {
+      // Private browsing.
+    }
+  });
   private lastFrameMs = performance.now();
   private elapsedSec = 0;
   /** Invalidates a pending respawn when a new sortie starts first. */
   /** Fast-forward: how many steps of the world each frame takes. */
   private warp = 1;
   private sortieSeq = 0;
+  /** The first mission stands, and pictures are being drawn. */
+  private running = false;
+  /** The mission is set up and its models are here. The film tool waits for this. */
+  private ready = false;
 
   private readonly baseOps: BaseOps;
   private startAt: StartId = 'air';
@@ -148,7 +188,7 @@ class AlpineRaptorEngine {
     this.simCanvas = document.getElementById('sim-canvas') as HTMLCanvasElement;
     const hudCanvas = document.getElementById('hud-canvas') as HTMLCanvasElement;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, this.maxDpr);
+    const dpr = this.pixelRatio();
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.simCanvas,
       powerPreference: 'high-performance',
@@ -163,6 +203,9 @@ class AlpineRaptorEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
+    // A link that fails still shows up on the dev server. Asking after each one makes the game wait for it.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
+    setModelRenderer(this.renderer, (root) => this.buildMaterials(root));
     this.scene = new THREE.Scene();
     this.cameraRig = new FlightCameraRig(window.innerWidth / window.innerHeight);
 
@@ -219,22 +262,22 @@ class AlpineRaptorEngine {
     this.bloomPass = new EffectPass(this.cameraRig.camera, bloom);
     this.composer.addPass(this.bloomPass);
 
-    this.composer.addPass(
-      new EffectPass(
-        this.cameraRig.camera,
-        new LensFlareEffect(),
-        this.canopyEffect,
-        new ToneMappingEffect({ mode: ToneMappingMode.AGX }),
-        new GradeEffect(),
-        new DitheringEffect()
-      )
+    this.lensPass = new EffectPass(
+      this.cameraRig.camera,
+      new LensFlareEffect(),
+      this.canopyEffect,
+      new ToneMappingEffect({ mode: ToneMappingMode.AGX }),
+      new GradeEffect(),
+      new DitheringEffect()
     );
+    this.composer.addPass(this.lensPass);
 
     this.smaaPass = new EffectPass(
       this.cameraRig.camera,
       new SMAAEffect({ preset: SMAAPreset.HIGH })
     );
     this.composer.addPass(this.smaaPass);
+    this.picture.go(this.picture.level, performance.now());
 
     this.wireCallbacksAndUi();
     // The tactical C2 server is a local developer tool: never probe the visitor's own machine in production.
@@ -276,8 +319,6 @@ class AlpineRaptorEngine {
         );
       }
     });
-
-    requestAnimationFrame((t) => this.tick(t));
   }
 
   private selectPlayableAircraft(id: AircraftId): void {
@@ -354,7 +395,9 @@ class AlpineRaptorEngine {
     this.maxDpr = tier === 'fast' ? 1.0 : tier === 'balanced' ? 1.45 : 2.0;
     this.bloomPass.enabled = tier !== 'fast';
     this.smaaPass.enabled = tier !== 'fast';
-    this.onResize();
+    // The last pass that runs is the one that draws on the page.
+    this.lensPass.renderToScreen = !this.smaaPass.enabled;
+    this.picture.go(0, performance.now());
   }
 
   private connectOptionalNodeC2Backend(): void {
@@ -419,21 +462,40 @@ class AlpineRaptorEngine {
 
   private loadTheaterAndSortie(theaterId: TheaterId, scenarioId: string): void {
     this.sortieSeq++;
+    this.ready = false;
     const country = isWarSide(this.combat.side) ? this.combat.side : null;
     if (country) this.war.deploy(country, scenarioId);
     const scenario = MISSION_SCENARIOS.find((m) => m.id === scenarioId);
     if (scenario?.theater) theaterId = scenario.theater;
+    // Everything stands on the ground, so without it there is nothing to set up yet.
+    if (!this.world.hasGround(theaterId)) {
+      const mine = this.sortieSeq;
+      showLoading(`Loading ${THEATERS[theaterId].name.split('//').pop()!.trim().toLowerCase()}`, 0.35);
+      // Opening the sound takes a second on some computers. Nothing else can happen now anyway.
+      setTimeout(() => this.sound.prepare(), 50);
+      void this.world.prepareTheater(theaterId).then(() => {
+        if (mine !== this.sortieSeq) return;
+        showLoading('Setting up the mission', 0.8);
+        // Lets the page draw that before the work begins.
+        setTimeout(() => {
+          if (mine === this.sortieSeq) this.setUpSortie(theaterId, scenarioId);
+        }, 30);
+      });
+      return;
+    }
+    this.setUpSortie(theaterId, scenarioId);
+  }
+
+  /** For the film tool: resolves when the models asked for so far have arrived. */
+  protected modelsArrived(): Promise<void> {
+    return modelsReady(20000, () => {});
+  }
+
+  private setUpSortie(theaterId: TheaterId, scenarioId: string): void {
+    const country = isWarSide(this.combat.side) ? this.combat.side : null;
+    const scenario = MISSION_SCENARIOS.find((m) => m.id === scenarioId);
     const cfg = this.world.applyTheater(theaterId);
     this.tacticalModal.showConditions(this.world.time, this.world.weather, this.world.season, theaterId);
-    const seq = this.sortieSeq;
-    const launch = document.getElementById('btn-resume') as HTMLButtonElement | null;
-    if (launch) launch.disabled = true;
-    void this.world.prepareTheater(theaterId).then((arrived) => {
-      if (seq !== this.sortieSeq) return;
-      if (launch) launch.disabled = false;
-      if (!arrived) return;
-      this.loadTheaterAndSortie(theaterId, scenarioId);
-    });
     if (this.strikeCam.round) this.leaveStrike();
     this.show.reset();
     const { pos: spawnPos, headingDeg } = this.airStart();
@@ -464,6 +526,43 @@ class AlpineRaptorEngine {
       scenarioId,
       this.combat.customLoadout
     );
+    void this.getReady(this.sortieSeq);
+  }
+
+  /** Materials are built for the kind of picture they are drawn into, so that one has to be set meanwhile. */
+  private buildMaterials(root: THREE.Object3D): Promise<unknown> {
+    const before = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.composer.inputBuffer);
+    const built = this.renderer.compileAsync(root, this.cameraRig.camera, this.scene);
+    this.renderer.setRenderTarget(before);
+    return built;
+  }
+
+  /** Waits for the models of the mission and prepares their materials, so that the flight does not begin with a standstill. */
+  private async getReady(seq: number): Promise<void> {
+    const button = document.getElementById('btn-resume') as HTMLButtonElement | null;
+    const text = document.getElementById('launch-text');
+    if (button) button.disabled = true;
+    this.ready = false;
+    showLoading(null);
+    if (!this.running) {
+      this.running = true;
+      requestAnimationFrame((t) => this.tick(t));
+    }
+    const say = (t: string): void => {
+      if (text && seq === this.sortieSeq) text.textContent = t;
+    };
+    await modelsReady(LOAD_LIMIT_MS, (share) => say(`LOADING ${Math.round(share * 90)}%`));
+    if (seq !== this.sortieSeq) return;
+    try {
+      say('LOADING 95%');
+      await Promise.race([this.buildMaterials(this.scene), new Promise((r) => setTimeout(r, 8000))]);
+    } catch (err) {
+      console.warn('Materials are prepared in flight instead.', err);
+    }
+    this.ready = true;
+    say('<< LAUNCH SORTIE >>');
+    if (button && seq === this.sortieSeq) button.disabled = false;
   }
 
   /** In the air over the home base or the carrier, facing the enemy. */
@@ -501,7 +600,7 @@ class AlpineRaptorEngine {
   private wireCallbacksAndUi(): void {
     this.combat.onMissileLaunched = () => this.sound.triggerMissileLaunch();
     this.combat.onFlareDeployed = () => this.sound.triggerFlarePop();
-    this.combat.strikes.builtUp = (x, z) => this.world.towns.near(x, z, 110);
+    this.combat.strikes.builtUp = (x, z) => this.world.towns.hasHouse(x, z, 110);
     this.combat.strikes.onNuclear = (at, reachM) => this.world.towns.flatten(at, reachM);
     this.combat.onExplosion = (distM) => this.sound.triggerExplosion(distM);
 
@@ -922,10 +1021,14 @@ class AlpineRaptorEngine {
     return null;
   }
 
+  private pixelRatio(): number {
+    return Math.max(0.55, Math.min(window.devicePixelRatio || 1, this.maxDpr) * this.sharpness);
+  }
+
   private onResize(): void {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const dpr = Math.min(window.devicePixelRatio || 1, this.maxDpr);
+    const dpr = this.pixelRatio();
 
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h);
@@ -934,28 +1037,24 @@ class AlpineRaptorEngine {
     this.hud.resize();
   }
 
-  /** Trades sharpness for smoothness on slower machines. It only steps down, so it cannot oscillate. */
-  private lowerResolutionIfSlow(dt: number): void {
-    const s = this.slowFrames;
-    s.time += dt;
-    s.count++;
-    if (s.time < 4) return;
-    const fps = s.count / s.time;
-    s.time = 0;
-    s.count = 0;
-    const current = Math.min(window.devicePixelRatio || 1, this.maxDpr);
-    // Ignore the first seconds, when models and shaders are still loading, and throttled background tabs.
-    if (this.elapsedSec < 12 || document.hidden || fps > 42 || current <= 0.85) return;
-    this.maxDpr = Math.max(0.85, current - 0.15);
-    this.onResize();
+  private lowerResolutionIfSlow(nowMs: number): void {
+    // Behind the briefing the picture is drawn slowly on purpose.
+    if (this.tacticalModal.isOpen()) return;
+    this.picture.frame(nowMs);
   }
 
   private tick(nowMs: number): void {
+    // The briefing covers most of the picture behind it, and the computer has models to unpack meanwhile.
+    if (this.tacticalModal.isOpen() && nowMs - this.lastFrameMs < (this.ready ? BRIEFING_FRAME_MS : LOADING_FRAME_MS) && nowMs > this.lastFrameMs) {
+      requestAnimationFrame((t) => this.tick(t));
+      return;
+    }
     const dt = Math.max(0, Math.min((nowMs - this.lastFrameMs) / 1000, 0.05));
     this.lastFrameMs = nowMs;
+    hurryModels(this.tacticalModal.isOpen());
     this.elapsedSec += dt;
 
-    this.lowerResolutionIfSlow(dt);
+    this.lowerResolutionIfSlow(nowMs);
 
     const inHangar = this.tacticalModal.isOpen();
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.flight.state.quaternion);
@@ -1163,8 +1262,13 @@ class AlpineRaptorEngine {
       this.scene,
       this.aircraftMesh.root,
       this.flight.state,
-      this.combat
+      this.combat,
+      (pod) => {
+        this.distantDetail.showAll();
+        this.world.lookThrough(pod);
+      }
     );
+    this.world.lookThrough(this.cameraRig.camera);
     this.distantDetail.update(
       [...this.combat.vectors.map((v) => v.mesh), ...this.combat.wrecks.map((w) => w.mesh), this.world.group],
       this.cameraRig.camera,
@@ -1197,6 +1301,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (import.meta.env.DEV) (window as unknown as { __sim: unknown }).__sim = engine;
   } catch (err) {
     console.error('[ENGINE BOOT ERROR]', err);
+    showLoading(null);
     const banner = document.createElement('pre');
     banner.style.cssText =
       'position:fixed;top:60px;left:20px;right:20px;z-index:9999;background:rgba(40,6,10,0.95);color:#ff8090;border:1px solid #ff3b52;padding:14px;font:12px monospace;white-space:pre-wrap;';

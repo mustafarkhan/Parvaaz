@@ -12,6 +12,12 @@
       <canvas id="sim-canvas"></canvas>
       <canvas id="hud-canvas"></canvas>
 
+      <div id="loading" role="status">
+        <strong>PARVAAZ</strong>
+        <span id="loading-what">Loading the game</span>
+        <div class="loading-bar"><i id="loading-share"></i></div>
+      </div>
+
       <!-- Subtle Corner Flight Micro-Prompt -->
       <div id="flight-corner-bar" class="flight-corner-bar hidden">
         <button id="btn-open-hangar" class="ghost-trigger">[M] HANGAR &amp; ARMORY</button>
@@ -222,7 +228,7 @@
           <a class="ac-credits" href="/models/ATTRIBUTION.md" target="_blank" rel="noopener">Models, imagery and terrain credits</a>
 
           <button id="btn-resume" class="ac-sortie-btn">
-            <span>&lt;&lt; LAUNCH SORTIE &gt;&gt;</span>
+            <span id="launch-text">&lt;&lt; LAUNCH SORTIE &gt;&gt;</span>
           </button>
         </aside>
       </div>

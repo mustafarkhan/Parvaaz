@@ -2,7 +2,9 @@
  * Films the demo video straight from the game, one frame at a time, so it is smooth on any computer.
  *
  *   node tools/video/film.mjs check open,merge     contact sheet of each shot
+ *   node tools/video/film.mjs draft open,merge     the same as shoot, soft and quick, to judge timing and cameras
  *   node tools/video/film.mjs shoot open,merge     encode shots at 1080p60 into OUT
+ *   node tools/video/film.mjs shoot rest           encode the shots of the film that are missing or whose script changed
  *   python3 tools/video/music.py OUT/music.wav     make the score and sound effects
  *   node tools/video/film.mjs cut                  join shots and music.wav into parvaaz-demo.mp4
  *
@@ -51,7 +53,7 @@ if (mode === 'cut') {
   console.log(await page.evaluate((t) => window.cutFilm(t), { ...timeline, file: `parvaaz-${FILM}.mp4`, ...JSON.parse(process.env.CUT ?? '{}') }));
 } else {
   await page.goto(process.env.GAME ?? 'http://127.0.0.1:5173/');
-  await page.waitForTimeout(6000);
+  await page.waitForFunction(() => window.__sim?.ready, null, { timeout: 90000 });
   await page.addScriptTag({ path: path.join(here, 'shots.js') });
   await page.addScriptTag({ path: path.join(here, 'script.js') });
   // The long demo borrows some shots of the trailer, and the intro borrows from both.
@@ -60,13 +62,27 @@ if (mode === 'cut') {
   if (FILM === 'victory') await page.addScriptTag({ path: path.join(here, 'war.js') });
   if (FILM !== 'demo') await page.addScriptTag({ path: path.join(here, `${FILM}.js`) });
   await page.click('#btn-resume', { timeout: 20000 });
-  for (const item of list.split(',')) {
+  const all = await page.evaluate(() => window.filmList());
+  let items = list.split(',');
+  if (list === 'rest') {
+    const cut = JSON.parse(fs.readFileSync(path.join(here, FILM === 'demo' ? 'timeline.json' : `${FILM}.json`)));
+    const names = [...new Set((cut.shots ?? cut.clips ?? cut).map((c) => (typeof c === 'string' ? c : Array.isArray(c) ? c[0] : (c.shot ?? c.name))))];
+    items = names.filter((n) => {
+      const kept = path.join(OUT, `${n}.json`);
+      return all[n] && !(fs.existsSync(kept) && JSON.parse(fs.readFileSync(kept)).script === all[n].script);
+    });
+    console.log(items.length, 'of', names.length, 'shots to film');
+  }
+  // Shots in the same place are filmed one after the other, because going somewhere else takes a while.
+  const place = (item) => all[item.split('@')[0]]?.place ?? '';
+  items.sort((a, b) => place(a).localeCompare(place(b)));
+  for (const item of items) {
     const t0 = Date.now();
     // "navy@1.2" also saves the full picture at 1.2 seconds.
     const [name, ...stills] = item.split('@');
     const info = await Promise.race([
       page.evaluate(([n, m, st]) => window.filmShot(n, m, st), [name, mode, stills.map(Number)]),
-      new Promise((r) => setTimeout(r, mode === 'shoot' ? 600000 : 120000, null)),
+      new Promise((r) => setTimeout(r, mode !== 'check' ? 600000 : 120000, null)),
     ]);
     if (!info) {
       console.log(name, 'got stuck');

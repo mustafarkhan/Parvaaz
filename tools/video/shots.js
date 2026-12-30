@@ -270,6 +270,15 @@
   window.filmShots = shots;
   window.addShots = (o) => Object.assign(shots, o);
 
+  /** Everything that a shot is made of, as text, to tell whether it changed since it was filmed. */
+  const scriptOf = (shot) => {
+    const text = JSON.stringify(shot, (_, v) => (typeof v === 'function' ? v.toString() : v));
+    let h = 5381;
+    for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
+    return h.toString(36);
+  };
+  window.filmList = () => Object.fromEntries(Object.entries(shots).map(([name, shot]) => [name, { script: scriptOf(shot), place: `${shot.theater} ${shot.side ?? 'nato'}` }]));
+
   let stage = '';
   const setStage = async ({ theater, sun, az: azimuth, clouds, side = 'nato', enemy = 'russia', time = 'day', weather = 'fair', season = 'summer' }) => {
     // Choosing sides also picks the ships and jets of the home base, so the landscape is set up again.
@@ -279,7 +288,8 @@
       if (pending) { const f = pending; pending = null; raf(f); }
       s.chooseSides(side, enemy);
       s.loadTheaterAndSortie(theater, 'free_mach_run');
-      await sleep(4500);
+      for (let i = 0; i < 400 && !s.ready; i++) await sleep(100);
+      await sleep(400);
       stage = theater + side;
     }
     s.chooseSides(side, enemy);
@@ -298,7 +308,10 @@
     s.nightVision = Boolean(shot.nightVision);
     c.showFullBattlespaceMap = Boolean(shot.map);
     s.composer.render = draw;
-    s.applyGraphicsQuality('ultra');
+    // A draft shows timing and camera work in a fraction of the time.
+    const draft = mode === 'draft';
+    s.applyGraphicsQuality(draft ? 'balanced' : 'ultra');
+    if (draft) s.picture.go(3);
     s.lowerResolutionIfSlow = () => {};
     s.combat.setDifficulty(shot.level ?? 'real');
     s.flight.rules = { ...c.difficulty, groundAvoidance: 'none', overstress: false };
@@ -310,7 +323,8 @@
     const ctx = {};
     shot.setup?.(ctx);
     // Let models and textures arrive while the world runs normally.
-    for (let i = 0; i < (shot.warm ?? 26); i++) { if (frozen) frame(DT); p.hp = p.maxHp; p.position.y = Math.max(p.position.y, 4000); await sleep(60); }
+    for (let i = 0; i < (shot.warm ?? 26); i++) { if (frozen) frame(DT); p.hp = p.maxHp; p.position.y = Math.max(p.position.y, 4000); await sleep(i < 8 ? 60 : 16); }
+    await s.modelsArrived();
     await freeze();
     seed = shot.seed ?? 7;
     shotT = 0;
@@ -334,7 +348,7 @@
     let encoder = null;
     const chunks = [];
     let meta = null;
-    if (mode === 'shoot') {
+    if (mode === 'shoot' || draft) {
       encoder = new VideoEncoder({
         output: (ch, m) => {
           const d = new Uint8Array(ch.byteLength);
@@ -356,9 +370,9 @@
     for (let i = 0; i < n; i++) {
       shotT = i * DT;
       const rate = typeof shot.slow === 'function' ? shot.slow(shotT) : shot.slow ?? 1;
-      const wanted = encoder || i % 3 === 0;
+      const wanted = draft ? i % 2 === 0 : encoder || i % 3 === 0;
       // The shutter is open for the second half of the frame. A check only draws every third frame, once.
-      const parts = shot.blur && encoder ? [0.5, 0.125, 0.125, 0.125, 0.125] : [1];
+      const parts = shot.blur && encoder && !draft ? [0.5, 0.125, 0.125, 0.125, 0.125] : [1];
       let drawn = 0;
       for (const [k, part] of parts.entries()) {
         const step = DT * rate * part;
@@ -398,7 +412,7 @@
       let o = 0;
       const index = chunks.map((k) => { all.set(k.d, o); o += k.d.length; return [k.d.length, k.key ? 1 : 0]; });
       for (let i = 0; i < total; i += 3 * 1048576) await saveFile(`${name}.h264`, b64(all.subarray(i, Math.min(total, i + 3 * 1048576))), i > 0);
-      await saveFile(`${name}.json`, btoa(JSON.stringify({ meta, index, frames: n })), false);
+      await saveFile(`${name}.json`, btoa(JSON.stringify({ meta, index, frames: n, script: draft ? 'draft' : scriptOf(shot) })), false);
       return { frames: n, mb: +(total / 1e6).toFixed(1), log };
     }
     return { frames: n, log };

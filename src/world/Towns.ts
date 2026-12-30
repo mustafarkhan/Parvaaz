@@ -19,7 +19,7 @@ const HALF = REAL_TERRAIN_SIZE_M / 2;
 /** Houses are drawn this far, and never more than this many at once. */
 const REACH_M = 8500;
 const MOST = 24000;
-const CELL_M = 2000;
+const CELL_M = 1000;
 /** Chimneys, water tanks and stair rooms are only drawn on this many houses, the nearest ones. */
 const MOST_EXTRAS = 4000;
 /** The shadows of the houses are drawn over this much ground around the camera. */
@@ -267,6 +267,13 @@ export class Towns {
   private cells: Array<{ x: number; z: number; from: number; to: number }> = [];
   private readonly nearPlace: THREE.InstancedBufferAttribute;
   private readonly nearSize: THREE.InstancedBufferAttribute;
+  /** The part of the houses around the camera that may be on the screen, in the same order. Only these are drawn. */
+  private readonly seenPlace: THREE.InstancedBufferAttribute;
+  private readonly seenSize: THREE.InstancedBufferAttribute;
+  /** Where the houses of each cell stand in the list of near ones. */
+  private near: Array<{ from: number; to: number; box: THREE.Box3 }> = [];
+  private readonly view = new THREE.Frustum();
+  private readonly viewMatrix = new THREE.Matrix4();
   /** The town as it stood before the war, and the map it came from. */
   private whole = new Float32Array(0);
   private from: TownMap | undefined;
@@ -280,9 +287,11 @@ export class Towns {
     const more = extrasGeometry();
     this.nearPlace = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
     this.nearSize = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
+    this.seenPlace = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+    this.seenSize = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
     for (const q of [g, more]) {
-      q.setAttribute('aPlace', this.nearPlace);
-      q.setAttribute('aSize', this.nearSize);
+      q.setAttribute('aPlace', this.seenPlace);
+      q.setAttribute('aSize', this.seenSize);
       q.instanceCount = 0;
     }
     this.shade = new TownShade(this.nearPlace, this.nearSize, shared.uBiome);
@@ -519,7 +528,30 @@ export class Towns {
     this.whole = this.size.slice();
   }
 
-  public update(eye: THREE.Vector3, groundM: number, renderer: THREE.WebGLRenderer | null, sun: THREE.Vector3): void {
+  /** Hands the graphics card the houses that may be on the screen. */
+  public show(camera: THREE.PerspectiveCamera): void {
+    if (!this.mesh.visible) return;
+    this.view.setFromProjectionMatrix(this.viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let n = 0;
+    let extras = 0;
+    for (const c of this.near) {
+      if (!this.view.intersectsBox(c.box)) continue;
+      (this.seenPlace.array as Float32Array).set((this.nearPlace.array as Float32Array).subarray(c.from * 4, c.to * 4), n * 4);
+      (this.seenSize.array as Float32Array).set((this.nearSize.array as Float32Array).subarray(c.from * 4, c.to * 4), n * 4);
+      n += c.to - c.from;
+      if (c.from < MOST_EXTRAS) extras = n;
+    }
+    this.mesh.geometry.instanceCount = n;
+    this.extras.geometry.instanceCount = extras;
+    for (const a of [this.seenPlace, this.seenSize]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, n * 4);
+      a.needsUpdate = true;
+    }
+  }
+
+  public update(camera: THREE.PerspectiveCamera, groundM: number, renderer: THREE.WebGLRenderer | null, sun: THREE.Vector3): void {
+    const eye = camera.position;
     this.mesh.visible = this.cells.length > 0 && eye.y - groundM < 9000;
     if (!this.mesh.visible) return;
     this.eye.value.set(eye.x, eye.z);
@@ -528,20 +560,28 @@ export class Towns {
     this.last.copy(this.eye.value);
     const far = (c: { x: number; z: number }): number => Math.hypot(c.x - eye.x, c.z - eye.z);
     let n = 0;
+    this.near = [];
     for (const c of this.cells.filter((q) => far(q) < REACH_M + CELL_M * 0.7).sort((a, b) => far(a) - far(b))) {
       const k = Math.min(MOST - n, c.to - c.from);
       (this.nearPlace.array as Float32Array).set(this.place.subarray(c.from * 4, (c.from + k) * 4), n * 4);
       (this.nearSize.array as Float32Array).set(this.size.subarray(c.from * 4, (c.from + k) * 4), n * 4);
+      let low = Infinity;
+      let high = -Infinity;
+      for (let i = c.from; i < c.from + k; i++) {
+        low = Math.min(low, this.place[i * 4 + 1]);
+        high = Math.max(high, this.place[i * 4 + 1] + this.size[i * 4 + 2]);
+      }
+      // A house reaches a little beyond the cell that its middle stands in, and its foundation below the ground.
+      const half = CELL_M / 2 + 60;
+      if (k > 0) this.near.push({ from: n, to: n + k, box: new THREE.Box3(new THREE.Vector3(c.x - half, low - 8, c.z - half), new THREE.Vector3(c.x + half, high + 12, c.z + half)) });
       n += k;
     }
-    this.mesh.geometry.instanceCount = n;
-    this.extras.geometry.instanceCount = Math.min(n, MOST_EXTRAS);
     this.nearPlace.needsUpdate = this.nearSize.needsUpdate = true;
     if (renderer) this.shade.draw(renderer, eye.x, eye.z, n, sun);
   }
 
   /** Is there a house within this many metres? */
-  public near(x: number, z: number, m: number): boolean {
+  public hasHouse(x: number, z: number, m: number): boolean {
     for (const c of this.cells) {
       if (Math.abs(c.x - x) > CELL_M / 2 + m || Math.abs(c.z - z) > CELL_M / 2 + m) continue;
       for (let i = c.from; i < c.to; i++) if (Math.hypot(this.place[i * 4] - x, this.place[i * 4 + 2] - z) < m) return true;
@@ -561,7 +601,8 @@ export class Towns {
     this.last.set(Infinity, Infinity);
   }
 
+  /** How many houses stand around the camera. */
   public get shown(): number {
-    return this.mesh.visible ? this.mesh.geometry.instanceCount : 0;
+    return this.mesh.visible ? (this.near.at(-1)?.to ?? 0) : 0;
   }
 }

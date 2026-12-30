@@ -11,7 +11,7 @@ live-synthesised WebAudio jet sound, and a network-centric battlespace (AWACS, L
 npm install
 npm run dev        # http://localhost:5173
 npm run c2         # optional Node tactical C2 server on :8787
-npm run build      # type-check + production bundle in dist/
+npm run build      # type-check + production bundle in dist/, with the models packed to a third of their size (2 minutes the first time)
 npm test           # engine, combat and damage checks
 npm run engagements # how each kind of fight turns out at every difficulty level
 ```

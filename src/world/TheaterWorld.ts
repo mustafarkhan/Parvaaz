@@ -36,6 +36,8 @@ import { createBolt, layBolt } from './Lightning';
 import { drawAfterSky } from '../shaders/GlowPass';
 import { BLOCS, shipOf } from '../combat/Blocs';
 import { createShipModel } from '../combat/ShipModels';
+import type { PictureLevel } from '../PictureQuality';
+import { createLandMesh } from './LandMesh';
 import { createModelInstance } from './ModelLibrary';
 import { parkedLivery } from '../aircraft/Livery';
 import {
@@ -659,7 +661,7 @@ export class TheaterWorld {
   private readonly uWaterTime = { value: 0 };
   private readonly forest: Forest;
   public readonly towns: Towns;
-  private terrainMesh: THREE.Mesh;
+  private terrainMesh: THREE.Group;
   private waterMesh: THREE.Mesh;
   private landmarksGroup = new THREE.Group();
   /** Everywhere the player can land. The first is home. */
@@ -817,11 +819,7 @@ export class TheaterWorld {
       loadTiled('/textures/terrain_normal.png', false, 'tNormal');
     }
 
-    const normGeo = new THREE.PlaneGeometry(2, 2, 560, 560);
-    normGeo.rotateX(-Math.PI / 2);
-    this.terrainMesh = new THREE.Mesh(normGeo, terrainMat);
-    this.terrainMesh.frustumCulled = false;
-    this.terrainMesh.receiveShadow = true;
+    this.terrainMesh = createLandMesh(terrainMat, this.terrainUniforms.uCenterXZ, LAND_REACH_M, 560);
     this.group.add(this.terrainMesh);
 
     this.forest = new Forest(this.terrainUniforms);
@@ -836,7 +834,8 @@ export class TheaterWorld {
     this.group.add(this.waterMesh);
 
     this.group.add(this.landmarksGroup);
-    this.applyTheater('alpine');
+    // In the browser the first mission does this, once its ground has arrived.
+    if (typeof window === 'undefined') this.applyTheater('alpine');
     scene.add(this.group);
   }
 
@@ -878,7 +877,14 @@ export class TheaterWorld {
   };
 
   /** Resolves true when measured terrain arrived that was not there before, so the sortie should be set up again. */
+  /** Is the measured ground of this place here already? */
+  public hasGround(id: TheaterId): boolean {
+    flyFrom(this.side);
+    return typeof window === 'undefined' || getRealTerrain(id) !== undefined;
+  }
+
   public async prepareTheater(id: TheaterId): Promise<boolean> {
+    flyFrom(this.side);
     if (typeof window === 'undefined' || getRealTerrain(id)) return false;
     try {
       // Without its towns the land is still worth flying over.
@@ -1037,6 +1043,20 @@ export class TheaterWorld {
       this.cloudsEffect.lightShafts = true;
       this.sunLight.castShadow = true;
     }
+    this.cloudScale = this.cloudsEffect.resolutionScale;
+    this.cloudSteps = this.cloudsEffect.clouds.maxIterationCount;
+    this.cloudSunSteps = this.cloudsEffect.clouds.maxIterationCountToSun;
+  }
+  private cloudScale = 0.66;
+  private cloudSteps = 500;
+  private cloudSunSteps = 2;
+
+  /** Cheaper or finer clouds within the chosen quality. Only plain numbers change, so nothing has to be compiled again. */
+  public applyCloudLevel(level: PictureLevel): void {
+    const c = this.cloudsEffect;
+    c.resolutionScale = this.cloudScale * level.clouds;
+    c.clouds.maxIterationCount = Math.min(this.cloudSteps, level.cloudSteps);
+    c.clouds.maxIterationCountToSun = Math.min(this.cloudSunSteps, level.cloudSunSteps);
   }
 
   public get weatherProfile(): WeatherProfile {
@@ -1067,6 +1087,8 @@ export class TheaterWorld {
   }
 
   private applyConditions(): void {
+    // Before the first mission there is no place yet for the weather to be in.
+    if (!this.layout) return;
     const cfg = this.currentTheater;
     const w = this.weatherProfile;
     this.sunElevationDeg = sunPosition(cfg.id, cfg.latitudeDeg, this.season, this.time).elevationDeg;
@@ -1415,7 +1437,7 @@ export class TheaterWorld {
     this.updateTerrainFollow(playerPos);
     for (const d of this.dishes) d.rotation.y = timeSec * 1.1;
     for (const l of this.runwayLights) l.update(playerPos, this.isNight, this.weatherProfile.sun < 0.5 || this.sunElevationDeg < 8);
-    this.towns.update(this.camera.position, this.sampleHeight(this.camera.position.x, this.camera.position.z), this.renderer, this.sunDirection);
+    this.towns.update(this.camera, this.sampleHeight(this.camera.position.x, this.camera.position.z), this.renderer, this.sunDirection);
     this.forest.update(
       this.camera,
       playerPos,
@@ -1423,5 +1445,11 @@ export class TheaterWorld {
       this.terrainUniforms.uBiome.value,
       this.terrainUniforms.uReal.value
     );
+  }
+
+  /** Only the trees and houses that this camera sees are handed to the graphics card. Call it before each camera draws. */
+  public lookThrough(camera: THREE.PerspectiveCamera): void {
+    this.towns.show(camera);
+    this.forest.show(camera);
   }
 }

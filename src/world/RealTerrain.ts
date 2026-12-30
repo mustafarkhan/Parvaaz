@@ -237,24 +237,60 @@ export function prepareHeights(id: TheaterId, bytes: Uint8Array, waterLevelM: nu
   return { heights, layout };
 }
 
+export interface GroundRequest {
+  id: TheaterId;
+  waterLevelM: number;
+  otherSide: boolean;
+}
+
+interface Ground {
+  heights: Float32Array;
+  normals: Uint8Array<ArrayBuffer>;
+  layout: BattleLayout;
+}
+
+export async function fetchGround({ id, waterLevelM, otherSide }: GroundRequest): Promise<Ground> {
+  const res = await fetch(`/terrain/${id}.height`);
+  if (!res.ok || !res.body) throw new Error(`/terrain/${id}.height: HTTP ${res.status}`);
+  const raw = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const { heights, layout } = prepareHeights(id, new Uint8Array(raw), waterLevelM, otherSide);
+  return { heights, normals: buildNormals(heights), layout };
+}
+
+/** The same in a second thread, so that the game does not stand still meanwhile. */
+function groundAside(request: GroundRequest): Promise<Ground> {
+  return new Promise<Ground>((resolve, reject) => {
+    const worker = new Worker(new URL('./TerrainWorker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = (e: MessageEvent<{ ground?: Ground; error?: string }>): void => {
+      worker.terminate();
+      if (e.data.ground) resolve(e.data.ground);
+      else reject(new Error(e.data.error));
+    };
+    worker.onerror = (e): void => {
+      worker.terminate();
+      reject(new Error(e.message));
+    };
+    worker.postMessage(request);
+  }).catch((err) => {
+    console.warn('The ground is prepared without a second thread.', err);
+    return fetchGround(request);
+  });
+}
+
 export function loadRealTerrain(id: TheaterId, waterLevelM: number): Promise<void> {
   const key = keyOf(id);
   const otherSide = key !== id;
   const running = pending.get(key);
   if (running) return running;
   const job = (async () => {
-    const [res, landTexture] = await Promise.all([
-      fetch(`/terrain/${id}.height`),
+    const [{ heights, normals, layout }, landTexture] = await Promise.all([
+      groundAside({ id, waterLevelM, otherSide }),
       new THREE.TextureLoader().loadAsync(`/terrain/${id}.jpg`),
     ]);
-    if (!res.ok || !res.body) throw new Error(`/terrain/${id}.height: HTTP ${res.status}`);
-    const raw = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-    const { heights, layout } = prepareHeights(id, new Uint8Array(raw), waterLevelM, otherSide);
-
     const heightTexture = new THREE.DataTexture(heights as Float32Array<ArrayBuffer>, N, N, THREE.RedFormat, THREE.FloatType);
     heightTexture.needsUpdate = true;
 
-    const normalTexture = new THREE.DataTexture(buildNormals(heights), N, N);
+    const normalTexture = new THREE.DataTexture(normals, N, N);
     landTexture.colorSpace = THREE.SRGBColorSpace;
     landTexture.flipY = false;
     for (const tex of [normalTexture, landTexture]) {
@@ -269,6 +305,6 @@ export function loadRealTerrain(id: TheaterId, waterLevelM: number): Promise<voi
   })();
   pending.set(key, job);
   // A failed download may be tried again; the generated landscape stands in meanwhile.
-  job.catch(() => pending.delete(id));
+  job.catch(() => pending.delete(key));
   return job;
 }

@@ -40,6 +40,11 @@ export class JetSoundEngine {
   private prevAbActive = false;
   private warningTimer = 0;
 
+  /** Builds the engine sounds ahead of time. Browsers keep them silent until the player presses something. */
+  public prepare(): void {
+    if (!this.ctx) this.build();
+  }
+
   public ensureStarted(): void {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') {
@@ -47,7 +52,10 @@ export class JetSoundEngine {
       }
       return;
     }
+    this.build();
+  }
 
+  private build(): void {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
 

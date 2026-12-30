@@ -412,7 +412,9 @@ export class CockpitRig3D {
     scene: THREE.Scene,
     ownship: THREE.Object3D,
     state: FlightState,
-    combat: TacticalDirector
+    combat: TacticalDirector,
+    /** Called with the camera of the pod right before it draws. */
+    beforeDraw: (camera: THREE.PerspectiveCamera) => void
   ): void {
     if (!this.group.visible || !this.pages.includes('TGP')) return;
     this.podAccum += dt;
@@ -432,6 +434,8 @@ export class CockpitRig3D {
       cam.fov = 12;
     }
     cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    beforeDraw(cam);
     const shadows = renderer.shadowMap.autoUpdate;
     const prev = renderer.getRenderTarget();
     const wasVisible = ownship.visible;
