@@ -333,14 +333,14 @@ export class Towns {
   private whole = new Float32Array(0);
   private from: TownMap | undefined;
   private readonly last = new THREE.Vector2(Infinity, Infinity);
-  private readonly biome: { value: number };
+  /** What the houses are like: 0 of the hills with pitched roofs, 1 of the desert, 2 of the plains and great cities. */
+  public readonly biome = { value: 0 };
   private readonly eye = { value: new THREE.Vector2() };
   /** What DETAIL is here and now, and where it is heading. */
   private readonly detail = planUniforms.uDetail;
   private detailNext = 1e6;
 
-  constructor(shared: { uBiome: { value: number }; tLand: { value: THREE.Texture | null }; tLandNormal: { value: THREE.Texture | null } }) {
-    this.biome = shared.uBiome;
+  constructor(shared: { tLand: { value: THREE.Texture | null }; tLandNormal: { value: THREE.Texture | null } }) {
     const g = houseGeometry();
     const more = extrasGeometry();
     this.nearPlace = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
@@ -352,12 +352,12 @@ export class Towns {
       q.setAttribute('aSize', this.seenSize);
       q.instanceCount = 0;
     }
-    this.shade = new TownShade(this.nearPlace, this.nearSize, shared.uBiome);
+    this.shade = new TownShade(this.nearPlace, this.nearSize, this.biome);
     Object.assign(this.roads, this.shade.uniforms);
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, flatShading: true, envMapIntensity: 0.6 });
     mat.customProgramCacheKey = () => 'town-houses';
     mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, land, planUniforms, { uDaylight: daylight, uBiome: shared.uBiome, tLandNormal: shared.tLandNormal, tLand: shared.tLand, uEyeXZ: this.eye });
+      Object.assign(sh.uniforms, land, planUniforms, { uDaylight: daylight, uBiome: this.biome, tLandNormal: shared.tLandNormal, tLand: shared.tLand, uEyeXZ: this.eye });
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', /* glsl */ `
           #include <common>

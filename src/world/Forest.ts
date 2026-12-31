@@ -32,11 +32,13 @@ class SeenCells {
     this.cells.setUsage(THREE.DynamicDrawUsage);
   }
 
-  public update(view: THREE.Frustum, center: THREE.Vector2, groundM: number): void {
+  public update(view: THREE.Frustum, center: THREE.Vector2, groundM: number, cityOnly: boolean): void {
     const { side, cellM, box } = this;
     const out = this.cells.array as Float32Array;
     const low = -side / 2;
     const city = planTrees.value;
+    // In the desert trees grow only where the plan of the city has them.
+    const grows = (place: number): boolean => (cityOnly ? place === 1 : place >= this.leastInCity);
     let n = 0;
     for (let bz = 0; bz < side; bz += BLOCK) {
       const nz = Math.min(BLOCK, side - bz);
@@ -53,7 +55,7 @@ class SeenCells {
         if (!view.intersectsBox(box)) continue;
         for (let j = 0; j < nz; j++) {
           for (let i = 0; i < nx; i++) {
-            if (city && city.at((center.x + x + i + 0.5) * cellM, (center.y + z + j + 0.5) * cellM) < this.leastInCity) continue;
+            if (city && !grows(city.at((center.x + x + i + 0.5) * cellM, (center.y + z + j + 0.5) * cellM))) continue;
             out[n++] = x + i;
             out[n++] = z + j;
           }
@@ -272,6 +274,7 @@ export class Forest {
     scrub: new SeenCells(SCRUB_CELLS, SCRUB_M, 2),
   };
   private groundM = 0;
+  private desert = false;
   private readonly view = new THREE.Frustum();
   private readonly viewMatrix = new THREE.Matrix4();
 
@@ -363,7 +366,7 @@ export class Forest {
           vec3 land = textureLod(tLand, landUv, 0.0).rgb;
           vec4 ln = textureLod(tLandNormal, landUv, 0.0);
           float reach = length(cell - uForestCenter) / ${cells / 2}.0;
-          float woods = forestMask(land, uBiome == 2 ? 0.095 : 0.05);
+          float woods = uBiome == 1 ? 0.0 : forestMask(land, uBiome == 2 ? 0.095 : 0.05);
           vec2 cityUv = planUv(at);
           if (cityShare(cityUv) > 0.5) {
             vec4 plan = textureLod(tPlan, cityUv, 0.0);
@@ -418,9 +421,10 @@ export class Forest {
   }
 
   public update(camera: THREE.Camera, player: THREE.Vector3, groundM: number, biome: number, real: boolean): void {
-    // Canyon country has no forest, and from high up single trees are smaller than a pixel.
+    // Canyon country has no forest, only the trees of a mapped city, and from high up single trees are smaller than a pixel.
     this.mesh.visible = real && player.y - groundM < 3000;
-    this.far.visible = this.near.visible = biome !== 1;
+    this.desert = biome === 1;
+    this.far.visible = this.near.visible = !this.desert || Boolean(planTrees.value);
     [this.far.geometry, this.near.geometry] = this.shapes[biome === 0 ? 'conifer' : 'broadleaf'];
     // Most of the grid goes in front of the camera, where it can be seen.
     const e = camera.matrixWorld.elements;
@@ -445,7 +449,7 @@ export class Forest {
     this.view.setFromProjectionMatrix(this.viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const lay = (mesh: THREE.Mesh, kind: Kind, center: THREE.Vector2): void => {
       if (!mesh.visible) return;
-      this.seen[kind].update(this.view, center, this.groundM);
+      this.seen[kind].update(this.view, center, this.groundM, this.desert && kind !== 'scrub');
       (mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = this.seen[kind].count;
     };
     lay(this.far, 'far', this.center.value);

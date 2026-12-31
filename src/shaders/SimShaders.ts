@@ -716,7 +716,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           // Bare rock only shows on slopes. Level land is grass or soil, with ragged edges between them.
           float ragged = nMeso.x * 0.5 + nMicro.y * 0.35;
           bool stony = length(landN.xz) + 0.16 * ragged > (uBiome == 0 ? 0.33 : 0.42);
-          float flatLayer = snow > 0.5 ? 3.0 : uBiome == 1 || (uGround == 2 && woods < 0.4) ? 4.0 : stony ? (green > 0.45 ? 2.0 : 0.0) : green + ragged * 0.6 > 0.3 ? 5.0 : 6.0;
+          float flatLayer = snow > 0.5 ? 3.0 : (uBiome == 1 && city < 0.5) || (uGround == 2 && woods < 0.4) ? 4.0 : stony ? (green > 0.45 ? 2.0 : 0.0) : green + ragged * 0.6 > 0.3 ? 5.0 : 6.0;
           float grainM = flatLayer > 5.5 ? 8.0 : flatLayer > 4.5 ? 18.0 : uBiome == 2 ? 40.0 : 55.0;
           vec3 grain = groundDetail(flatLayer, tXZ, grainM);
           vec2 bump = groundRelief(flatLayer, tXZ, flatLayer > 4.5 ? grainM : 55.0).xy * (flatLayer > 5.5 ? 0.6 : 1.0) * (1.0 - cliff) * (uBiome == 1 ? 0.95 : 1.0);
@@ -774,7 +774,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
             wallBump.y += bands * 0.55 * wall * bedSharp;
 
             // The floor: stony patches between sandy ones, dry washes, and scrub that shows how big things are.
-            float level = (1.0 - smoothstep(0.40, 0.66, length(landN.xz))) * (1.0 - 0.8 * cliff);
+            float level = (1.0 - smoothstep(0.40, 0.66, length(landN.xz))) * (1.0 - 0.8 * cliff) * (1.0 - city);
             if (uGround == 1) {
               float open = level * (1.0 - mown);
               vec3 dune = dunes(tXZ, px0) * open;
@@ -877,7 +877,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
             lampGlow += vec3(0.075, 0.042, 0.013) * uLamps * road.w * (road.z + 0.1 * road.x);
             road *= drawRoads;
             // Streets of a town are ploughed; elsewhere some of the snow stays on them.
-            vec3 asphalt = (uBiome == 1 ? vec3(0.092, 0.082, 0.074) : vec3(0.062, 0.062, 0.066)) * (0.85 + 0.3 * rockCol.r) * (1.0 - 0.3 * uWet);
+            vec3 asphalt = (uBiome == 1 && city < 0.5 ? vec3(0.092, 0.082, 0.074) : vec3(0.062, 0.062, 0.066)) * (0.85 + 0.3 * rockCol.r) * (1.0 - 0.3 * uWet);
             asphalt = mix(asphalt, vec3(0.3, 0.32, 0.35), fresh * 0.35 * (1.0 - road.w));
             // Yards and gardens between the houses.
             land = mix(land, mix(land, vec3(0.11, 0.105, 0.09), 0.5), road.w * 0.6 * (1.0 - fresh) * (1.0 - city));

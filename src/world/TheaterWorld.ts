@@ -1208,6 +1208,8 @@ export class TheaterWorld {
     this.cloudsEffect.cloudLayers[1].height = 1400;
 
     this.terrainUniforms.uBiome.value = BIOME[id];
+    // Karachi lies in the desert, but its houses are like those of the other great cities.
+    this.towns.biome.value = BIOME[id] === 1 && PLANNED.includes(id) ? 2 : BIOME[id];
     this.terrainUniforms.uGround.value = GROUND[id] ?? 0;
     this.terrainUniforms.uLakes.value = Number(LAKES.includes(id));
     // Karachi stands on desert, but its sea is as warm and open as the others.

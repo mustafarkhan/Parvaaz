@@ -41,7 +41,8 @@ _plot = lambda x, z, deg, x0, x1, z0, z1: shapely.affinity.rotate(shapely.box(x 
 # Also the court of the Jama Masjid, and Akshardham within its colonnade: their pools are part of the models
 POOLED = [_plot(8148, -3411, 85, -56, 56, -60, 50), _plot(12443, 830, 151, -70, 70, -56, 66)] if name == "delhi" else []
 CLEAR = {"delhi": [shapely.Polygon(_red @ [[math.cos(_b), math.sin(_b)], [-math.sin(_b), math.cos(_b)]] + (8671, -3990)).buffer(12), *POOLED],
-         "lahore": [shapely.Polygon(_fort @ [[math.cos(_a), math.sin(_a)], [-math.sin(_a), math.cos(_a)]] + (-27248, 1275)).buffer(25)]}
+         "lahore": [shapely.Polygon(_fort @ [[math.cos(_a), math.sin(_a)], [-math.sin(_a), math.cos(_a)]] + (-27248, 1275)).buffer(25)],
+         "karachi": [_plot(-5985, -8375, 262, -87, 87, -84, 75), _plot(-4634, -4811, 258, -46, 46, -64, 46)]}
 CLEAR = shapely.union_all(CLEAR.get(name, []))
 
 
@@ -133,11 +134,13 @@ print(int(unmapped.sum()), "blocks of houses that nobody mapped")
 roof = half(roof)
 street = half(street) * (1 - roof)
 
+# The game has its own sea and shore: where the mapped sea reaches further inland there is beach
+SEA = {"ocean", "sea", "bay", "strait"}
 water, flowing = blank(), blank()
 g, w = layer("w")
 for i in np.nonzero(inside(g))[0]:
     kind = w["class"][int(i)].as_py()
-    if any(p.intersects(g[i]) for p in POOLED):
+    if kind in SEA or any(p.intersects(g[i]) for p in POOLED):
         continue
     on = flowing if kind in ("river", "canal", "stream", "drain", "ditch") else water
     fill(on, [g[i] if g[i].geom_type in ("Polygon", "MultiPolygon") else g[i].buffer({"river": 7, "canal": 7, "stream": 2.5}.get(kind, 1.5))])
