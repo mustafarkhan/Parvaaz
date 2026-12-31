@@ -70,10 +70,11 @@ const REAL: Record<MunitionCode, RealWeapon> = {
   'RUDRAM-1': { km: 150, note: 'Sources run from 100 to 250 km' },
 };
 
-/** Versions that a country flies in place of the one in the game's list. */
+/** Weapons that a country has in another version, or on other terms, than the game's list. */
 const EXPORTS: Record<string, Partial<Record<MunitionCode, RealWeapon>>> = {
   pakistan: {
-    'PL-15': { name: 'PL-15E', km: 145, note: 'Export version of the Chinese PL-15' },
+    'PL-15': { km: 200, note: 'As China flies it. Published sources mostly name the export PL-15E, 145 km' },
+    'PL-17': { km: 400, note: 'Possible future fit, under the wings: too long for the bays, and no sale to Pakistan announced. Claimed range, for radar planes and tankers' },
     'PL-10': { name: 'PL-10E', km: 22, note: 'Export version. Estimate' },
   },
 };

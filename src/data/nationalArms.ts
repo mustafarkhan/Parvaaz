@@ -11,6 +11,7 @@ interface Armed {
  * What a country really hangs on a jet, where it differs from the jet's usual list. The first of each row is the default.
  * Sources are in ATTRIBUTION.md. Every jet in the game has four kinds of weapon, so some rows are stand-ins: no
  * long-range missile is known on Pakistan's Mirages, and no anti-radar missile on them, its F-16s or India's Tejas.
+ * The PL-17 on Pakistan's J-35AE and LDMF is a possible future fit, for use against radar planes.
  */
 const ARMS: Partial<Record<AircraftId, Record<string, Partial<Arms>>>> = {
   su30: { india: { slot1: ['ASTRA', 'R-77'], slot2: ['R-73E'], slot3: ['SAAW', 'BRAHMOS-A', 'FAB-250'], slot4: ['RUDRAM-1', 'KH-31PD'] } },
@@ -20,6 +21,8 @@ const ARMS: Partial<Record<AircraftId, Record<string, Partial<Arms>>>> = {
   jf17: { pakistan: { slot3: ['CM-400AKG', 'LS-6', 'H-4', 'C-802AK'] } },
   f16: { pakistan: { slot1: ['AIM-120C-5'], slot2: ['AIM-9M'], slot3: ['AGM-65G', 'GBU-31'] } },
   f16a: { pakistan: { slot1: ['AIM-120C-5'], slot2: ['AIM-9M'], slot3: ['AGM-65G', 'GBU-31'] } },
+  j35: { pakistan: { slot1: ['PL-15', 'PL-17'] } },
+  ldmf: { pakistan: { slot1: ['PL-15', 'PL-17'] } },
   mirage5: { pakistan: { slot1: ['SD-10'], slot2: ['AIM-9M'], slot3: ['H-4', 'EXOCET-AM39'], slot4: ['LD-10'] } },
 };
 

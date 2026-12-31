@@ -124,7 +124,7 @@ const EXPORTS: Partial<Record<AircraftId, Partial<Record<NationId, Export>>>> = 
       name: 'SHENYANG J-35AE',
       shortName: 'J-35AE',
       flag: 'PAK',
-      description: 'The export J-35 in the colours of the Pakistan Air Force: a twin-engine stealth fighter with a very small frontal radar cross-section, PL-15 missiles in its bays and a panoramic glass cockpit.',
+      description: 'The export J-35 in the colours of the Pakistan Air Force: a twin-engine stealth fighter with a very small frontal radar cross-section, PL-15 missiles in its bays and a panoramic glass cockpit. The PL-17 under its wings, against radar planes, is a possible future fit.',
     },
   },
   su30: {
