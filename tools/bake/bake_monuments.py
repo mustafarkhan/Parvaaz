@@ -79,7 +79,7 @@ PLACES = {
 
 
 # Its straight part: houses keep clear of that, and not of the whole box around its bend. Haji Ali without its causeway.
-PLOTS = {'sea_link': [-28, 28, -300, 2250, 126], 'haji_ali': [-38, 68, -60, 124, 32]}
+PLOTS = {'gateway_of_india': [-93, 78, -35, 168, 26], 'sea_link': [-28, 28, -300, 2250, 126], 'haji_ali': [-38, 68, -60, 124, 32]}
 # Only this part is cleared of mapped houses: the rest of the fort stands among its own.
 BARE = {'lahore_fort': [-32, 32, -16, 26]}
 # Height of the quay above the sea, for those on the waterfront. The ground behind is cut down to it.
