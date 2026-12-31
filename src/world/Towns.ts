@@ -66,7 +66,8 @@ export function decodeTowns(raw: ArrayBuffer): TownMap {
   const houses = new Float32Array(count * F);
   for (let i = 0; i < count; i++) {
     const at = 8 + i * 8;
-    houses.set([metres(at), metres(at + 2), v.getUint8(at + 4) / 2, v.getUint8(at + 5) / 2, (v.getUint8(at + 6) / 256) * Math.PI, v.getUint8(at + 7)], i * F);
+    // The file has the heading of the short side, the game uses that of the long one
+    houses.set([metres(at), metres(at + 2), v.getUint8(at + 4) / 2, v.getUint8(at + 5) / 2, (v.getUint8(at + 6) / 256 + 0.5) * Math.PI, v.getUint8(at + 7)], i * F);
   }
   const roads: TownMap['roads'] = [];
   let at = 8 + count * 8;

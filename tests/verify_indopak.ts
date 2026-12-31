@@ -161,7 +161,8 @@ console.log('Monuments');
     if (m.side !== 'both' && landOf(id, m.x, m.z) !== m.side) bad.push(`${m.name}: in the wrong country`);
     for (const side of WAR_SIDES) {
       const { layout, ground, water } = worlds[id][side];
-      if (!['sea_link', 'gateway_of_india'].includes(m.model) && ground(m.x, m.z) < water) bad.push(`${m.name}: in the water`);
+      // These three stand in the sea for real, on a base that is part of the model.
+      if (!['sea_link', 'gateway_of_india', 'haji_ali'].includes(m.model) && ground(m.x, m.z) < water) bad.push(`${m.name}: in the water`);
       for (const s of layout.sites) if (atMonument(id, s.x, s.z, 600)) bad.push(`${m.name}: next to a ${s.type}`);
       for (const b of [layout.homeBase, layout.enemyBase]) if (atMonument(id, b.x, b.z, 1200)) bad.push(`${m.name}: on a runway`);
       // Its grounds are level, except on the waterfront.

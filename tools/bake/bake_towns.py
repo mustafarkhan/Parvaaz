@@ -4,7 +4,7 @@ Usage: python3 -I tools/bake/bake_towns.py <theatre> <roads.json> <buildings.jso
 The JSON comes from the Overpass API ("out tags geom"). Data (c) OpenStreetMap contributors, ODbL 1.0.
 
 File: uint32 buildings, uint32 road words, then 8 bytes per building (x, z as uint16 over 64 km; width and length in
-half metres; heading in 180/256 degrees; storeys), then roads as uint16: half width in decimetres, points, x, z, x, z ...
+half metres; heading of the short side in 180/256 degrees; storeys), then roads as uint16: half width in decimetres, points, x, z, x, z ...
 """
 import collections, json, math, os, struct, sys
 

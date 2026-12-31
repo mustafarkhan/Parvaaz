@@ -50,16 +50,22 @@ PLACES = {
     'gateway_of_india': ('mumbai', 'GATEWAY OF INDIA', 'india', 18.92196, 72.83456, 142),
     'taj_hotel': ('mumbai', 'TAJ MAHAL PALACE', 'india', 18.92188, 72.83314, 114),
     'sea_link': ('mumbai', 'BANDRA-WORLI SEA LINK', 'india', 19.0364, 72.8172, 13.3),
-    'csmt': ('mumbai', 'CHHATRAPATI SHIVAJI TERMINUS', 'india', 18.93996, 72.83653, 264),
+    'csmt': ('mumbai', 'CHHATRAPATI SHIVAJI TERMINUS', 'india', 18.93992, 72.836, 264),
+    'bombay_high_court': ('mumbai', 'BOMBAY HIGH COURT', 'india', 18.93109, 72.83035, 278),
+    'rajabai_tower': ('mumbai', 'RAJABAI CLOCK TOWER', 'india', 18.9297, 72.8301, 278),
+    'haji_ali': ('mumbai', 'HAJI ALI DARGAH', 'india', 18.98274, 72.80889, 0),
+    'mumbai_city_hall': ('mumbai', 'MUMBAI CITY HALL', 'india', 18.94068, 72.83428, 148),
+    'prince_of_wales_museum': ('mumbai', 'CSMVS MUSEUM', 'india', 18.92689, 72.83265, 219),
+    'antilia': ('mumbai', 'ANTILIA', 'india', 18.96808, 72.80959, 298),
 }
 
 
-# Its straight part: houses keep clear of that, and not of the whole box around its bend.
-PLOTS = {'sea_link': [-28, 28, -300, 2250, 126]}
+# Its straight part: houses keep clear of that, and not of the whole box around its bend. Haji Ali without its causeway.
+PLOTS = {'sea_link': [-28, 28, -300, 2250, 126], 'haji_ali': [-38, 68, -60, 124, 32]}
 # Only this part is cleared of mapped houses: the rest of the fort stands among its own.
 BARE = {'lahore_fort': [-32, 32, -16, 26]}
 # Height of the quay above the sea, for those on the waterfront. The ground behind is cut down to it.
-QUAYS = {'gateway_of_india': 4.5, 'taj_hotel': 4.5}
+QUAYS = {'gateway_of_india': 4.5, 'taj_hotel': 4.5, 'haji_ali': 3.5}
 
 
 def bounds(name):

@@ -230,7 +230,13 @@ def put(r, share, storeys):
     k = max(0.8, math.sqrt(share))
     if l < w:
         w, l, a = l, w, a + math.pi / 2
-    out.append((word(x), word(z), min(255, round(w * k * 2)), min(255, round(l * k * 2)), round((a % math.pi) / math.pi * 256) % 256, max(1, min(60, int(storeys)))))
+    # A byte holds 127 m, so a longer hall is made of several
+    nw, nl = math.ceil(w * k / 127), math.ceil(l * k / 127)
+    for i in range(nw):
+        for j in range(nl):
+            u, v = ((i + 0.5) / nw - 0.5) * w * k, ((j + 0.5) / nl - 0.5) * l * k
+            at = word(x + u * math.cos(a) - v * math.sin(a)), word(z + u * math.sin(a) + v * math.cos(a))
+            out.append((*at, min(255, round(w * k / nw * 2)), min(255, round(l * k / nl * 2)), round((a % math.pi) / math.pi * 256) % 256, max(1, min(60, int(storeys)))))
 
 
 city = np.nonzero(near & (area > 18))[0]

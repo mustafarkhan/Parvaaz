@@ -84,10 +84,16 @@ export const MONUMENTS: Partial<Record<TheaterId, Monument[]>> = {
     { model: 'akshardham', name: "AKSHARDHAM", side: 'india', x: 12443, z: 830, facesDeg: 151, plot: [-71, 71, -60, 67], topM: 46 },
   ],
   mumbai: [
-    { model: 'gateway_of_india', name: "GATEWAY OF INDIA", side: 'india', x: 3639, z: 3116, facesDeg: 142, plot: [-125, 165, -56, 152], topM: 30, quayM: 4.5 },
-    { model: 'taj_hotel', name: "TAJ MAHAL PALACE", side: 'india', x: 3489, z: 3125, facesDeg: 114, plot: [-119, 85, -42, 48], topM: 97, quayM: 4.5 },
+    { model: 'gateway_of_india', name: "GATEWAY OF INDIA", side: 'india', x: 3639, z: 3116, facesDeg: 142, plot: [-93, 78, -35, 168], topM: 26, quayM: 4.5 },
+    { model: 'taj_hotel', name: "TAJ MAHAL PALACE", side: 'india', x: 3489, z: 3125, facesDeg: 114, plot: [-79, 80, -35, 46], topM: 80, quayM: 4.5 },
     { model: 'sea_link', name: "BANDRA-WORLI SEA LINK", side: 'india', x: 1811, z: -9602, facesDeg: 13.3, plot: [-28, 28, -300, 2250], topM: 126 },
-    { model: 'csmt', name: "CHHATRAPATI SHIVAJI TERMINUS", side: 'india', x: 3846, z: 1116, facesDeg: 264, plot: [-65, 65, -65, 118], topM: 67 },
+    { model: 'csmt', name: "CHHATRAPATI SHIVAJI TERMINUS", side: 'india', x: 3790, z: 1120, facesDeg: 264, plot: [-55, 55, -102, 111], topM: 59 },
+    { model: 'bombay_high_court', name: "BOMBAY HIGH COURT", side: 'india', x: 3195, z: 2102, facesDeg: 278, plot: [-78, 85, -32, 35], topM: 48 },
+    { model: 'rajabai_tower', name: "RAJABAI CLOCK TOWER", side: 'india', x: 3169, z: 2256, facesDeg: 278, plot: [-22, 31, -12, 21], topM: 85 },
+    { model: 'haji_ali', name: "HAJI ALI DARGAH", side: 'india', x: 936, z: -3638, facesDeg: 0, plot: [-38, 68, -60, 124], topM: 32, quayM: 3.5 },
+    { model: 'mumbai_city_hall', name: "MUMBAI CITY HALL", side: 'india', x: 3609, z: 1036, facesDeg: 148, plot: [-50, 47, -45, 39], topM: 70 },
+    { model: 'prince_of_wales_museum', name: "CSMVS MUSEUM", side: 'india', x: 3438, z: 2568, facesDeg: 219, plot: [-41, 39, -24, 23], topM: 43 },
+    { model: 'antilia', name: "ANTILIA", side: 'india', x: 1010, z: -2009, facesDeg: 298, plot: [-35, 33, -29, 28], topM: 171 },
   ],
 };
 

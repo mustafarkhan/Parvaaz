@@ -8,7 +8,7 @@ from kit import PAINTS as _P
 
 _P.update({
     'marble': ((0.74, 0.72, 0.67), 0.45, 0.0, False), 'redstone': ((0.33, 0.115, 0.07), 0.8, 0.0, False), 'buff': ((0.5, 0.39, 0.25), 0.8, 0.0, False),
-    'concrete': ((0.5, 0.49, 0.46), 0.8, 0.0, False), 'gold': ((0.86, 0.5, 0.1), 0.35, 0.15, False), 'shade': ((0.035, 0.03, 0.028), 0.8, 0.0, False),
+    'concrete': ((0.5, 0.49, 0.46), 0.8, 0.0, False), 'gold': ((0.86, 0.5, 0.1), 0.35, 0.15, False), 'shade': ((0.08, 0.072, 0.065), 0.8, 0.0, False),
     'window': ((0.05, 0.075, 0.09), 0.2, 0.0, False), 'brick': ((0.3, 0.1, 0.06), 0.85, 0.0, False), 'pink': ((0.55, 0.33, 0.22), 0.75, 0.0, False),
     'granite': ((0.27, 0.13, 0.09), 0.5, 0.0, False), 'pool': ((0.03, 0.12, 0.14), 0.1, 0.0, False), 'green': ((0.03, 0.17, 0.07), 0.6, 0.0, False),
     'saffron': ((0.8, 0.25, 0.03), 0.6, 0.0, False), 'black': ((0.03, 0.03, 0.035), 0.5, 0.0, False), 'paving': ((0.4, 0.33, 0.26), 0.85, 0.0, False),
@@ -16,6 +16,7 @@ _P.update({
     'tile': ((0.4, 0.09, 0.05), 0.7, 0.0, False), 'cyan': ((0.12, 0.3, 0.36), 0.15, 0.2, False), 'copper': ((0.2, 0.3, 0.2), 0.6, 0.0, False), 'blue': ((0.03, 0.3, 0.48), 0.1, 0.0, False), 'cream': ((0.56, 0.47, 0.34), 0.75, 0.0, False),
     'terracotta': ((0.36, 0.17, 0.105), 0.75, 0.0, False), 'pinkstone': ((0.47, 0.35, 0.28), 0.8, 0.0, False), 'nightglass': ((0.02, 0.045, 0.085), 0.12, 0.2, False),
     'courtstone': ((0.36, 0.185, 0.135), 0.85, 0.0, False), 'buffstone': ((0.42, 0.235, 0.165), 0.85, 0.0, False), 'minarstone': ((0.5, 0.47, 0.37), 0.75, 0.0, False), 'tileblue': ((0.07, 0.17, 0.27), 0.4, 0.0, False),
+    'paleglass': ((0.2, 0.23, 0.26), 0.3, 0.1, False), 'greystone': ((0.36, 0.33, 0.28), 0.8, 0.0, False), 'darkstone': ((0.2, 0.185, 0.165), 0.85, 0.0, False),
     'patina': ((0.105, 0.125, 0.115), 0.55, 0.1, False), 'slate': ((0.09, 0.11, 0.135), 0.4, 0.2, False), 'steelroof': ((0.27, 0.29, 0.31), 0.35, 0.3, False), 'gilt': ((0.5, 0.36, 0.13), 0.45, 0.1, False),
 })
 BIG = {'ao': 5.0, 'dust': 0.12, 'dust_to': 3.0, 'wear': 0.1}
@@ -1722,81 +1723,489 @@ def golden_temple():
     return opts()
 
 
+# ---------- Mumbai ----------
+
+def _cone(x, y, z, r, h, mat='slate', seg=8):
+    cyl((x, y, z), (x, y + h, z), r, mat, seg, 0.05)
+
+
+def _ports(x, z, r, y, h, w=1.0, n=8):
+    """Windows around a round tower."""
+    for i in range(n):
+        a = 2 * math.pi * (i + 0.5) / n
+        q = lambda s, t: (x + r * math.cos(a) - s * math.sin(a) * w / 2, y + t * h, z + r * math.sin(a) + s * math.cos(a) * w / 2)
+        mesh('port', [q(-1, 0), q(1, 0), q(1, 1), q(-1, 1), (x, y, z)], [(0, 1, 2, 3), (0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], 'shade', smooth=False)
+
+
+def _gable(x0, x1, z0, z1, y, h, mat='tile', along='x'):
+    """A pitched roof over a rectangle."""
+    if along == 'x':
+        zc = (z0 + z1) / 2
+        v = [(x0, y, z0), (x0, y + h, zc), (x0, y, z1), (x1, y, z0), (x1, y + h, zc), (x1, y, z1)]
+    else:
+        xc = (x0 + x1) / 2
+        v = [(x0, y, z0), (xc, y + h, z0), (x1, y, z0), (x0, y, z1), (xc, y + h, z1), (x1, y, z1)]
+    return mesh('gable', v, [(0, 1, 2), (3, 4, 5), (0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)], mat, smooth=False)
+
+
 def _gateway():
-    # The middle hall with its high arch, and a lower wing on each side
+    # 44 m wide and 26 m high, of yellow basalt: a hall with the high arch, a turret on each of its corners, and a lower
+    # wing on each side
     for s in (-1, 1):
-        block(s * 8.6, 1.4, 0, 7.4, 21, 14, 'buff')
-        block(s * 17.5, 1.4, 0, 11, 16, 13, 'buff')
-        for z, d in ((-6.5, 'n'), (6.5, 's')):
-            arch(s * 17.5, 1.5, z, 5.4, 10.5, d)
+        block(s * 7.6, 1.4, 0, 5.2, 19, 19, 'buff')
+        block(s * 16, 1.4, 0, 12, 15, 13.4, 'buff')
+        for z, d in ((-6.7, 'n'), (6.7, 's')):
+            arch(s * 16, 1.5, z, 7, 12, d, 'cream', 0.1)
+            arch(s * 16, 1.5, z, 5, 10, d, 'shade', 0.25)
+        arch(s * 22, 1.5, 0, 6, 10.5, 'e' if s > 0 else 'w')
         for z in (-1, 1):
-            # Turrets at the corners of the hall
-            cyl((s * 12, 1.4, z * 7), (s * 12, 23.5, z * 7), 1.5, 'buff', 8, 1.35)
-            kiosk(s * 12, 23.6, z * 7, 2.4, 'buff', 'buff')
-        block(s * 17.5, 17.4, 0, 12, 1, 14, 'buff')
-        battlements(s * 13, s * 23, -6.6, 18.4, 'buff', 0.9, 0.4)
-        battlements(s * 13, s * 23, 6.6, 18.4, 'buff', 0.9, 0.4)
-    n = 8
+            # Turrets, with an open lantern and a small stone dome on each
+            x = s * 9.6
+            lathe((x, 1.4, z * 9), (x, 26, z * 9), [(0, 1.7), (17.6, 1.5), (17.8, 2.1), (18.6, 2.1), (18.8, 1.4), (21.4, 1.35), (21.6, 1.9), (22.2, 1.9), (22.4, 1.3), (23.6, 1.0), (24.6, 0)], 'buff', 8)
+            for y in (4, 10):
+                arch(s * 7.6, y, z * 9.55, 2, 4.4, 'n' if z < 0 else 's', 'cream', 0.1)
+        block(s * 16, 16.4, 0, 13.4, 0.7, 14.8, 'cream')
+        block(s * 16, 17.1, 0, 12.4, 1.6, 13.8, 'buff')
+        battlements(s * 10, s * 22, -6.8, 18.7, 'buff', 0.8, 0.4)
+        battlements(s * 10, s * 22, 6.8, 18.7, 'buff', 0.8, 0.4)
+    n = 18
     for i in range(n):
         a0, a1 = math.pi * i / n, math.pi * (i + 1) / n
-        x0, x1 = 5 * math.cos(a1), 5 * math.cos(a0)
-        y0 = 11.5 + 5.6 * max(math.sin(a0), math.sin(a1)) - 0.2
-        block((x0 + x1) / 2, y0, 0, x1 - x0, 22.4 - y0, 14, 'buff')
-    block(0, 22.2, 0, 26, 1.2, 15.6, 'buff')
-    dome(0, 23.2, 0, 6, 'buff', 20, 1.0, None, 0.42)
+        x0, x1 = 5.1 * math.cos(a1), 5.1 * math.cos(a0)
+        y0 = 10.6 + 5.4 * max(math.sin(a0), math.sin(a1)) ** 0.9 - 0.2
+        block((x0 + x1) / 2, y0, 0, x1 - x0, 20.4 - y0, 19, 'buff')
+    block(0, 17.4, 0, 21, 0.8, 20.4, 'cream')
+    block(0, 20.4, 0, 21.4, 0.8, 20.6, 'cream')
+    block(0, 21.2, 0, 19.6, 1.3, 19, 'buff')
+    dome(0, 22, 0, 6.4, 'buff', 18, 1.0, None, 0.3)
     for z in (-1, 1):
-        for i in range(5):
-            block(-7 + i * 3.5, 19.2, z * 7.05, 2, 2, 0.2, 'shade')
-    mesh('steps', [(-14, -7, -34), (14, -7, -34), (14, 1.4, -22), (-14, 1.4, -22), (-14, -7, -20), (14, -7, -20)], [(0, 1, 2, 3), (2, 3, 4, 5), (0, 3, 4), (1, 2, 5), (0, 1, 5, 4)], 'buff', smooth=False)
+        block(0, 18.4, z * 9.6, 11, 1.7, 0.12, 'cream')
+        battlements(-9.6, 9.6, z * 9.4, 22.5, 'buff', 0.8, 0.4)
+
+
+BUNDER = [(77, 51), (27, 18), (28, -21), (-30, -24), (-36, 21), (-92, 57), (-42, 100), (-40, 168), (35, 168), (39, 80)]
 
 
 def gateway_of_india():
-    # It stands at the edge of the quay. Behind it the promenade joins the city.
+    # It stands on its own bastion at the edge of the quay, with stairs down to the boats, and the gardens of Apollo Bunder behind.
     n = len(PARTS)
     _gateway()
     for ob in PARTS[n:]:
-        ob.data.transform(Matrix.Translation(B((0, 3.4, 0))))
-    block(20, -16, 66, 290, 20.8, 172, 'paving')
-    block(20, 4.8, -19.4, 290, 0.9, 0.7, 'buff')
-    for s in (-1, 1):
-        lawn(s * 56 - 24, s * 56 + 24, 44, 120, 14, 5.3, s + 2)
-    block(0, 4.8, 76, 9, 2.2, 9, 'buff')
-    lathe((0, 7, 76), (0, 13, 76), [(0, 2.4), (2.4, 1.2), (4, 1.4), (6, 0)], 'black', 8)
-    # Jetties for the boats to Elephanta
-    for x in (-62, 62, 118):
-        block(x, -8, -38, 5, 11, 36, 'concrete')
+        ob.data.transform(Matrix.Translation(B((0, 0.4, 0))))
+    walls([(-30, -13), (-13, -24), (13, -24), (30, -13), (34, 24), (-34, 24)], [], -16, 0.6, 'courtstone')
+    ledge([(-30, -13), (-13, -24), (13, -24), (30, -13), (34, 24), (-34, 24)], [], 0.4, 0.5, 0.3, 'buff')
+    for i in range(8):
+        block(0, -14, -24.6 - i * 1.4, 20, 14 - i * 1.0, 1.5, 'courtstone')
+    walls(BUNDER, [], -16, 0.45, 'paving')
+    ledge(BUNDER, [], 0.3, 0.45, 0.5, 'buff')
+    lawn(-32, 28, 108, 160, 12, 0.6, 3)
+    lawn(-22, 26, 36, 92, 7, 0.6, 5)
+    ground(30, 24, 1.8, 'cream')
     return opts()
 
 
 def taj_hotel():
-    ground(170, 84, 0.8, 'paving')
-    block(0, 0.8, 0, 150, 27, 24, 'buff', top=None)
-    for s in (-1, 1):
-        block(s * 62, 0.8, 26, 24, 27, 44, 'buff')
-        cyl((s * 74, 0.8, -11), (s * 74, 32, -11), 5, 'buff', 14)
-        dome(s * 74, 32, -11, 4.6, 'tile', 14)
-        cyl((s * 25, 0.8, -11.5), (s * 25, 31, -11.5), 3.4, 'buff', 10)
-        dome(s * 25, 31, -11.5, 3.2, 'tile', 12)
-        # Red roofs with gables
-        prism([(-13, 27.8), (0, 34), (13, 27.8)], min(s * 26, s * 70), max(s * 26, s * 70), 'tile', 0)
-        for i in range(3):
-            prism([(-13.6, 27.8), (-13.6, 32), (0, 32)], s * (36 + i * 12) - 2, s * (36 + i * 12) + 2, 'buff', 0)
+    # A front of 110 m to the sea with a wing at each end, six storeys under red roofs, and the great dome over the stair
+    U = [(-35, -31), (76, -31), (76, 43), (50, 43), (50, -6), (-8, -6), (-8, 43), (-35, 43)]
+    walls(U, [], -5, 25, 'greystone')
+    walls(_grown(U, 0.5), [], -5, 5.4, 'cream')
     for f in range(6):
-        arches(26, -70, 70, 2 + f * 4.3, -12, 2.6, 3.2, 'n', 'window')
-        arches(20, -48, 48, 2 + f * 4.3, 12, 2.6, 3.2, 's', 'window')
-        block(0, 5.6 + f * 4.3, -12.6, 146, 0.5, 1.4, 'marble')
-    block(0, 27.8, 0, 22, 6, 22, 'buff')
-    cyl((0, 33, 0), (0, 39, 0), 9.4, 'buff', 16)
-    dome(0, 39, 0, 9, 'tile', 20, 1.02, 'marble', 0.95)
-    # The tower wing beside it
-    block(-102, -5, 6, 34, 15, 34, 'buff')
-    block(-102, 10, 6, 26, 84, 26, 'marble')
+        y = 1.4 + f * 4.1
+        panes(U, y, 2.7, 1.9, 3.5, off=0.6 if f == 0 else 0.12)
+        ledge(U, [], 0.9 if f in (1, 3, 5) else 0.35, y + 3.4, 0.4, 'white')
+    # Bay windows that run up the front
+    for i in range(7):
+        x = -26 + i * 15.6
+        if abs(x - 20.5) < 8:
+            continue
+        for z in (-32.4,):
+            cyl((x, 5, z + 1.2), (x, 25.6, z + 1.2), 3.1, 'white', 8)
+            for f in range(5):
+                _ports(x, z + 1.2, 3.15, 5.8 + f * 4.1, 2.6, 1.3, 8)
+            _cone(x, 25.6, z + 1.2, 3.4, 4, 'tile')
+    # Steep red roofs around the edge
+    for x0, x1, z0, z1, along in ((-35, 76, -31, -6, 'x'), (-35, -8, -6, 43, 'z'), (50, 76, -6, 43, 'z')):
+        _gable(x0, x1, z0, z1, 25.4, 5.6, 'tile', along)
+    for i in range(6):
+        x = -22 + i * 17
+        if abs(x - 20.5) > 9:
+            block(x, 25.4, -30, 7, 5, 3, 'greystone')
+            _gable(x - 4, x + 4, -32, -24, 30.2, 3.4, 'tile', 'z')
+    # Round corner towers with onion domes of red tile
+    for x, z, r in ((-33.5, -29.5, 5), (74.5, -29.5, 5), (74.5, 41, 4), (-33.5, 41, 4), (6, -30, 3.4), (35, -30, 3.4)):
+        cyl((x, -5, z), (x, 28.4, z), r, 'greystone', 14)
+        for f in range(6):
+            _ports(x, z, r + 0.1, 1.6 + f * 4.1, 2.7, r * 0.34, 10)
+        cyl((x, 28.4, z), (x, 29.4, z), r + 0.8, 'white', 14)
+        cyl((x, 29.4, z), (x, 32, z), r * 0.8, 'white', 10)
+        dome(x, 32, z, r * 0.92, 'tile', 14, 1.12, 'white', 1.0)
+    # The great dome, with four small ones at its feet
+    x, z = 20.5, -19
+    block(x, 24, z, 22, 9, 22, 'greystone')
+    for a in (-1, 1):
+        for b in (-1, 1):
+            cyl((x + a * 9.6, 24, z + b * 9.6), (x + a * 9.6, 36, z + b * 9.6), 2.2, 'white', 10)
+            dome(x + a * 9.6, 36, z + b * 9.6, 2.2, 'tile', 10, 1.1, 'white')
+    lathe((x, 32, z), (x, 46, z), [(0, 9.6), (5, 9.4), (5.2, 10.4), (6, 10.4), (6.2, 9), (8.6, 8.8)], 'greystone', 16)
+    for i in range(12):
+        a = math.pi * i / 6
+        block(x + 9.3 * math.cos(a), 33.4, z + 9.3 * math.sin(a), 1.6, 3, 1.6, 'shade')
+    lathe((x, 40.4, z), (x, 56, z), [(0, 9), (1.8, 9.2), (4.4, 8.4), (7, 6.4), (9, 3.6), (9.8, 2.6), (12.6, 2.4), (12.8, 3), (13.4, 2.8), (15.4, 0.4)], 'tile', 20)
+    cyl((x, 49.8, z), (x, 53, z), 2.3, 'white', 10)
+    cyl((x, 55, z), (x, 60, z), 0.18, 'gold', 5)
+    # The low arcade of the palace towards the Gateway, and the tower of 1973 with its balconies like small arches
+    walls(rect(-67, -35, -28, 5), [], -5, 8, 'cream')
+    panes(rect(-67, -35, -28, 5), 1, 5, 3, 5)
+    L = [(-77, 5), (-44, 5), (-44, 33), (-66, 33), (-66, 43), (-77, 43)]
+    walls(_grown(L, 2), [], -5, 12, 'cream')
+    panes(_grown(L, 2), 1, 8, 3, 5, least=4)
+    walls(_grown(L, -1.2), [], 12, 74, 'shade')
     for f in range(20):
-        for z, d in ((-7, 'n'), (19, 's')):
-            arches(7, -114, -90, 13 + f * 4, z, 2.4, 3, d, 'window')
-        for x, d in ((-115, 'w'), (-89, 'e')):
-            block(x, 13 + f * 4, 6, 0.4, 2.2, 22, 'window')
-    block(-102, 94, 6, 29, 3, 29, 'marble')
+        ledge(L, [], 0, 12 + f * 3.1, 1.3, 'white')
+    posts(_grown(L, -0.3), 12, 62, 0.3, 3, 'white', 4)
+    ledge(L, [], 1.6, 74, 1.4, 'white')
+    walls(_grown(L, -3), [], 75, 80, 'cream')
+    return opts(2048)
+
+
+def _spired(x, z, r, y0, y1, h, mat='buff', roof='slate', seg=8):
+    """A slim corner turret with its pointed roof."""
+    cyl((x, y0, z), (x, y1, z), r, mat, seg)
+    cyl((x, y1 - 0.4, z), (x, y1 + 0.3, z), r * 1.35, 'cream', seg)
+    _cone(x, y1 + 0.3, z, r * 1.2, h, roof, seg)
+
+
+def csmt():
+    # The terminus of 1887: two wings around a garden court, a dome over the great stair, gables, turrets and pointed
+    # arches everywhere. The front looks west, the trains stand to the south and east.
+    H = [(-52, -100), (-26, -100), (-26, -67), (-7, -67), (-7, -76), (7, -76), (7, -66), (26, -66), (26, -100), (52, -100), (52, -14), (-52, -14)]
+    C = [rect(-34, -8, -40, -26), rect(8, 34, -40, -26)]
+    walls(H, C, -5, 20, 'buff')
+    for y, m in ((6.4, 'cream'), (13, 'cream'), (19.4, 'cream')):
+        ledge(H, C, 0.7, y, 0.6, m)
+    for y, h, w in ((1.2, 4.6, 2.6), (7.6, 4.6, 2.4), (14.2, 4, 2.2)):
+        panes(H, y, h, w, 4.4)
+        for c in C:
+            panes(c, y, h, w, 4.8, inward=True)
+    for s in (-1, 1):
+        # The wings end in a gable between two turrets
+        x0, x1 = sorted((s * 26, s * 52))
+        _gable(x0 + 1, x1 - 1, -100, -14, 20, 8.5, 'tile', 'z')
+        m = (x0 + x1) / 2
+        _gable(m - 7.4, m + 7.4, -101, -96, 20, 11, 'buff', 'z')
+        block(m, 0, -100.6, 14, 21, 2, 'buff')
+        cyl((m, 24, -101), (m, 24, -101.4), 2.2, 'cream', 14)
+        for y, h in ((1.4, 5), (8, 5.4), (14.6, 5)):
+            for q in (-4.4, 0, 4.4):
+                arch(m + q, y, -101.6, 2.8, h)
+        for x in (m - 7.6, m + 7.6, x0 + 0.6, x1 - 0.6):
+            _spired(x, -100.4, 1.5, -5, 27 if abs(x - m) < 9 else 23, 7)
+        for z in (-66, -40, -16):
+            _spired(s * 52, z, 1.5, -5, 24, 6.5)
+        # Gabled bays in the middle range
+        q = s * 17
+        block(q, 0, -67.4, 9, 24, 3, 'buff')
+        _gable(q - 5, q + 5, -69, -58, 24, 6.5, 'tile', 'z')
+        for y in (1.4, 8, 15):
+            for e in (-2, 2):
+                arch(q + e, y, -69, 2.6, 5.2)
+        for e in (-4.6, 4.6):
+            _spired(q + e, -68.4, 1.1, -5, 27, 6)
+    _gable(-26, 26, -66, -42, 20, 7, 'tile', 'x')
+    _gable(-26, 26, -26, -14, 20, 5, 'tile', 'x')
+    # The porch with the clock, and the tower that carries the dome
+    block(0, -5, -74, 15, 29, 6, 'buff')
+    arch(0, 0.4, -77.2, 8, 11)
+    for x in (-4.4, 0, 4.4):
+        arch(x, 13, -77.2, 3, 6)
+    _gable(-7.6, 7.6, -77.4, -60, 24, 8, 'buff', 'z')
+    cyl((0, 26.6, -77.2), (0, 26.6, -77.7), 1.9, 'white', 16)
+    for x in (-7.4, 7.4):
+        _spired(x, -76.6, 1.4, -5, 29, 7)
+    x, z = 0, -54
+    block(x, 15, z, 19, 17, 19, 'buff')
+    for a in (-1, 1):
+        for b in (-1, 1):
+            _spired(x + a * 9.4, z + b * 9.4, 1.9, 12, 38, 9, 'buff', 'cream')
+    for d, q in (('n', (x, z - 9.6)), ('s', (x, z + 9.6)), ('w', (x - 9.6, z)), ('e', (x + 9.6, z))):
+        for e in (-4.4, 0, 4.4):
+            arch(q[0] + (e if d in 'ns' else 0), 23, q[1] + (e if d in 'we' else 0), 2.8, 7.4, d)
+    lathe((x, 31, z), (x, 41, z), [(0, 9.4), (7, 9.2), (7.2, 10), (8, 10), (8, 8.8)], 'buff', 8)
+    for i in range(8):
+        a = math.pi * i / 4 + math.pi / 8
+        block(x + 8.6 * math.cos(a), 32.6, z + 8.6 * math.sin(a), 2.2, 4.6, 2.2, 'shade')
+    lathe((x, 38.8, z), (x, 56, z), [(0, 8.8), (3, 8.7), (6.4, 7.4), (9.2, 5.2), (11, 2.6), (11.4, 1.6), (14, 1.5), (14.4, 2), (16, 0.4)], 'greystone', 8)
+    for i in range(8):
+        a = math.pi * i / 4
+        pts = [(38.8, 9.0), (41.8, 8.9), (45.2, 7.6), (48, 5.4), (49.9, 2.7)]
+        for (y0, r0), (y1, r1) in zip(pts, pts[1:]):
+            rod((x + r0 * math.cos(a), y0, z + r0 * math.sin(a)), (x + r1 * math.cos(a), y1, z + r1 * math.sin(a)), 0.4, 'cream', 4)
+    lathe((x, 54, z), (x, 59, z), [(0, 0.9), (2.6, 0.7), (3.8, 0.5), (4.6, 0)], 'white', 6)
+    # The offices and the hall behind
+    R = [(-54, 2), (-3, 1), (-3, 33), (-23, 33), (-23, 69), (-12, 69), (-12, 57), (24, 56), (24, -2), (54, -2), (54, 97), (6, 98), (6, 110), (-54, 110)]
+    walls(R, [], -5, 15, 'buff')
+    ledge(R, [], 0.7, 14.4, 0.8, 'cream')
+    for y in (1.4, 8):
+        panes(R, y, 4.4, 2.4, 5)
+    _gable(-54, -23, 2, 110, 15.2, 6, 'tile', 'z')
+    _gable(24, 54, -2, 97, 15.2, 6, 'concrete', 'z')
+    return opts(2048)
+
+
+def bombay_high_court():
+    # Black basalt and cream limestone: a long front with towers and turrets towards the green
+    H = [(-47, 34), (56, 34), (56, 26), (43, 26), (43, 21), (8, 21), (8, 4), (25, 4), (25, 10), (62, 11), (62, 25), (83, 25), (83, -5), (68, -5), (69, -15), (51, -15), (50, -10), (19, -10), (19, -20), (8, -20), (8, -30), (-1, -30), (-1, -20), (-11, -20), (-11, -11), (-43, -11), (-43, -16), (-64, -16), (-64, -6), (-76, -6), (-76, 24), (-54, 24), (-54, 10), (-18, 10), (-18, 4), (-1, 4), (-1, 21), (-35, 21), (-35, 26), (-47, 26)]
+    walls(H, [], -5, 22, 'darkstone')
+    for y in (6.6, 14, 21):
+        ledge(H, [], 0.6, y, 0.7, 'cream')
+    for y, h in ((1.2, 4.8), (8, 5.2), (15.2, 5)):
+        panes(H, y, h + 0.7, 2.9, 4.6, 'cream', 0.08, least=4)
+        panes(H, y, h, 2, 4.6, 'shade', 0.18, least=4)
+    for x0, x1, z0, z1, h, d in ((-43, -11, -11, 10, 9, 'x'), (19, 50, -10, 10, 9, 'x'), (-76, -54, -6, 24, 9, 'z'), (62, 83, -5, 25, 9, 'z'), (-64, -43, -16, 8, 11, 'z'), (51, 69, -15, 10, 11, 'z'), (-35, 43, 21, 34, 7, 'x')):
+        _gable(x0, x1, z0, z1, 22, h, 'tile', d)
+    # The middle tower with its steep roof, 54 m high
+    block(4, 10, -6, 28, 24, 26, 'darkstone')
+    for y in (24, 33.4):
+        block(4, y, -6, 29.4, 0.8, 27.4, 'cream')
+    for x in (-5, 1, 7, 13):
+        for z, d in ((-19.2, 'n'), (7.2, 's')):
+            arch(x, 25.6, z, 3, 6.6, d)
+    mesh('roof', [(-10, 34, -19), (18, 34, -19), (18, 34, 7), (-10, 34, 7), (-2, 48, -6), (10, 48, -6)], [(0, 1, 5, 4), (1, 2, 5), (2, 3, 4, 5), (3, 0, 4), (0, 1, 2, 3)], 'tile', smooth=False)
+    for x in (-9.6, 17.6):
+        for z in (-18.6, 6.6):
+            _spired(x, z, 1.8, 0, 38, 10, 'darkstone')
+    for x in (-0.6, 7.6):
+        _spired(x, -29.6, 1.9, -5, 33, 13, 'cream')
+    arch(3.5, 0.6, -30.2, 5.4, 9)
+    for x, z in ((-64, -16), (-43, -16), (51, -15), (69, -15), (-76, -6), (83, -5), (-76, 24), (83, 25)):
+        _spired(x, z, 1.5, -5, 27, 8, 'darkstone')
+    return opts(2048)
+
+
+def rajabai_tower():
+    # The clock tower of the university, 85 m, after Big Ben and Giotto's campanile, over the library with its cloister
+    L = [(-21, 2), (28, -5), (30, 14), (-18, 20)]
+    walls(L, [], -5, 17, 'buff')
+    for y in (8, 16.4):
+        ledge(L, [], 0.7, y, 0.7, 'cream')
+    panes(L, 1, 6, 3.2, 4.8, 'shade')
+    panes(L, 9.6, 5.6, 2.8, 4.8, 'shade')
+    a = math.atan2(-7, 49)
+    group(lambda: _gable(-25, 25, -10, 10, 17, 7, 'tile', 'x'), ('y', -math.degrees(a), (0, 0, 0)))
+    for ob in PARTS[-1:]:
+        ob.data.transform(Matrix.Translation(B((4.6, 0, 7.6))))
+    x, z = -5, -6
+    block(x, -5, z, 11.4, 22, 11.4, 'buff')
+    for d, q in (('n', (x, z - 5.8)), ('w', (x - 5.8, z)), ('e', (x + 5.8, z))):
+        arch(q[0], 0.6, q[1], 6, 11, d)
+    block(x, 17, z, 10, 36, 10, 'buff')
+    for y in (17, 27, 38, 52.4):
+        block(x, y, z, 11.6, 1, 11.6, 'cream')
+    for d, (ax, az) in (('n', (0, -5.1)), ('s', (0, 5.1)), ('w', (-5.1, 0)), ('e', (5.1, 0))):
+        for y, h in ((18.6, 7.4), (28.6, 8)):
+            for e in (-2.4, 2.4):
+                arch(x + ax + (e if ax == 0 else 0), y, z + az + (e if az == 0 else 0), 2.2, h, d)
+        c0, c1 = (x + ax, 46, z + az), (x + ax * 1.08, 46, z + az * 1.08)
+        cyl(c0, c1, 3.3, 'darkstone', 18)
+        cyl(c0, (x + ax * 1.12, 46, z + az * 1.12), 2.8, 'white', 18)
+    for a in (-1, 1):
+        for b in (-1, 1):
+            _spired(x + a * 4.9, z + b * 4.9, 1.1, 17, 58, 7, 'buff', 'cream')
+    # The eight-sided top, with niches and a spire
+    lathe((x, 53, z), (x, 85, z), [(0, 4.9), (13, 4.5), (13.2, 5.4), (14, 5.4), (14.2, 3.6), (19, 3.2), (19.2, 3.8), (19.8, 3.8), (20, 3), (30, 0.3), (32, 0)], 'buff', 8)
+    for i in range(8):
+        a = math.pi * i / 4 + math.pi / 8
+        block(x + 4.4 * math.cos(a), 55, z + 4.4 * math.sin(a), 1.6, 8.4, 1.6, 'shade')
+    return opts()
+
+
+# The islet and its buildings, from Overture Maps (OpenStreetMap contributors, ODbL)
+def haji_ali():
+    walls([(-17, 123), (32, 111), (41, 59), (67, 41), (67, -42), (51, -59), (-1, -59), (-35, -40), (-37, 106)], [], -10, 0.9, 'paving')
+    ring = [(-28, -36), (-8, -37), (-7, -43), (30, -44), (30, 43), (-33, 34)]
+    court = [(-10, -22), (24, -28), (24, 34), (-12, 28)]
+    walls(ring, [court], -5, 6.4, 'white')
+    ledge(ring, [court], 0.9, 5.4, 0.4, 'white')
+    panes(ring, 1.6, 2.8, 1.8, 3.6, 'window')
+    panes(court, 1.2, 3.6, 2.4, 4, inward=True)
+    walls(rect(-28, -12, -30, 28), [], 6, 9.6, 'white')
+    panes(rect(-28, -12, -30, 28), 7, 1.8, 1.8, 3.6, 'window')
+    walls(court, [], -2, 1.1, 'marble')
+    # The tomb: a white hall under a fluted dome, with small turrets on its corners
+    T = rect(3, 18, -15, 1)
+    walls(T, [], 0, 9, 'marble')
+    ledge(T, [], 1.3, 8.4, 0.5, 'marble')
+    for d, x0, x1, z in (('n', 3, 18, -15.2), ('s', 3, 18, 1.2)):
+        arches(3, x0, x1, 1.4, z, 3, 5.4, d)
+    for d, x in (('w', 2.8), ('e', 18.2)):
+        arches(3, -15, 1, 1.4, x, 3, 5.4, d)
+    cyl((10.5, 9, -7), (10.5, 11.4, -7), 5.8, 'marble', 20)
+    ribbed(10.5, 11.2, -7, 6.2, 8, 'marble', 16, False)
+    cyl((10.5, 18.6, -7), (10.5, 21.4, -7), 0.18, 'gold', 5)
+    for x in (3.6, 17.4):
+        for z in (-14.4, 0.4):
+            kiosk(x, 9, z, 2.2, 'marble')
+    # The minaret, and the gate towards the causeway
+    minaret(16, -27, 26, 1.9, 'white', 0, (0.55, 0.85), 'marble', 12, foot=3)
+    block(30, -2, 6, 5, 14, 11, 'white')
+    arch(32.6, 0.9, 6, 5, 8, 'e')
+    for z in (1.4, 10.6):
+        cyl((30, 0, z), (30, 15, z), 1, 'white', 8)
+        kiosk(30, 15, z, 2, 'white')
+    rnd2 = random.Random(8)
+    # The causeway, under water at high tide
+    way = [(-10, 100), (30, 178), (88, 280), (110, 330)]
+    for (x0, z0), (x1, z1) in zip(way, way[1:]):
+        l = math.hypot(x1 - x0, z1 - z0)
+        ux, uz = (z1 - z0) / l * 3.4, -(x1 - x0) / l * 3.4
+        walls([(x0 + ux, z0 + uz), (x1 + ux, z1 + uz), (x1 - ux, z1 - uz), (x0 - ux, z0 - uz)], [], -10, 0.2, 'concrete')
+        for i in range(int(l / 5)):
+            t, e = rnd2.random(), rnd2.choice((-1, 1)) * rnd2.uniform(1.2, 2.4)
+            x, z = lerp(x0, x1, t) + ux * e, lerp(z0, z1, t) + uz * e
+            lathe((x, -8, z), (x, 2, z), [(0, 4), (6, 2.6), (7.4 + rnd2.random(), 0)], 'darkstone', 5)
+    # Rocks around the islet
+    rnd = random.Random(5)
+    shore = _grown([(-17, 123), (32, 111), (41, 59), (67, 41), (67, -42), (51, -59), (-1, -59), (-35, -40), (-37, 106)], 1)
+    for (x0, z0), (x1, z1) in zip(shore, shore[1:] + shore[:1]):
+        for i in range(int(math.hypot(x1 - x0, z1 - z0) / 6)):
+            t, e, r = rnd.random(), rnd.uniform(-1, 9), rnd.uniform(2, 5.5)
+            x, z = lerp(x0, x1, t), lerp(z0, z1, t)
+            k = math.hypot(x - 14, z - 28)
+            x, z = x + (x - 14) / k * e, z + (z - 28) / k * e
+            lathe((x, -8, z), (x, 3, z), [(0, r * 1.3), (7, r), (8.6 + rnd.random() - e * 0.3, r * 0.4), (8.8 + rnd.random() - e * 0.3, 0)], 'darkstone', 5)
+    return opts()
+
+
+CITY_HALL = [(7, 38), (46, 21), (20, -40), (9, -35), (3, -41), (-1, -42), (-6, -38), (-19, -41), (-49, 22), (-18, 37), (-13, 25), (-22, 21), (-6, -22), (7, -20), (16, 3), (-3, 13)]
+
+
+def mumbai_city_hall():
+    # The seat of the city, in the fork of two streets: two long wings, and between them the tower with its dome, 71 m high
+    V = CITY_HALL
+    walls(V, [], -5, 21, 'buff')
+    for y in (6.4, 13.4, 20.4):
+        ledge(V, [], 0.6, y, 0.7, 'cream')
+    for y, h in ((1.2, 4.4), (7.8, 4.6), (14.8, 4.4)):
+        panes(V, y, h, 2.2, 4.2, least=4)
+    # Red roofs along both wings
+    for (ax, az), (bx, bz), w in (((-13, -31), (-34, 30), 15), ((14, -30), (28, 29), 15)):
+        l = math.hypot(bx - ax, bz - az)
+        ux, uz = (bx - ax) / l, (bz - az) / l
+        nx, nz = -uz * w / 2, ux * w / 2
+        v = []
+        for px, pz in ((ax, az), (bx, bz)):
+            v += [(px + nx, 21, pz + nz), (px, 27.5, pz), (px - nx, 21, pz - nz)]
+        mesh('roof', v, [(0, 1, 2), (3, 4, 5), (0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)], 'tile', smooth=False)
+        for i in range(1, 5):
+            t = l * i / 5
+            for q in (-1, 1):
+                _spired(ax + ux * t + nx * q, az + uz * t + nz * q, 1.0, 4, 24.5, 4.5)
+    # The front between two round towers with small domes
+    block(0, -5, -34, 34, 33, 15, 'buff')
+    _gable(-8, 8, -43, -28, 28, 8, 'buff', 'z')
+    for y, h in ((1, 7), (10, 5.6), (18, 7)):
+        for x in (-12, -4.4, 0, 4.4, 12):
+            arch(x, y, -41.6 if abs(x) > 9 else -42, 3, h)
+    block(0, 0, -40, 14, 28, 4, 'buff')
+    for x in (-16.5, 16.5):
+        lathe((x, -5, -40), (x, 40, -40), [(0, 4.2), (34, 4.0), (34.2, 4.8), (35.4, 4.8), (35.6, 3.8), (40, 3.7)], 'buff', 12)
+        for y in (2, 9.4, 17, 24):
+            _ports(x, -40, 4.3, y, 4.4, 1.3, 10)
+        ribbed(x, 35, -40, 3.9, 6, 'buff', 8)
+    x, z = 0, -28
+    block(x, 20, z, 15, 26, 15, 'buff')
+    for d, (ax, az) in (('n', (0, -7.6)), ('s', (0, 7.6)), ('w', (-7.6, 0)), ('e', (7.6, 0))):
+        for e in (-4, 0, 4):
+            arch(x + ax + (e if ax == 0 else 0), 34, z + az + (e if az == 0 else 0), 2.6, 9, d)
+    block(x, 45, z, 17, 1, 17, 'cream')
+    for a in (-1, 1):
+        for b in (-1, 1):
+            cyl((x + a * 7.2, 20, z + b * 7.2), (x + a * 7.2, 49, z + b * 7.2), 1.5, 'buff', 8)
+            ribbed(x + a * 7.2, 49, z + b * 7.2, 1.7, 3.6, 'buff', 6)
+    cyl((x, 46, z), (x, 54, z), 6.6, 'buff', 8)
+    for i in range(8):
+        a = math.pi * i / 4 + math.pi / 8
+        block(x + 6.0 * math.cos(a), 47.4, z + 6.0 * math.sin(a), 1.8, 5.2, 1.8, 'shade')
+    cyl((x, 53.6, z), (x, 54.6, z), 7.6, 'cream', 16)
+    ribbed(x, 54.4, z, 6.8, 12, 'buff', 12)
+    return opts(2048)
+
+
+def prince_of_wales_museum():
+    # Of blue and yellow stone, under a great white dome like that of Bijapur
+    M = [(38, 9), (38, -10), (10, -10), (10, -18), (3, -18), (3, -23), (-6, -23), (-6, -18), (-13, -18), (-13, -10), (-40, -10), (-40, 9), (-13, 9), (-13, 22), (13, 22), (13, 9)]
+    walls(M, [], -5, 17, 'greystone')
+    for y in (5.8, 11.4, 16.2):
+        ledge(M, [], 1.1, y, 0.6, 'cream')
+    for y in (1, 7, 12.4):
+        panes(M, y, 4.0, 3, 4.4, 'buff', 0.08, least=4)
+        panes(M, y, 3.6, 2.2, 4.4, 'shade', 0.16, least=4)
+    ledge(M, [rect(-39, 37, -8, 7)], 0, 17, 1.2, 'cream')
+    for x in (-39, 37):
+        for z in (-9, 8):
+            cyl((x, -5, z), (x, 19, z), 2, 'greystone', 8)
+            kiosk(x, 19, z, 3.6, 'cream', 'cream')
+    for x in (-24, 22):
+        _gable(x - 13, x + 13, -8, 7, 17, 4.4, 'tile', 'x')
+        kiosk(x, 19, -9, 3.4, 'cream', 'cream')
+    block(-1.5, 10, 1, 24, 12, 24, 'greystone')
+    block(-1.5, 21.4, 1, 26, 0.8, 26, 'cream')
+    for a in (-1, 1):
+        for b in (-1, 1):
+            x, z = -1.5 + a * 11.4, 1 + b * 11.4
+            cyl((x, 0, z), (x, 26, z), 1.8, 'greystone', 8)
+            kiosk(x, 26, z, 3.4, 'cream', 'cream')
+    cyl((-1.5, 22, 1), (-1.5, 26.6, 1), 10.6, 'greystone', 20)
+    for i in range(20):
+        a = math.pi * i / 10
+        block(-1.5 + 10.3 * math.cos(a), 22.8, 1 + 10.3 * math.sin(a), 1.4, 3, 1.4, 'shade')
+    lathe((-1.5, 26.4, 1), (-1.5, 44, 1), [(0, 10.8), (0.6, 12.2), (2, 12.4), (2.8, 11), (5.4, 10.9), (8, 9.7), (10.6, 7), (12.4, 3.6), (13.2, 0.7), (16.4, 0)], 'marble', 24)
+    for x in (-5, 2):
+        cyl((x, -1, -22.4), (x, 19, -22.4), 1.2, 'cream', 8)
+        kiosk(x, 19, -22, 2.6, 'cream', 'cream')
+    arch(-1.5, 0.6, -23.2, 4.6, 9.5)
+    arch(-1.5, 11, -23.2, 4, 5)
+    return opts()
+
+
+def antilia():
+    # A private tower of 27 very high storeys, 170 m, no two alike
+    r0 = rect(-29, 31, -28, 26)
+    walls(r0, [], -5, 4, 'concrete')
+    rnd = random.Random(11)
+    y = 4
+    for i in range(9):
+        # The garages: closed slabs with dark gaps
+        o = rnd.uniform(-1.6, 1.2)
+        walls(_grown(r0, -3), [], y, y + 1.6, 'paleglass')
+        walls(_grown(r0, o), [], y + 1.6, y + 5, 'steelroof' if i % 3 else 'concrete')
+        y += 5
+    # An open storey on slanting pillars, with a hanging garden
+    walls(rect(-14, 16, -14, 14), [], y, y + 16, 'paleglass')
+    for x in (-25, -9, 9, 26):
+        for z in (-24, 22):
+            for e in (-5, 5):
+                rod((x, y, z), (x + e, y + 16, z), 0.7, 'white', 5)
+    walls(rect(-29, 31, -28, 26), [], y - 0.4, y + 1.2, 'leaf')
+    y += 16
+    k = 0
+    while y < 160:
+        h = rnd.choice((4.4, 5.6, 7))
+        dx, dz = rnd.uniform(-5, 5), rnd.uniform(-4, 4)
+        w, d = rnd.uniform(24, 30), rnd.uniform(21, 26)
+        walls(rect(dx - w, dx + w, dz - d, dz + d), [], y, y + 1.3, 'white' if k % 2 else 'concrete')
+        walls(rect(dx - w + 3, dx + w - 3, dz - d + 3, dz + d - 3), [], y + 1.3, y + h, 'paleglass')
+        if k % 3 == 1:
+            block(dx + w * 0.4, y + 1.3, dz - d + 1.6, w * 0.9, 2.2, 2.4, 'leaf')
+        for x in (dx - w + 2, dx + w - 2):
+            for z in (dz - d + 2, dz + d - 2):
+                cyl((x, y, z), (x, y + h, z), 0.6, 'white', 6)
+        y += h
+        k += 1
+    walls(rect(-24, 26, -20, 20), [], y, y + 1.6, 'concrete')
+    block(6, y + 1.6, 0, 26, 7, 18, 'steelroof')
+    for x in (-18, -6):
+        lathe((x, y + 1.6, 6), (x, y + 2.4, 6), [(0, 6.4), (0.6, 6.4), (0.6, 0)], 'white', 18)
     return opts()
 
 
@@ -1841,50 +2250,6 @@ def sea_link():
                     t = (i + 1) / n
                     for a in (-1, 1):
                         rod((s * 13 + a * 0.6, lerp(h * 0.7, h * 0.97, t), z0), (s * 13 + a * 9.2, top + 0.6, z0 + d * reach * t), 0.16, 'marble', 3)
-    return opts()
-
-
-def csmt():
-    ground(130, 130, 0.8, 'paving')
-    for s in (-1, 1):
-        block(s * 46, 0.8, 6, 17, 21, 100, 'buff')
-        prism([(-44, 21.8), (-44, 22), (56, 22), (56, 21.8)], s * 46 - 8.5, s * 46 + 8.5, 'tile', 0)
-        prism_z = [(s * 46 - 9, 21.8), (s * 46, 29), (s * 46 + 9, 21.8)]
-        mesh('roof', [(x, y, z) for z in (-44, 56) for x, y in prism_z], [(0, 1, 2), (3, 4, 5), (0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)], 'tile', smooth=False)
-        for f in range(3):
-            arches(16, -42, 54, 2 + f * 6.6, s * 54.5, 3.6, 5, 'e' if s > 0 else 'w', 'window')
-            arches(3, s * 38, s * 54, 2 + f * 6.6, -44, 3.6, 5, 'n', 'window')
-        for x in (37.5, 54.5):
-            cyl((s * x, 0.8, -44), (s * x, 28, -44), 2, 'buff', 8)
-            cyl((s * x, 28, -44), (s * x, 37, -44), 2.4, 'marble', 8, 0.1)
-        arch(s * 46, 21.8, -44.2, 5, 5.6, 'n', 'window')
-    block(0, 0.8, -8, 78, 23, 18, 'buff')
-    for f in range(3):
-        arches(14, -36, 36, 2 + f * 6.8, -17, 3.6, 5.2, 'n', 'window')
-        block(0, 7.6 + f * 6.8, -17.5, 76, 0.5, 1.4, 'marble')
-    for s in (-1, 1):
-        block(s * 25, 0.8, -14, 13, 30, 14, 'buff')
-        mesh('gable', [(s * 25 + a, y, z) for z in (-21, -7) for a, y in ((-6.5, 30.8), (0, 38), (6.5, 30.8))], [(0, 1, 2), (3, 4, 5), (0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)], 'tile', smooth=False)
-        cyl((s * 25, 23, -21), (s * 25, 23, -21.5), 3, 'white', 18)
-        for x in (18.5, 31.5):
-            cyl((s * x, 0.8, -21), (s * x, 33, -21), 1.3, 'buff', 8)
-            cyl((s * x, 33, -21), (s * x, 40, -21), 1.7, 'marble', 8, 0.1)
-    # The eight-ribbed dome over the stair, with the figure of Progress
-    block(0, 0.8, -10, 23, 34, 23, 'buff')
-    arch(0, 1, -21.6, 9, 13)
-    for y in (17, 25):
-        arches(3, -9, 9, y, -21.5, 3.6, 6, 'n', 'window')
-    for x in (-1, 1):
-        for z in (-1, 1):
-            cyl((x * 11, 0.8, -10 + z * 11), (x * 11, 41, -10 + z * 11), 1.9, 'buff', 8)
-            cyl((x * 11, 41, -10 + z * 11), (x * 11, 51, -10 + z * 11), 2.3, 'marble', 8, 0.1)
-    cyl((0, 34, -10), (0, 44, -10), 10, 'buff', 8)
-    dome(0, 43, -10, 9.8, 'concrete', 8, 1.0, None, 1.25)
-    cyl((0, 57, -10), (0, 62, -10), 1.6, 'marble', 8)
-    lathe((0, 62, -10), (0, 68, -10), [(0, 0.9), (3, 0.7), (4.4, 0.5), (5, 0)], 'marble', 6)
-    # The sheds over the platforms
-    for x in (-24, 0, 24):
-        mesh('shed', [(x + a, y, z) for z in (4, 118) for a, y in ((-12, 9), (0, 14), (12, 9), (12, 0), (-12, 0))], [(0, 1, 2, 3, 4), (5, 6, 7, 8, 9), (0, 1, 6, 5), (1, 2, 7, 6), (2, 3, 8, 7), (4, 0, 5, 9)], 'concrete', smooth=False)
     return opts()
 
 
@@ -2014,4 +2379,5 @@ def koteshwar_temple():
 NAMES = ['faisal_mosque', 'pakistan_monument', 'parliament_islamabad', 'centaurus', 'supreme_court_islamabad', 'aiwan_e_sadr', 'badshahi_mosque', 'minar_e_pakistan', 'lahore_fort', 'wazir_khan_mosque', 'jahangir_tomb', 'wagah_gate',
          'mazar_e_quaid', 'habib_bank_plaza', 'teen_talwar', 'clock_tower_sialkot', 'mangla_fort', 'india_gate', 'red_fort', 'qutub_minar', 'lotus_temple',
          'rashtrapati_bhavan', 'south_block', 'north_block', 'old_parliament', 'new_parliament', 'jama_masjid_delhi', 'humayuns_tomb', 'akshardham', 'golden_temple', 'gateway_of_india', 'taj_hotel', 'sea_link', 'csmt',
+         'bombay_high_court', 'rajabai_tower', 'haji_ali', 'mumbai_city_hall', 'prince_of_wales_museum', 'antilia',
          'bahu_fort', 'poonch_fort', 'raghunath_temple', 'clock_tower_srinagar', 'charar_e_sharif', 'kargil_memorial', 'longewala_memorial', 'koteshwar_temple']
