@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { TacticalDirector } from './TacticalDirector';
 import { FlightState, MunitionEntity, VectorEntity, WarForceCounts, WarSide, WarTheaterId } from '../types/sim';
+import { atMonument } from '../data/monuments';
 import { isWarTheater, safelyOn } from '../world/BattleLayout';
 import { BLOCS, isWarSide, shipOf } from './Blocs';
 import { createBallisticModel, createMissileModel } from './MissileModels';
@@ -224,7 +225,7 @@ export class WarForces {
   // ---------------------------------------------------------------- each step
 
   /** Runs before the units move. */
-  /** Puts ground units that have just appeared on their own country's side of the border. */
+  /** Puts ground units that have just appeared on their own country's side of the border, and off the grounds of monuments. */
   public keepToOwnSide(ground: Ground, water: number): void {
     const l = this.d.layout;
     if (!l || !isWarTheater(l.theater)) return;
@@ -233,7 +234,7 @@ export class WarForces {
       this.settled.add(v);
       if (!v.isGround || v.isNaval || v.structure) continue;
       const own = v.faction === 'hostile' ? this.d.enemy : this.d.side;
-      if (!isWarSide(own) || safelyOn(own, l.theater, v.position.x, v.position.z, 500)) continue;
+      if (!isWarSide(own) || (safelyOn(own, l.theater, v.position.x, v.position.z, 500) && !atMonument(l.theater, v.position.x, v.position.z, 150))) continue;
       const base = v.faction === 'hostile' ? l.enemyBase : l.homeBase;
       const ride = v.position.y - Math.max(water, ground(v.position.x, v.position.z));
       const at = this.spotAtHome(own, l.theater, v, base, ground, water);
@@ -259,7 +260,7 @@ export class WarForces {
       const x = fx + (away ? ((base.x - fx) / away) * on : 0) + Math.cos(a) * r;
       const z = fz + (away ? ((base.z - fz) / away) * on : 0) + Math.sin(a) * r;
       const y = ground(x, z);
-      if (y < water + 6 || (!afar && Math.max(Math.abs(x), Math.abs(z)) > 31000) || !safelyOn(own, id, x, z, 500)) continue;
+      if (y < water + 6 || (!afar && Math.max(Math.abs(x), Math.abs(z)) > 31000) || !safelyOn(own, id, x, z, 500) || atMonument(id, x, z, 150)) continue;
       if (this.d.vectors.some((o) => o !== v && o.alive && o.isGround && Math.hypot(o.position.x - x, o.position.z - z) < (o.structure ? 300 : 110))) continue;
       let steep = 0;
       for (let i = 0; i < 6; i++) steep = Math.max(steep, Math.abs(ground(x + Math.cos(i * 1.05) * 20, z + Math.sin(i * 1.05) * 20) - y));

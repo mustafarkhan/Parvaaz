@@ -2,7 +2,7 @@
 import inspect, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kit
-MODULES = ['launchers', 'armour', 'aircraft', 'ships']
+MODULES = ['launchers', 'armour', 'aircraft', 'ships', 'monuments']
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../public/models/units')
 NAMES = {
     'launchers': ['pinaka', 'akash', 'mrsam', 'brahmos_tel', 'pralay', 'prithvi', 'agni_p', 'agni_1', 'shaurya', 'spyder', 'smerch',
@@ -22,4 +22,4 @@ for mod in MODULES:
             continue
         kit.reset()
         opts = getattr(m, n)() or {}
-        kit.finish(os.path.abspath(os.path.join(OUT, FILES.get(n, n) + '.glb')), opts, **opts.pop('finish', {}))
+        kit.finish(os.path.abspath(os.path.join(OUT, '../monuments' if mod == 'monuments' else '', FILES.get(n, n) + '.glb')), opts, **opts.pop('finish', {}))

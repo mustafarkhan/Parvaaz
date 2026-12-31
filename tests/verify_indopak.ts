@@ -12,6 +12,7 @@ import { STRIKES } from '../src/combat/StrikeCommand';
 import { TacticalDirector } from '../src/combat/TacticalDirector';
 import { FORMATION_KINDS, FORMATIONS, formationsOn } from '../src/data/formations';
 import { AIR_BASES, FRONT_LINE } from '../src/data/southAsia';
+import { atMonument, MONUMENTS } from '../src/data/monuments';
 import { WAR_PLACES } from '../src/data/warPlaces';
 import { WAR_TOWNS } from '../src/data/warTowns';
 import { unitName, unitOf } from '../src/data/units';
@@ -146,6 +147,32 @@ for (const side of WAR_SIDES) {
 check(!BLOC_IDS.some((id) => WAR_SIDES.includes(id as WarSide)), 'The world war keeps its four sides', BLOC_IDS.join(', '));
 check(AIR_BASES.filter((b) => b.side === 'india').length > 8 && AIR_BASES.filter((b) => b.side === 'pakistan').length > 8, 'The war room knows both air forces\' bases', AIR_BASES.length);
 
+console.log('Monuments');
+{
+  const bad: string[] = [];
+  let far = 0;
+  for (const id of FRONTS) for (const m of MONUMENTS[id] ?? []) {
+    if (!existsSync(`public/models/monuments/${m.model}.glb`)) bad.push(`${m.name}: no model`);
+    if (Math.max(Math.abs(m.x), Math.abs(m.z)) > 32000) bad.push(`${m.name}: off the map`);
+    if (m.side !== 'both' && landOf(id, m.x, m.z) !== m.side) bad.push(`${m.name}: in the wrong country`);
+    for (const side of WAR_SIDES) {
+      const { layout, ground, water } = worlds[id][side];
+      if (!['sea_link', 'gateway_of_india'].includes(m.model) && ground(m.x, m.z) < water) bad.push(`${m.name}: in the water`);
+      for (const s of layout.sites) if (atMonument(id, s.x, s.z, 600)) bad.push(`${m.name}: next to a ${s.type}`);
+      for (const b of [layout.homeBase, layout.enemyBase]) if (atMonument(id, b.x, b.z, 1200)) bad.push(`${m.name}: on a runway`);
+      // Its grounds are level, except on the waterfront.
+      const a = (m.facesDeg * Math.PI) / 180;
+      const corner = (px: number, pz: number): number => ground(m.x + px * Math.cos(a) - pz * Math.sin(a), m.z + px * Math.sin(a) + pz * Math.cos(a));
+      const ys = [corner(m.plot[0], m.plot[2]), corner(m.plot[1], m.plot[2]), corner(m.plot[0], m.plot[3]), corner(m.plot[1], m.plot[3])];
+      const off = Math.max(...ys.map((y) => Math.abs(y - ground(m.x, m.z))));
+      if (id !== 'mumbai' && m.model !== 'koteshwar_temple') far = Math.max(far, off);
+      if (id !== 'mumbai' && m.model !== 'koteshwar_temple' && off > 6) bad.push(`${m.name}: ${off.toFixed(0)} m out of level`);
+    }
+  }
+  const all = Object.values(MONUMENTS).flat();
+  check(!bad.length && all.length > 30, 'Every monument stands in its own country, on level ground, away from bases and targets', [...new Set(bad)].slice(0, 6).join('; ') || `${all.length} monuments, ${far.toFixed(1)} m at most`);
+}
+
 console.log('Places and formations');
 {
   const rough = (n: number): boolean => Math.abs(n * 10 - Math.round(n * 10)) < 1e-6;
@@ -214,6 +241,7 @@ for (const written of INDO_PAK_MISSIONS) {
         if (v.isNaval && !wet) bad.push(`${side}: ${v.typeLabel} on land`);
         const own = v.faction === 'hostile' ? foe : side;
         if (v.isGround && !v.isNaval && landOf(at, v.position.x, v.position.z) !== own) bad.push(`${side}: ${own}'s ${v.typeLabel} on foreign soil`);
+        if (v.isGround && !v.structure && atMonument(at, v.position.x, v.position.z)) bad.push(`${side}: ${v.typeLabel} on a monument`);
         if (v.objective && v.alive && v.faction === 'hostile' && (v.isGround || v.isNaval) && Math.max(Math.abs(v.position.x), Math.abs(v.position.z)) > 32000) bad.push(`${side}: ${v.typeLabel} is off the map`);
       }
       for (const s of d.space.satellites) if (s.side === 'hostile' && stages[i].targets.includes('satellite')) s.deniedSec = Infinity;

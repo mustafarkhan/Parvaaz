@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { atMonument } from './data/monuments';
 import { GlowPass } from './shaders/GlowPass';
 import { DIFFICULTIES, DifficultyId } from './combat/Difficulty';
 import {
@@ -602,7 +603,7 @@ class AlpineRaptorEngine {
   private wireCallbacksAndUi(): void {
     this.combat.onMissileLaunched = () => this.sound.triggerMissileLaunch();
     this.combat.onFlareDeployed = () => this.sound.triggerFlarePop();
-    this.combat.strikes.builtUp = (x, z) => this.world.towns.hasHouse(x, z, 110);
+    this.combat.strikes.builtUp = (x, z) => this.world.towns.hasHouse(x, z, 110) || atMonument(this.world.layout.theater, x, z, 150);
     this.combat.strikes.onNuclear = (at, reachM) => this.world.towns.flatten(at, reachM);
     this.combat.onExplosion = (distM) => this.sound.triggerExplosion(distM);
 

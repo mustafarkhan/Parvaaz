@@ -1,3 +1,4 @@
+import { atMonument } from '../data/monuments';
 import * as THREE from 'three';
 import { SHADE_FILL_GLSL } from '../shaders/SimShaders';
 import { TheaterId } from '../types/sim';
@@ -498,7 +499,7 @@ export class Towns {
         const s = Math.sin((b.headingDeg * Math.PI) / 180);
         const [dx, dz] = [x - b.x, z - b.z];
         return Math.abs(dx * c + dz * s) < BASE_PAD.halfX + 60 && Math.abs(dz * c - dx * s) < 1900;
-      }) || layout.sites.some((t) => Math.hypot(t.x - x, t.z - z) < 230);
+      }) || atMonument(layout.theater, x, z, 12) || layout.sites.some((t) => Math.hypot(t.x - x, t.z - z) < 230);
     const groups = new Map<number, number[]>();
     for (let i = 0; i < map.count; i++) {
       const x = map.houses[i * F];

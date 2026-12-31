@@ -39,6 +39,7 @@ import { createShipModel } from '../combat/ShipModels';
 import type { PictureLevel } from '../PictureQuality';
 import { createLandMesh } from './LandMesh';
 import { createModelInstance } from './ModelLibrary';
+import { MONUMENTS } from '../data/monuments';
 import { parkedLivery } from '../aircraft/Livery';
 import {
   MAX_BASES,
@@ -1298,6 +1299,7 @@ export class TheaterWorld {
       }
       this.addSeaTraffic(sea);
     }
+    this.buildMonuments(id);
     const { uClearBase, uClearDir } = this.terrainUniforms;
     for (let i = 2; i < MAX_BASES; i++) {
       const s = this.layout.sites[i - 2];
@@ -1308,6 +1310,18 @@ export class TheaterWorld {
       if (afar) uClearBase.value[slot].set(0, 0, -100, -100);
       else this.landmarksGroup.add(this.createAirBase(base, name, slot === 0, slot));
     }
+  }
+
+  /** The famous sights of the real cities. */
+  private buildMonuments(id: TheaterId): void {
+    const all = MONUMENTS[id] ?? [];
+    for (const m of all) {
+      const thing = createModelInstance(`monuments/${m.model}`);
+      thing.position.set(m.x, Math.max(this.currentTheater.waterLevelM, this.sampleHeight(m.x, m.z)), m.z);
+      thing.rotation.y = -THREE.MathUtils.degToRad(m.facesDeg);
+      this.landmarksGroup.add(thing);
+    }
+    this.forest.keepClear(all.map((m) => ({ x: m.x, z: m.z, r: 25 + Math.min(200, Math.max(...m.plot.map(Math.abs))) })));
   }
 
   /** An oil rig and two merchant ships on the open sea around the fleet, well clear of land. */

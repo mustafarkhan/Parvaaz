@@ -1,0 +1,91 @@
+import type { TheaterId, WarSide } from '../types/sim';
+
+/**
+ * Made by tools/bake/bake_monuments.py. Famous sights at their real places, from Overture Maps and OpenStreetMap (ODbL).
+ * They are there to know a city by. Nothing in the game may be aimed at them, and no unit stands on them.
+ */
+export interface Monument {
+  /** public/models/monuments/<model>.glb */
+  model: string;
+  name: string;
+  side: WarSide | 'both';
+  /** Metres east and south of the middle of the map. */
+  x: number;
+  z: number;
+  facesDeg: number;
+  /** What it covers in its own axes: x from, x to, z from, z to. The front is towards -z. */
+  plot: [number, number, number, number];
+  topM: number;
+}
+
+export const MONUMENTS: Partial<Record<TheaterId, Monument[]>> = {
+  islamabad: [
+    { model: 'faisal_mosque', name: "FAISAL MOSQUE", side: 'pakistan', x: -13210, z: -5529, facesDeg: 75, plot: [-75, 75, -180, 53], topM: 91 },
+    { model: 'pakistan_monument', name: "PAKISTAN MONUMENT", side: 'pakistan', x: -10322, z: -1468, facesDeg: 130, plot: [-46, 46, -46, 46], topM: 22 },
+    { model: 'parliament_islamabad', name: "PARLIAMENT HOUSE", side: 'pakistan', x: -7691, z: -5573, facesDeg: 247, plot: [-75, 75, -65, 65], topM: 49 },
+    { model: 'centaurus', name: "THE CENTAURUS", side: 'pakistan', x: -12055, z: -3099, facesDeg: 148, plot: [-100, 100, -45, 45], topM: 118 },
+  ],
+  lahore: [
+    { model: 'badshahi_mosque', name: "BADSHAHI MOSQUE", side: 'pakistan', x: -27501, z: 1324, facesDeg: 79, plot: [-93, 93, -114, 85], topM: 64 },
+    { model: 'minar_e_pakistan', name: "MINAR-E-PAKISTAN", side: 'pakistan', x: -27544, z: 833, facesDeg: 170, plot: [-46, 46, -47, 42], topM: 70 },
+    { model: 'lahore_fort', name: "LAHORE FORT", side: 'pakistan', x: -27248, z: 1275, facesDeg: 259, plot: [-170, 170, -13, 157], topM: 31 },
+    { model: 'wagah_gate', name: "WAGAH-ATTARI GATE", side: 'both', x: -2551, z: -515, facesDeg: 83, plot: [-55, 78, -108, 108], topM: 110 },
+    { model: 'golden_temple', name: "GOLDEN TEMPLE", side: 'india', x: 26220, z: -2219, facesDeg: 306, plot: [-83, 85, -120, 100], topM: 47 },
+  ],
+  karachi: [
+    { model: 'mazar_e_quaid', name: "MAZAR-E-QUAID", side: 'pakistan', x: -5985, z: -8375, facesDeg: 172, plot: [-72, 72, -175, 72], topM: 53 },
+    { model: 'habib_bank_plaza', name: "HABIB BANK PLAZA", side: 'pakistan', x: -9544, z: -5525, facesDeg: 160, plot: [-39, 39, -39, 39], topM: 112 },
+    { model: 'teen_talwar', name: "TEEN TALWAR", side: 'pakistan', x: -6700, z: -3760, facesDeg: 160, plot: [-20, 20, -20, 20], topM: 26 },
+  ],
+  sialkot: [
+    { model: 'clock_tower_sialkot', name: "CLOCK TOWER, SIALKOT", side: 'pakistan', x: -4097, z: 10654, facesDeg: 0, plot: [-9, 9, -9, 9], topM: 29 },
+    { model: 'bahu_fort', name: "BAHU FORT", side: 'india', x: 26280, z: -12683, facesDeg: 288, plot: [-65, 65, -66, 65], topM: 31 },
+    { model: 'raghunath_temple', name: "RAGHUNATH TEMPLE", side: 'india', x: 24564, z: -13165, facesDeg: 205, plot: [-39, 39, -38, 36], topM: 29 },
+  ],
+  jhelum: [
+    { model: 'mangla_fort', name: "MANGLA FORT", side: 'pakistan', x: -30118, z: -10057, facesDeg: 180, plot: [-81, 81, -52, 51], topM: 33 },
+  ],
+  poonch: [
+    { model: 'poonch_fort', name: "POONCH FORT", side: 'india', x: 3754, z: -16402, facesDeg: 180, plot: [-58, 58, -49, 49], topM: 23 },
+  ],
+  kashmir: [
+    { model: 'clock_tower_srinagar', name: "LAL CHOWK, SRINAGAR", side: 'india', x: 31442, z: -10143, facesDeg: 62, plot: [-7, 7, -7, 7], topM: 31 },
+    { model: 'charar_e_sharif', name: "CHARAR-E-SHARIF", side: 'india', x: 27405, z: 13067, facesDeg: 75, plot: [-36, 36, -33, 33], topM: 44 },
+  ],
+  kargil: [
+    { model: 'kargil_memorial', name: "KARGIL WAR MEMORIAL", side: 'india', x: -13046, z: 14000, facesDeg: 0, plot: [-60, 60, -105, 65], topM: 31 },
+  ],
+  thar: [
+    { model: 'longewala_memorial', name: "LONGEWALA WAR MEMORIAL", side: 'india', x: -1375, z: -8156, facesDeg: 90, plot: [-55, 55, -45, 45], topM: 27 },
+  ],
+  sircreek: [
+    { model: 'koteshwar_temple', name: "KOTESHWAR TEMPLE", side: 'india', x: 21197, z: -18639, facesDeg: 100, plot: [-23, 23, -37, 37], topM: 31 },
+  ],
+  delhi: [
+    { model: 'india_gate', name: "INDIA GATE", side: 'india', x: 7768, z: 786, facesDeg: 92, plot: [-58, 58, -161, 58], topM: 42 },
+    { model: 'red_fort', name: "RED FORT", side: 'india', x: 8671, z: -3990, facesDeg: 272, plot: [-258, 258, -39, 352], topM: 43 },
+    { model: 'qutub_minar', name: "QUTUB MINAR", side: 'india', x: 3464, z: 10622, facesDeg: 0, plot: [-53, 30, -83, 30], topM: 73 },
+    { model: 'lotus_temple', name: "LOTUS TEMPLE", side: 'india', x: 10614, z: 7406, facesDeg: 57, plot: [-62, 62, -62, 62], topM: 36 },
+    { model: 'rashtrapati_bhavan', name: "RASHTRAPATI BHAVAN", side: 'india', x: 4832, z: 613, facesDeg: 94, plot: [-112, 112, -112, 95], topM: 63 },
+    { model: 'jama_masjid_delhi', name: "JAMA MASJID", side: 'india', x: 8148, z: -3411, facesDeg: 85, plot: [-56, 56, -82, 74], topM: 54 },
+    { model: 'humayuns_tomb', name: "HUMAYUN'S TOMB", side: 'india', x: 9835, z: 2968, facesDeg: 269, plot: [-65, 65, -65, 65], topM: 52 },
+    { model: 'akshardham', name: "AKSHARDHAM", side: 'india', x: 12443, z: 830, facesDeg: 106, plot: [-75, 75, -66, 66], topM: 45 },
+  ],
+  mumbai: [
+    { model: 'gateway_of_india', name: "GATEWAY OF INDIA", side: 'india', x: 3639, z: 3116, facesDeg: 142, plot: [-60, 60, -34, 49], topM: 27 },
+    { model: 'taj_hotel', name: "TAJ MAHAL PALACE", side: 'india', x: 3489, z: 3125, facesDeg: 114, plot: [-119, 85, -42, 48], topM: 97 },
+    { model: 'sea_link', name: "BANDRA-WORLI SEA LINK", side: 'india', x: 1811, z: -9602, facesDeg: 13.3, plot: [-28, 28, -500, 2400], topM: 126 },
+    { model: 'csmt', name: "CHHATRAPATI SHIVAJI TERMINUS", side: 'india', x: 3846, z: 1116, facesDeg: 264, plot: [-65, 65, -65, 118], topM: 67 },
+  ],
+};
+
+/** Is this point on the grounds of a monument, or within so many metres of them? */
+export function atMonument(id: TheaterId | undefined, x: number, z: number, m = 0): boolean {
+  return Boolean(id && MONUMENTS[id]?.some((o) => {
+    const a = (o.facesDeg * Math.PI) / 180;
+    const [dx, dz] = [x - o.x, z - o.z];
+    const px = dx * Math.cos(a) + dz * Math.sin(a);
+    const pz = dz * Math.cos(a) - dx * Math.sin(a);
+    return px > o.plot[0] - m && px < o.plot[1] + m && pz > o.plot[2] - m && pz < o.plot[3] + m;
+  }));
+}

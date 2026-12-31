@@ -248,11 +248,15 @@ function bush(): THREE.BufferGeometry {
  * Trees around the jet, placed entirely on the graphics card: each instance finds its own spot on a world-fixed
  * grid, reads the ground height and only grows where the satellite picture shows forest.
  */
+const MOST_PARKS = 8;
+
 export class Forest {
   public readonly mesh = new THREE.Group();
   private readonly far: THREE.Mesh;
   private readonly near: THREE.Mesh;
   private readonly scrub: THREE.Mesh;
+  /** Grounds of the monuments, as circles without trees. */
+  private readonly parks = { value: Array.from({ length: MOST_PARKS }, () => new THREE.Vector3()) };
   private readonly scrubCenter = { value: new THREE.Vector2() };
   private readonly shapes: Record<'conifer' | 'broadleaf', [far: THREE.InstancedBufferGeometry, near: THREE.InstancedBufferGeometry]>;
   private readonly center = { value: new THREE.Vector2() };
@@ -289,6 +293,11 @@ export class Forest {
     this.mesh.add(this.far, this.near, this.scrub);
   }
 
+  /** Circles without trees, for as long as this map lasts. */
+  public keepClear(parks: Array<{ x: number; z: number; r: number }>): void {
+    this.parks.value.forEach((v, i) => (parks[i] ? v.set(parks[i].x, parks[i].z, parks[i].r) : v.set(0, 0, 0)));
+  }
+
   private material(terrain: TerrainUniforms, kind: Kind): THREE.MeshLambertMaterial {
     const near = kind !== 'far';
     const scrub = kind === 'scrub';
@@ -310,6 +319,7 @@ export class Forest {
         tLand: terrain.tLand,
         tLandNormal: terrain.tLandNormal,
         uClear: terrain.uClear,
+        uPark: this.parks,
         uClearBase: terrain.uClearBase,
         uClearDir: terrain.uClearDir,
       });
@@ -327,6 +337,7 @@ export class Forest {
           uniform sampler2D tLand;
           uniform sampler2D tLandNormal;
           uniform vec3 uClear[${MAX_CLEARINGS}];
+          uniform vec3 uPark[${MOST_PARKS}];
           uniform vec4 uClearBase[${MAX_BASES}];
           uniform vec2 uClearDir[${MAX_BASES}];
           varying vec3 vLeaf;
@@ -350,6 +361,7 @@ export class Forest {
           float woods = forestMask(land, uBiome == 2 ? 0.095 : 0.05);
           float grow = ${scrub ? SCRUB_GROW : `step(0.12, woods) * step(r3, woods * 0.95) * ${near ? 'step(reach, 0.98)' : '(1.0 - smoothstep(0.72, 1.0, reach + r1 * 0.12)) * step(' + ((NEAR_CELLS / 2) * 0.98).toFixed(2) + ', length(cell - uNearCenter))'}`};
           for (int i = 0; i < ${MAX_CLEARINGS}; i++) if (distance(at, uClear[i].xy) < uClear[i].z) grow = 0.0;
+          for (int i = 0; i < ${MOST_PARKS}; i++) if (distance(at, uPark[i].xy) < uPark[i].z) grow = 0.0;
           for (int i = 0; i < ${MAX_BASES}; i++) {
             vec2 d = at - uClearBase[i].xy, e = uClearDir[i];
             if (all(lessThan(abs(vec2(dot(d, e), d.y * e.x - d.x * e.y)), uClearBase[i].zw))) grow = 0.0;

@@ -233,7 +233,7 @@ export function prepareHeights(id: TheaterId, bytes: Uint8Array, waterLevelM: nu
   const heights = decodeHeights(bytes);
   sharpenHeights(heights, id === 'canyon');
   const layout = battleLayout(id, (x, z) => sampleHeights(heights, x, z), waterLevelM, otherSide);
-  levelGround(heights, layout);
+  levelGround(heights, layout, (x, z) => sampleHeights(heights, x, z), waterLevelM);
   return { heights, layout };
 }
 

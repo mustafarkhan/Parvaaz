@@ -5,7 +5,8 @@ import { hiddenUnderwater } from '../combat/WarForces';
 import { FlightState, StructureType, TheaterId, VectorEntity } from '../types/sim';
 import { FRONT_LINE } from '../data/southAsia';
 import { WAR_TOWNS } from '../data/warTowns';
-import { isSeaTheater, isWarTheater, type BattleLayout } from '../world/BattleLayout';
+import { MONUMENTS } from '../data/monuments';
+import { AIRPORT_CODES, isSeaTheater, isWarTheater, type BattleLayout } from '../world/BattleLayout';
 import { getRealTerrain } from '../world/RealTerrain';
 import { REAL_TERRAIN_SIZE_M } from '../world/TerrainGrid';
 import { sampleTheaterTerrainHeight, THEATERS } from '../world/TheaterWorld';
@@ -234,7 +235,7 @@ export class TheatreMap {
       ctx.fillRect(-1.6, -11.5, 3.2, 23);
       ctx.restore();
       taken.push([p.x - 11, p.y - 11, 22, 22]);
-      label(name, p.x + 3, p.y, col, 700, size + 1, true);
+      label(AIRPORT_CODES[name] ? `${name} (${AIRPORT_CODES[name]})` : name, p.x + 3, p.y, col, 700, size + 1, true);
     };
     /** A country beyond the edge of the map: an arrow towards it, at the place where it comes in. */
     const beyond = (from: { x: number; z: number }, to: { x: number; z: number }, name: string, col: string): void => {
@@ -330,6 +331,19 @@ export class TheatreMap {
       if (crowd && said.has(u.kind)) continue;
       if (crowd) said.add(u.kind);
       if (named && !opts.plan) label(u.typeLabel.replace(/ \(.*\)/, '').slice(0, 22), p.x, p.y, own ? '#bfe8ff' : u.objective ? '#ffd873' : '#ffc4c4', 500, size - 1);
+    }
+
+    // Sights that everyone knows, each with a small diamond.
+    for (const m of MONUMENTS[id] ?? []) {
+      const p = this.toMap(v, m.x, m.z);
+      ctx.fillStyle = '#ffe9b0';
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - 4);
+      ctx.lineTo(p.x + 3.4, p.y);
+      ctx.lineTo(p.x, p.y + 4);
+      ctx.lineTo(p.x - 3.4, p.y);
+      ctx.fill();
+      label(m.name, p.x - 1, p.y, 'rgba(255, 233, 176, 0.92)', 500, size - 2);
     }
 
     // Real towns, where there is room left. The great ones are written larger.

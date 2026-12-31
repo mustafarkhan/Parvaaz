@@ -1,5 +1,6 @@
 import { StructureType, TheaterId, WarSide, WarTheaterId } from '../types/sim';
 import { FRONT_LINE } from '../data/southAsia';
+import { atMonument, MONUMENTS } from '../data/monuments';
 import { BaseSite, findBaseSite, valleySite } from './BaseSite';
 import { WAR_TOWNS } from '../data/warTowns';
 import { REAL_TERRAIN_SAMPLES, REAL_TERRAIN_SIZE_M } from './TerrainGrid';
@@ -70,22 +71,27 @@ const REGIONS: Record<TheaterId, Region> = {
   // Tinian is the home island, Saipan the enemy's. The carrier keeps well out to the south-east.
   pacific: { home: [-20500, 17000], homeName: 'TINIAN BASE', enemy: [-9000, -13000], enemyName: 'SAIPAN FIELD', carrier: [12000, 27500], enemyDepthM: 23000 },
   // As India flies them. Pakistan starts from the other end.
-  poonch: { home: [24400, 26000], homeName: 'RAJOURI AIRFIELD', enemy: [-23300, -25600], enemyName: 'RAWALAKOT AIRPORT', carrier: null, enemyDepthM: 15000 },
-  sialkot: { home: [22300, -8570], homeName: 'JAMMU FIELD', enemy: [-22100, 8500], enemyName: 'SIALKOT FIELD', carrier: null, enemyDepthM: 15000 },
+  poonch: { home: [24600, 26900], homeName: 'RAJOURI AIRPORT', enemy: [-23300, -25600], enemyName: 'RAWALAKOT AIRPORT', carrier: null, enemyDepthM: 15000 },
+  sialkot: { home: [22300, -8570], homeName: 'JAMMU AIRPORT', enemy: [-22100, 8500], enemyName: 'SIALKOT AIRPORT', carrier: null, enemyDepthM: 15000 },
   thar: { home: [20000, 15000], homeName: 'RAMGARH FORWARD STRIP', enemy: [-24000, -21500], enemyName: 'GHOTKI FORWARD STRIP', carrier: null, enemyDepthM: 15000 },
   sircreek: { home: [25500, 8000], homeName: 'KORI CREEK FORWARD BASE', enemy: [-21000, -26500], enemyName: 'INDUS DELTA FORWARD BASE', carrier: [2000, 26000], enemyDepthM: 23000, otherStation: { at: [-21000, -2000], enemyDepthM: 35000 } },
   // Srinagar's own airfield, and Haveli across the Line of Control. That side is all ridges, so its strip lies in a valley chosen by hand.
   kashmir: { home: [28000, -1500], homeName: 'SRINAGAR AIR BASE', enemy: [-22100, 4500, 230], enemyName: 'HAVELI FORWARD STRIP', carrier: null, enemyDepthM: 15000 },
-  kargil: { home: [19000, 4000], homeName: 'KARGIL AIRFIELD', enemy: [-14000, -25500], enemyName: 'KHARMANG FORWARD STRIP', carrier: null, enemyDepthM: 15000 },
-  lahore: { home: [18700, -12200], homeName: 'AMRITSAR AIRFIELD', enemy: [-18600, 8700], enemyName: 'LAHORE AIRFIELD', carrier: null, enemyDepthM: 15000 },
+  kargil: { home: [19000, 4000], homeName: 'KARGIL AIRPORT', enemy: [-14000, -25500], enemyName: 'KHARMANG FORWARD STRIP', carrier: null, enemyDepthM: 15000 },
+  lahore: { home: [18700, -12200], homeName: 'AMRITSAR AIRPORT', enemy: [-18600, 8700], enemyName: 'LAHORE AIRPORT', carrier: null, enemyDepthM: 15000 },
   // Around the capitals and on the other side's coast the attacker has no land. It comes from its own country or its fleet.
   islamabad: { home: { afar: [88000, -14000], station: [31500, -10000] }, homeName: 'SRINAGAR AIR BASE', enemy: [-7500, 7000], enemyName: 'NUR KHAN AIR BASE', carrier: null, enemyDepthM: 15000 },
   delhi: { home: [20300, -9700], homeName: 'HINDON AIR BASE', enemy: { afar: [-88000, -60000], station: [-29500, -15000] }, enemyName: 'MUSHAF AIR BASE', carrier: null, enemyDepthM: 15000 },
-  mumbai: { home: [7200, -15400], homeName: 'SANTACRUZ AIRFIELD', enemy: { afar: [-90000, -60000], station: [-24000, 24000] }, enemyName: 'PAKISTAN FLEET', carrier: [-20000, -20000], enemyDepthM: 16000, otherStation: { at: [-24000, 24000], enemyDepthM: 25000 } },
+  mumbai: { home: [7200, -15400], homeName: 'SANTACRUZ AIRPORT', enemy: { afar: [-90000, -60000], station: [-24000, 24000] }, enemyName: 'PAKISTAN FLEET', carrier: [-20000, -20000], enemyDepthM: 16000, otherStation: { at: [-24000, 24000], enemyDepthM: 25000 } },
   // Mangla's own airfield below the great dam, and a strip across the Line of Control in the first hills.
-  jhelum: { home: [25500, -16500], homeName: 'NAUSHERA FORWARD STRIP', enemy: [-27000, 2500], enemyName: 'MANGLA AIRFIELD', carrier: null, enemyDepthM: 15000 },
-  sutlej: { home: [27500, 4000], homeName: 'SRI GANGANAGAR STRIP', enemy: [-28500, -7500], enemyName: 'BAHAWALNAGAR AIRFIELD', carrier: null, enemyDepthM: 15000 },
+  jhelum: { home: [25500, -16500], homeName: 'NAUSHERA FORWARD STRIP', enemy: [-28500, -3300], enemyName: 'MANGLA AIRPORT', carrier: null, enemyDepthM: 15000 },
+  sutlej: { home: [27500, 4000], homeName: 'SRI GANGANAGAR STRIP', enemy: [-28500, -7500], enemyName: 'BAHAWALNAGAR AIRPORT', carrier: null, enemyDepthM: 15000 },
   karachi: { home: { afar: [52000, 76000], station: [8000, 27500] }, homeName: 'INDIAN FLEET', enemy: [-16300, -10400], enemyName: 'MASROOR AIR BASE', carrier: [8000, 27500], enemyDepthM: 23000 },
+};
+/** Call signs of the real airports, as on any aviation chart (OurAirports, public domain). The forward strips are made up and have none. */
+export const AIRPORT_CODES: Record<string, string> = {
+  'SRINAGAR AIR BASE': 'VISR', 'JAMMU AIRPORT': 'VIJU', 'SIALKOT AIRPORT': 'OPST', 'RAWALAKOT AIRPORT': 'OPRT', 'RAJOURI AIRPORT': 'RJI', 'KARGIL AIRPORT': 'VI65', 'AMRITSAR AIRPORT': 'VIAR', 'LAHORE AIRPORT': 'OPLA',
+  'NUR KHAN AIR BASE': 'OPRN', 'HINDON AIR BASE': 'VIDX', 'MUSHAF AIR BASE': 'OPSR', 'SANTACRUZ AIRPORT': 'VABB', 'MANGLA AIRPORT': 'OPMA', 'BAHAWALNAGAR AIRPORT': 'OPBR', 'MASROOR AIR BASE': 'OPMR',
 };
 export const WAR_THEATERS: WarTheaterId[] = ['kargil', 'kashmir', 'poonch', 'islamabad', 'jhelum', 'sialkot', 'lahore', 'sutlej', 'delhi', 'thar', 'karachi', 'sircreek', 'mumbai'];
 /** Theatres with open sea, for ships and submarines. */
@@ -148,7 +154,7 @@ export function battleLayout(id: TheaterId, height: Height, waterLevelM: number,
   const distanceM = Math.hypot(dx, dz);
   return {
     home, homeBase, homeName: r.homeName, homeAfar: isAfar(r.home), carrier, enemyBase, enemyName: r.enemyName, enemyAfar: isAfar(r.enemy), enemyFrom, theater: id,
-    sites: (isAfar(r.enemy) ? [] : findSites(height, waterLevelM, enemyBase, isWarTheater(id) ? (x, z) => safelyOn(swapped ? 'india' : 'pakistan', id, x, z, 1000) : () => true)).map((s) => ({ ...s, town: townNear(id, s.x, s.z) })),
+    sites: (isAfar(r.enemy) ? [] : findSites(height, waterLevelM, enemyBase, isWarTheater(id) ? (x, z) => safelyOn(swapped ? 'india' : 'pakistan', id, x, z, 1000) && !atMonument(id, x, z, 900) : () => true)).map((s) => ({ ...s, town: townNear(id, s.x, s.z) })),
     axisDeg: ((Math.atan2(dx, -dz) / DEG) + 360) % 360, distanceM, frontM: distanceM - r.enemyDepthM,
     sea: isSeaTheater(id),
   };
@@ -202,8 +208,18 @@ function findSites(height: Height, waterLevelM: number, base: BaseSite, allowed:
   return found;
 }
 
-/** Levels the measured ground under both air bases and every target, so buildings stand on it and jets can taxi. */
-export function levelGround(heights: Float32Array, layout: BattleLayout): void {
+/** Levels the measured ground under both air bases, every target and the monuments, so buildings stand on it and jets can taxi. */
+export function levelGround(heights: Float32Array, layout: BattleLayout, height: Height, waterLevelM: number): void {
+  for (const m of MONUMENTS[layout.theater] ?? []) {
+    const a = m.facesDeg * DEG;
+    const [x0, x1, z0, z1] = m.plot;
+    const at = (px: number, pz: number): [number, number] => [m.x + px * Math.cos(a) - pz * Math.sin(a), m.z + px * Math.sin(a) + pz * Math.cos(a)];
+    const spots = [[(x0 + x1) / 2, (z0 + z1) / 2], [x0 - 30, z0 - 30], [x1 + 30, z0 - 30], [x0 - 30, z1 + 30], [x1 + 30, z1 + 30]].map(([px, pz]) => at(px, pz));
+    // On the waterfront the shore stays as it is.
+    const high = spots.map(([x, z]) => height(x, z));
+    if (Math.min(...high) < waterLevelM + 3) continue;
+    level(heights, ...spots[0], m.facesDeg, (x1 - x0) / 2 + 40, (z1 - z0) / 2 + 40, 160, high.reduce((sum, y) => sum + y, 0) / high.length);
+  }
   for (const b of [...(layout.homeAfar ? [] : [layout.homeBase]), ...(layout.enemyAfar ? [] : [layout.enemyBase])]) level(heights, b.x, b.z, b.headingDeg, BASE_PAD.halfX, BASE_PAD.halfZ, BASE_PAD.runOutM, b.groundM);
   for (const s of layout.sites) level(heights, s.x, s.z, 0, SITE_PAD.half, SITE_PAD.half, SITE_PAD.runOutM, s.groundM);
 }
