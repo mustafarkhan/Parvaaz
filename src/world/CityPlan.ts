@@ -14,7 +14,7 @@ export interface CityPlan {
 }
 
 /** The maps whose city has a plan of its own. */
-export const PLANNED: TheaterId[] = ['islamabad', 'lahore'];
+export const PLANNED: TheaterId[] = ['islamabad', 'lahore', 'delhi'];
 
 export function decodePlan(raw: ArrayBuffer): CityPlan {
   const [x, z, spanM, texels] = new Int32Array(raw, 0, 4);

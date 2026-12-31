@@ -530,7 +530,16 @@ export class Towns {
                 pane = mix(0.5 * inWall, pane, drawn);
               }
               paint = mix(paint, glass, pane * 0.95);
-              float home = door || shop ? 0.0 : mix(0.4, step(0.6, houseHash(vec3(id, floor(s * 977.0) + vWall.w))), drawn);
+              // Too far off to draw windows, lit and dark ones are seen in groups of a pixel or two. One even glow over the
+              // whole wall looks like a lamp.
+              float lit = step(0.6, houseHash(vec3(id, floor(s * 977.0) + vWall.w)));
+              if (drawn < 1.0 && uLamps > 0.0) {
+                float far = log2(max(px * 0.7, 1.0)), step0 = exp2(floor(far));
+                vec3 wall = vec3(0.0, 0.0, floor(s * 977.0) + vWall.w + 0.5);
+                float group = mix(houseHash(wall + vec3(floor(id / step0), 0.0)), houseHash(wall + vec3(floor(id / (step0 * 2.0)), 0.0)), fract(far));
+                lit = mix(0.8 * group * group, lit, drawn);
+              }
+              float home = door || shop ? 0.0 : lit;
               houseGlow = mix(vec3(0.115, 0.066, 0.024), vec3(0.09, 0.085, 0.066), step(0.75, fract(s * 31.0))) * pane * home * uLamps;
             } else if (vWall.w > 1.5) paint = vec3(0.2, 0.19, 0.17);
           }
