@@ -843,6 +843,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
             asphalt = mix(asphalt, vec3(0.3, 0.32, 0.35), fresh * 0.35 * (1.0 - road.w));
             // Yards and gardens between the houses.
             land = mix(land, mix(land, vec3(0.11, 0.105, 0.09), 0.5), road.w * 0.6 * (1.0 - fresh));
+            land = mix(land, vec3(0.078, 0.098, 0.036) * (0.75 + 0.5 * rockCol.r), parkAt * 0.75 * (1.0 - fresh) * (1.0 - shore));
             float on = road.x * (1.0 - 0.7 * smoothstep(12.0, 40.0, px1));
             land = mix(land, asphalt, on);
             land = mix(land, vec3(0.42), road.y * 0.7);

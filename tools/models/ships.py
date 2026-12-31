@@ -1,7 +1,7 @@
 """Warships and submarines of India and Pakistan. The waterline is at y = 0."""
 from kit import *
 
-NAMES = ['kalvari', 'hangor', 'khalid', 'arihant', 'nilgiri', 'milgem', 'talwar', 'jalashwa']
+NAMES = ['kalvari', 'hangor', 'khalid', 'arihant', 'aridhaman', 'nilgiri', 'milgem', 'talwar', 'jalashwa']
 GREY = {'colors': [(0.3, 0.34, 0.37)], 'dust': 0.0, 'ao': 5.0, 'wear': 0.08}
 IN_GREY = {'colors': [(0.33, 0.36, 0.38)], 'dust': 0.0, 'ao': 5.0, 'wear': 0.08}
 BLACK = {'colors': [(0.018, 0.02, 0.022)], 'dust': 0.0, 'ao': 3.0, 'wear': 0.0}
@@ -132,6 +132,12 @@ def khalid():
 def arihant():
     """Arihant class: 111.6 m long, 11 m wide, four large launch tubes in the hump behind the sail."""
     submarine(111.6, 11.0, 9.2, (0.27, 14.0, 6.4, 1.35, 1.0, 1.4), 'sail', hump=(0.33, 0.72, 1.9, 4), nose=0.75, deck=None, masts=5)
+    return BLACK
+
+
+def aridhaman():
+    """INS Aridhaman, the longer third boat of the Arihant class: 130 m long, 11 m wide, eight large launch tubes."""
+    submarine(130, 11.0, 9.2, (0.25, 14.5, 6.6, 1.4, 1.0, 1.4), 'sail', hump=(0.31, 0.79, 2.1, 8), nose=0.75, deck=None, masts=6)
     return BLACK
 
 

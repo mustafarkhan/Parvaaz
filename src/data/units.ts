@@ -72,6 +72,9 @@ export const UNITS: UnitName[] = [
   ...wing('pakistan', 'Mirage III', ['MIRAGE III'], ['NO. 7 BANDITS', 'MASROOR'], ['NO. 22 GHAZIS', 'MASROOR']),
   ...wing('pakistan', 'Mirage 5', ['MIRAGE 5'], ['NO. 25 EAGLES', 'RAFIQUI'], ['NO. 27 ZARRARS', 'RAFIQUI'], ['NO. 50 SAF SHIKAN', 'RAFIQUI']),
   ...wing('pakistan', 'Saab 2000 Erieye', ['ERIEYE'], ['NO. 3 ANGELS', 'MINHAS'], ['NO. 53 HAWKS', 'BHOLARI']),
+  ...wing('pakistan', 'Falcon DA-20', ['DA-20'], ['NO. 24 BLINDERS', 'MUSHAF']),
+  ...wing('pakistan', 'Y-8', ['Y-8'], ['NO. 4 KARAKORAM EAGLES', 'MASROOR']),
+  // No squadron has been named for the HAVA SOJ jammer, the KJ-500, the CH-4B or the Shahpar.
   ...wing('pakistan', 'Akinci', ['AKINCI'], ['NO. 65 KNIGHTS', 'MURID']),
   ...wing('pakistan', 'Bayraktar TB2', ['TB2'], ['NO. 64 SQUADRON', 'MURID']),
   ...wing('pakistan', 'Wing Loong II', ['WING LOONG'], ['NO. 63 HARRIERS', 'MIANWALI']),
@@ -85,7 +88,7 @@ export const UNITS: UnitName[] = [
   { side: 'pakistan', arm: 'navy', name: '18TH DESTROYER SQUADRON', uses: ['ZULFIQUAR'], with: 'Zulfiquar class frigates', base: 'KARACHI', fronts: SEA },
   { side: 'pakistan', arm: 'navy', name: '9TH AUXILIARY SQUADRON', uses: ['MOAWIN'], with: 'Fleet tankers Moawin and Nasr', base: 'KARACHI', fronts: SEA },
   { side: 'pakistan', arm: 'navy', name: '10TH PATROL SQUADRON', uses: ['AZMAT'], with: 'Azmat and Jurrat class missile boats', base: 'KARACHI', fronts: SEA },
-  { side: 'pakistan', arm: 'navy', name: 'SUBMARINE FORCE', uses: ['HANGOR', 'AGOSTA', 'KHALID SUB'], with: 'Hangor and Khalid class submarines', base: 'KARACHI', fronts: SEA },
+  { side: 'pakistan', arm: 'navy', name: 'SUBMARINE FORCE', uses: ['HANGOR', 'SHUSHUK', 'AGOSTA'], with: 'Hangor and Khalid class submarines', base: 'KARACHI', fronts: SEA },
 
   // Missiles
   { side: 'pakistan', arm: 'missile', name: 'ARMY ROCKET FORCE', uses: ['FATAH'], with: 'Fatah-II ballistic and Fatah-4 cruise missiles' },

@@ -11,6 +11,9 @@ import { getRealTerrain } from '../world/RealTerrain';
 import { REAL_TERRAIN_SIZE_M } from '../world/TerrainGrid';
 import { sampleTheaterTerrainHeight, THEATERS } from '../world/TheaterWorld';
 
+/** A unit's name without its brackets, cut after a whole word where it is long. */
+const shortLabel = (name: string): string => name.replace(/ \(.*\)/, '').replace(/^(.{8,23}\S)\s.*$/, (all, head: string) => (all.length > 24 ? head : all));
+
 /** A window onto the theatre, north up. */
 export interface MapView {
   x: number;
@@ -118,21 +121,25 @@ export class TheatreMap {
       const w = ctx.measureText(text).width;
       // Right of the symbol if there is room, else left of it.
       const spots = [[x + 9, y + px * 0.36], [x - 9 - w, y + px * 0.36], [x - w / 2, y - 9], [x - w / 2, y + 10 + px]].flatMap(([lx, ly]) => shifts.map((s) => [lx, ly + s]));
-      const fits = spots.some(([lx]) => lx - 2 > v.x && lx + w + 2 < v.x + v.w);
-      for (const [lx, ly] of spots) {
-        const box: [number, number, number, number] = [lx - 2, ly - px, w + 4, px + 3];
-        const inside = box[0] > v.x && box[0] + box[2] < v.x + v.w && box[1] > v.y && box[1] + box[3] < v.y + v.h;
-        const clash = taken.some((t) => box[0] < t[0] + t[2] && t[0] < box[0] + box[2] && box[1] < t[1] + t[3] && t[1] < box[1] + box[3]);
-        if (always ? !inside && fits : !inside || clash) continue;
-        taken.push(box);
+      const boxOf = ([lx, ly]: number[]): [number, number, number, number] => [lx - 2, ly - px, w + 4, px + 3];
+      const inside = (b: number[]): boolean => b[0] > v.x && b[0] + b[2] < v.x + v.w && b[1] > v.y && b[1] + b[3] < v.y + v.h;
+      const clash = (b: number[]): boolean => taken.some((t) => b[0] < t[0] + t[2] && t[0] < b[0] + b[2] && b[1] < t[1] + t[3] && t[1] < b[1] + b[3]);
+      // A name that must be there takes the first place on the map if none is free.
+      const spot = spots.find((q) => inside(boxOf(q)) && !clash(boxOf(q))) ?? (always ? (spots.find((q) => inside(boxOf(q))) ?? spots[0]) : undefined);
+      if (spot) {
+        const [lx, ly] = spot;
+        taken.push(boxOf(spot));
         ctx.lineWidth = 3;
         ctx.strokeStyle = 'rgba(3, 9, 15, 0.82)';
         ctx.strokeText(text, lx, ly);
         ctx.fillStyle = col;
         ctx.fillText(text, lx, ly);
-        return;
       }
     };
+    /** Names are written after all symbols are drawn, so that none lands on another's symbol. */
+    const names: Array<() => void> = [];
+    const later = (...a: Parameters<typeof label>): void => void names.push(() => label(...a));
+    const AROUND = [0, -14, 14, -28, 28];
     ctx.save();
     ctx.shadowBlur = 0;
     ctx.textAlign = 'left';
@@ -235,7 +242,7 @@ export class TheatreMap {
       ctx.fillRect(-1.6, -11.5, 3.2, 23);
       ctx.restore();
       taken.push([p.x - 11, p.y - 11, 22, 22]);
-      label(AIRPORT_CODES[name] ? `${name} (${AIRPORT_CODES[name]})` : name, p.x + 3, p.y, col, 700, size + 1, true);
+      later(AIRPORT_CODES[name] ? `${name} (${AIRPORT_CODES[name]})` : name, p.x + 3, p.y, col, 700, size + 1, true, AROUND);
     };
     /** A country beyond the edge of the map: an arrow towards it, at the place where it comes in. */
     const beyond = (from: { x: number; z: number }, to: { x: number; z: number }, name: string, col: string): void => {
@@ -252,7 +259,7 @@ export class TheatreMap {
       ctx.fill();
       ctx.restore();
       taken.push([p.x - 11, p.y - 11, 22, 22]);
-      label(name, p.x + 3, p.y, col, 700, size + 1, true);
+      later(name, p.x + 3, p.y, col, 700, size + 1, true, AROUND);
     };
     if (!layout.homeAfar) base(layout.homeBase, layout.homeName, FRIEND);
     else if (!layout.carrier) beyond(layout.home, layout.homeBase, layout.homeName, FRIEND);
@@ -269,10 +276,10 @@ export class TheatreMap {
       ctx.fill();
       ctx.fillRect(p.x + 1, p.y - 8, 4, 5);
       taken.push([p.x - 12, p.y - 9, 24, 14]);
-      label('CARRIER', p.x + 4, p.y, FRIEND, 700, size + 1, true);
+      later('CARRIER', p.x + 4, p.y, FRIEND, 700, size + 1, true, AROUND);
     }
     const mid = { x: (home.x + foe.x) / 2, y: (home.y + foe.y) / 2 };
-    if (!layout.enemyAfar && (layout.carrier || !layout.homeAfar)) label(`${Math.round(layout.distanceM / 1000)} KM`, mid.x, mid.y, '#ffffff', 700, size + 2);
+    if (!layout.enemyAfar && (layout.carrier || !layout.homeAfar)) later(`${Math.round(layout.distanceM / 1000)} KM`, mid.x, mid.y, '#ffffff', 700, size + 2);
 
     const target = combat.strikes.target;
     for (const s of layout.sites) {
@@ -298,7 +305,8 @@ export class TheatreMap {
         ctx.fill();
       }
       if (unit?.objective) this.mark(ctx, p);
-      label(SITE_LABEL[s.type] ?? s.type.toUpperCase(), p.x, p.y, lost ? '#9fb0b8' : unit?.objective ? '#ffd873' : '#ffc4c4', 600, size - 0.5);
+      taken.push([p.x - 6, p.y - 6, 12, 12]);
+      later(SITE_LABEL[s.type] ?? s.type.toUpperCase(), p.x, p.y, lost ? '#9fb0b8' : unit?.objective ? '#ffd873' : '#ffc4c4', 600, size - 0.5);
     }
 
     const said = new Set<string>();
@@ -325,12 +333,13 @@ export class TheatreMap {
         ctx.stroke();
       } else this.plane(ctx, p.x, p.y, Math.atan2(u.velocity.x, -u.velocity.z), u.kind === 'awacs' ? 7 : 5.4);
       if (u.objective) this.mark(ctx, p);
+      taken.push([p.x - 4, p.y - 4, 8, 8]);
       const named = u.objective || u.isNaval || u.kind === 'sam' || u.kind === 'awacs' || u.kind === 'c2_radar' || u.kind === 'ballistic' || (!own && u.kind === 'fighter');
       // A column of ten tanks needs its name once.
       const crowd = u.kind === 'tank' || u.kind === 'ifv' || u.kind === 'truck' || u.kind === 'artillery' || u.kind === 'shorad';
       if (crowd && said.has(u.kind)) continue;
       if (crowd) said.add(u.kind);
-      if (named && !opts.plan) label(u.typeLabel.replace(/ \(.*\)/, '').slice(0, 22), p.x, p.y, own ? '#bfe8ff' : u.objective ? '#ffd873' : '#ffc4c4', 500, size - 1);
+      if (named && !opts.plan) later(shortLabel(u.typeLabel), p.x, p.y, own ? '#bfe8ff' : u.objective ? '#ffd873' : '#ffc4c4', 500, size - 1);
     }
 
     // Sights that everyone knows, each with a small diamond that no name covers.
@@ -345,6 +354,8 @@ export class TheatreMap {
       ctx.fill();
       taken.push([p.x - 3.4, p.y - 4, 6.8, 8]);
     }
+
+    names.forEach((write) => write());
 
     // The cities, larger and a little to the side where a base covers them, then the sights, then the smaller towns where there is room left.
     const towns = isWarTheater(id) ? WAR_TOWNS[id] : [];

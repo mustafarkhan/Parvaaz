@@ -1316,7 +1316,12 @@ export class TheaterWorld {
   private buildMonuments(id: TheaterId): void {
     const all = MONUMENTS[id] ?? [];
     for (const m of all) {
-      const thing = createModelInstance(`monuments/${m.model}`, undefined, (scene) => scene.traverse((o) => (o.userData.keepDetail = true)));
+      const thing = createModelInstance(`monuments/${m.model}`, undefined, (scene) => scene.traverse((o) => {
+        o.userData.keepDetail = true;
+        // Their lawns lie just above the ground, and have to win against it from far away.
+        const skin = (o as THREE.Mesh).material as THREE.Material | undefined;
+        if (skin) Object.assign(skin, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
+      }));
       thing.position.set(m.x, Math.max(this.currentTheater.waterLevelM, this.sampleHeight(m.x, m.z)), m.z);
       thing.rotation.y = -THREE.MathUtils.degToRad(m.facesDeg);
       this.landmarksGroup.add(thing);

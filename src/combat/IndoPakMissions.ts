@@ -88,7 +88,7 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     friendlyCapCount: 1,
     respawnWaves: false,
     initialGroundArmor: 8,
-    forces: { ifvs: 3, manpadTeams: 1, reconDrones: 1, friendlyArmor: 6, friendlyRockets: 2, friendlyHelos: 2, loyalWingmen: 2 },
+    forces: { friendlyJammers: 1, ifvs: 3, manpadTeams: 1, reconDrones: 1, friendlyArmor: 6, friendlyRockets: 2, friendlyHelos: 2, loyalWingmen: 2 },
     strikes: { cruise: 2, ballistic: 3 },
     goal: {
       text: 'Stop the tanks before the canal',
@@ -158,7 +158,7 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     hasIadsC2: true,
     friendlyCapCount: 1,
     respawnWaves: false,
-    forces: { flakGuns: 2, loyalWingmen: 2 },
+    forces: { friendlyJammers: 1, flakGuns: 2, loyalWingmen: 2 },
     strikes: { cruise: 3, ballistic: 2, longsam: 3, buster: 1 },
     enemyStrikes: [{ kind: 'cruise', atSec: 90, everySec: 110, count: 3 }],
     goal: {
@@ -363,7 +363,7 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     hasIadsC2: false,
     friendlyCapCount: 1,
     respawnWaves: false,
-    forces: { convoyTrucks: 7, ifvs: 3, manpadTeams: 1, flakGuns: 1, attackHelos: 1, friendlyHelos: 2, loyalWingmen: 2 },
+    forces: { jammingPlanes: 1, convoyTrucks: 7, ifvs: 3, manpadTeams: 1, flakGuns: 1, attackHelos: 1, friendlyHelos: 2, loyalWingmen: 2 },
     strikes: { cruise: 2, ballistic: 2 },
     goal: {
       text: 'Stop the supply column',
@@ -431,7 +431,7 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     hasIadsC2: true,
     friendlyCapCount: 1,
     respawnWaves: false,
-    forces: { flakGuns: 1, loyalWingmen: 2 },
+    forces: { friendlyJammers: 1, flakGuns: 1, loyalWingmen: 2 },
     strikes: { cruise: 3, ballistic: 1 },
     cyber: { points: 3 },
     goal: {
@@ -503,7 +503,7 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     hasIadsC2: false,
     friendlyCapCount: 1,
     respawnWaves: false,
-    forces: { ifvs: 2, flakGuns: 1, friendlyArmor: 6, friendlyHelos: 2, loyalWingmen: 2 },
+    forces: { friendlyJammers: 1, ifvs: 2, flakGuns: 1, friendlyArmor: 6, friendlyHelos: 2, loyalWingmen: 2 },
     strikes: { cruise: 2, ballistic: 2 },
     goal: {
       text: 'Break the first armoured brigade',
@@ -608,7 +608,7 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     hasEwJammer: true,
     friendlyCapCount: 1,
     respawnWaves: false,
-    forces: { flakGuns: 2, manpadTeams: 1, loyalWingmen: 2 },
+    forces: { jammingPlanes: 1, flakGuns: 2, manpadTeams: 1, loyalWingmen: 2 },
     strikes: { cruise: 3, ballistic: 1, longsam: 2 },
     cyber: { points: 3 },
     goal: {
@@ -679,7 +679,7 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     hasIadsC2: false,
     friendlyCapCount: 1,
     respawnWaves: false,
-    forces: { ifvs: 5, rocketLaunchers: 3, manpadTeams: 2, flakGuns: 2, attackHelos: 2, reconDrones: 1, friendlyArmor: 9, friendlyRockets: 4, friendlyHelos: 3, loyalWingmen: 2 },
+    forces: { friendlyJammers: 1, jammingPlanes: 1, ifvs: 5, rocketLaunchers: 3, manpadTeams: 2, flakGuns: 2, attackHelos: 2, reconDrones: 1, friendlyArmor: 9, friendlyRockets: 4, friendlyHelos: 3, loyalWingmen: 2 },
     strikes: { ballistic: 4, cruise: 2 },
     enemyStrikes: [{ kind: 'ballistic', atSec: 60, everySec: 110, count: 3, stage: 1, stop: 'ballistic' }],
     goal: {
@@ -784,7 +784,7 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     hasIadsC2: false,
     friendlyCapCount: 1,
     respawnWaves: false,
-    forces: { missileBoats: 3, seaDrones: 2, alliedShips: 3, loyalWingmen: 2 },
+    forces: { jammingPlanes: 1, missileBoats: 3, seaDrones: 2, alliedShips: 3, loyalWingmen: 2 },
     strikes: { antiship: 4, cruise: 1, longsam: 2 },
     goal: {
       text: 'Stop the missile boats',
@@ -849,7 +849,7 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     hasIadsC2: false,
     friendlyCapCount: 1,
     respawnWaves: false,
-    forces: { alliedShips: 3, loyalWingmen: 2 },
+    forces: { friendlyJammers: 1, alliedShips: 3, loyalWingmen: 2 },
     strikes: { torpedo: 6, subcruise: 4, antiship: 2 },
     enemyStrikes: [
       { kind: 'torpedo', atSec: 75, everySec: 120, count: 3 },
@@ -885,7 +885,7 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     hasIadsC2: false,
     friendlyCapCount: 1,
     respawnWaves: false,
-    forces: { missileBoats: 3, alliedShips: 3, loyalWingmen: 2 },
+    forces: { jammingPlanes: 1, missileBoats: 3, alliedShips: 3, loyalWingmen: 2 },
     strikes: { antiship: 5, torpedo: 2, longsam: 2, cruise: 1 },
     goal: {
       text: 'Sink the missile boats',
@@ -972,7 +972,7 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     hasIadsC2: false,
     friendlyCapCount: 1,
     respawnWaves: false,
-    forces: { flakGuns: 1, loyalWingmen: 2 },
+    forces: { jammingPlanes: 1, flakGuns: 1, loyalWingmen: 2 },
     strikes: { longsam: 4, cruise: 3, ballistic: 1 },
     cyber: { points: 3 },
     enemyStrikes: [{ kind: 'cruise', atSec: 60, everySec: 100, count: 3 }],
@@ -1021,7 +1021,7 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     hasIadsC2: false,
     friendlyCapCount: 1,
     respawnWaves: false,
-    forces: { ballisticLaunchers: 3, flakGuns: 2, manpadTeams: 1, loyalWingmen: 2 },
+    forces: { friendlyJammers: 1, ballisticLaunchers: 3, flakGuns: 2, manpadTeams: 1, loyalWingmen: 2 },
     strikes: { longsam: 6, cruise: 3, ballistic: 3 },
     enemyStrikes: [
       { kind: 'ballistic', atSec: 70, everySec: 90, count: 4, stop: 'ballistic' },
@@ -1113,7 +1113,7 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     hasIadsC2: true,
     friendlyCapCount: 1,
     respawnWaves: false,
-    forces: { flakGuns: 1, loyalWingmen: 2 },
+    forces: { friendlyJammers: 1, flakGuns: 1, loyalWingmen: 2 },
     strikes: { cruise: 2, buster: 2, longsam: 2 },
     cyber: { points: 5, sabotage: ['power', 'command'] },
     goal: {
@@ -1251,7 +1251,7 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     hostileAwacs: true,
     friendlyCapCount: 1,
     respawnWaves: false,
-    forces: { loyalWingmen: 2, alliedShips: 2 },
+    forces: { friendlyJammers: 1, loyalWingmen: 2, alliedShips: 2 },
     strikes: { asat: 2, antiship: 3, cruise: 3, ballistic: 2, longsam: 3, buster: 1 },
     cyber: { points: 5, sabotage: ['command', 'uplink'] },
     goal: {

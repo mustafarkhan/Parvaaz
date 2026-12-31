@@ -99,7 +99,7 @@ export function flownBy(side: BlocId, id: AircraftId): NationId[] {
 }
 
 /** Units whose name gives the country away without naming it. */
-const BY_TYPE: Array<[RegExp, NationId]> = [[/E-767/, 'japan'], [/PREDATOR ISR/, 'uae'], [/PHALCON|HERON|MKI/, 'india'], [/ERIEYE/, 'pakistan']];
+const BY_TYPE: Array<[RegExp, NationId]> = [[/E-767/, 'japan'], [/PREDATOR ISR/, 'uae'], [/PHALCON|NETRA|HERON|DRISHTI|GLOBAL 5000|MKI/, 'india'], [/ERIEYE|KJ-500|HAVA SOJ|DA-20|SHAHPAR|YIHA/, 'pakistan']];
 
 /** The country a unit belongs to, from its label, and otherwise from its side. */
 export function nationOf(label: string, side: BlocId, id?: AircraftId): NationId {

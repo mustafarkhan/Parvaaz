@@ -217,14 +217,15 @@ export function levelGround(heights: Float32Array, layout: BattleLayout, height:
     const spots = [[(x0 + x1) / 2, (z0 + z1) / 2], [x0 - 30, z0 - 30], [x1 + 30, z0 - 30], [x0 - 30, z1 + 30], [x1 + 30, z1 + 30]].map(([px, pz]) => at(px, pz));
     // On the waterfront the shore stays as it is.
     const high = spots.map(([x, z]) => height(x, z));
-    if (Math.min(...high) < waterLevelM + 3) continue;
+    if (m.quayM !== undefined) level(heights, ...spots[0], m.facesDeg, (x1 - x0) / 2 + 10, (z1 - z0) / 2 + 10, 120, waterLevelM + m.quayM, true);
+    if (m.quayM !== undefined || Math.min(...high) < waterLevelM + 3) continue;
     level(heights, ...spots[0], m.facesDeg, (x1 - x0) / 2 + 40, (z1 - z0) / 2 + 40, 160, high.reduce((sum, y) => sum + y, 0) / high.length);
   }
   for (const b of [...(layout.homeAfar ? [] : [layout.homeBase]), ...(layout.enemyAfar ? [] : [layout.enemyBase])]) level(heights, b.x, b.z, b.headingDeg, BASE_PAD.halfX, BASE_PAD.halfZ, BASE_PAD.runOutM, b.groundM);
   for (const s of layout.sites) level(heights, s.x, s.z, 0, SITE_PAD.half, SITE_PAD.half, SITE_PAD.runOutM, s.groundM);
 }
 
-function level(heights: Float32Array, cx: number, cz: number, headingDeg: number, halfX: number, halfZ: number, runOutM: number, groundM: number): void {
+function level(heights: Float32Array, cx: number, cz: number, headingDeg: number, halfX: number, halfZ: number, runOutM: number, groundM: number, cutOnly = false): void {
   const n = REAL_TERRAIN_SAMPLES;
   const step = REAL_TERRAIN_SIZE_M / n;
   const c = Math.cos(headingDeg * DEG);
@@ -238,6 +239,7 @@ function level(heights: Float32Array, cx: number, cz: number, headingDeg: number
       const out = Math.hypot(Math.max(0, Math.abs(dx * c + dz * s) - halfX), Math.max(0, Math.abs(dz * c - dx * s) - halfZ)) / runOutM;
       if (out >= 1) continue;
       const i = iz * n + ix;
+      if (cutOnly && heights[i] < groundM) continue;
       heights[i] = groundM + (heights[i] - groundM) * out * out * (3 - 2 * out);
     }
   }
