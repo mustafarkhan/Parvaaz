@@ -3,6 +3,7 @@ import { INDO_PAK_MISSIONS } from '../combat/IndoPakMissions';
 import { CAMPAIGN_INFO, CAMPAIGNS, DOMAIN_INFO, DOMAINS, FINALE_ID, FRONTS_FOR_FINALE, IndoPakWar, REFIT_SORTIES } from '../combat/IndoPakWar';
 import { Formation, FORMATION_KINDS, FormationKind, FORMATIONS } from '../data/formations';
 import { AIR_BASES, BORDER, DISPUTED, LAND, RIVERS } from '../data/southAsia';
+import { readable, squadronsAt, unitsOn } from '../data/units';
 import { WAR_PLACES, WarPlaceKind } from '../data/warPlaces';
 import { CampaignId, MissionScenario, WarDomain, WarSide, WarTheaterId } from '../types/sim';
 import { WAR_THEATERS } from '../world/BattleLayout';
@@ -34,6 +35,7 @@ const LAYERS = [
   ['places', '□ PORTS, RADARS, DAMS, POWER'],
   ['formations', '⊠ FORMATIONS'],
 ] as const;
+const TABS = ['fronts', 'formations', 'units'] as const;
 type Layer = (typeof LAYERS)[number][0];
 /** Something on the map that says more about itself under the cursor. */
 type Spot = { x: number; y: number; title: string; note: string; colour: string };
@@ -60,7 +62,7 @@ export class WarRoom {
   private hover: WarTheaterId | null = null;
   private asked = false;
   private readonly layers = new Set<Layer>(['bases', 'places']);
-  private tab: 'fronts' | 'formations' = 'fronts';
+  private tab: (typeof TABS)[number] = 'fronts';
   private things: Spot[] = [];
   private readonly canvas = el('war-map') as HTMLCanvasElement;
   private spots: Array<{ id: WarTheaterId; x: number; y: number; r: number }> = [];
@@ -78,7 +80,7 @@ export class WarRoom {
         return b;
       })
     );
-    for (const id of ['fronts', 'formations'] as const)
+    for (const id of TABS)
       el(`war-tab-${id}`).addEventListener('click', () => {
         this.tab = id;
         // Whoever looks through the formations wants to see where they are.
@@ -155,14 +157,14 @@ export class WarRoom {
         ? `${held} OF 5 FRONTS HELD. THE LAST BATTLE IS OPEN.`
         : `${held} OF 5 FRONTS HELD. THE LAST BATTLE OPENS AT ${FRONTS_FOR_FINALE}.`;
     el('war-tally').textContent = `${r.sorties} ${r.sorties === 1 ? 'SORTIE' : 'SORTIES'} FLOWN${r.setbacks ? `. AFTER YOUR LAST DEFEAT THE ENEMY SENDS ${r.setbacks} MORE ${r.setbacks === 1 ? 'FIGHTER' : 'FIGHTERS'}` : ''}`;
-    for (const id of ['fronts', 'formations'] as const) el(`war-tab-${id}`).classList.toggle('active', id === this.tab);
+    for (const id of TABS) el(`war-tab-${id}`).classList.toggle('active', id === this.tab);
     document.querySelectorAll<HTMLElement>('#war-layers .war-layer').forEach((b) => {
       const on = this.layers.has(b.dataset.layer as Layer);
       b.classList.toggle('active', on);
       b.setAttribute('aria-pressed', String(on));
     });
     el('war-domains').replaceChildren(
-      ...(this.tab === 'fronts' ? DOMAINS.map((d) => this.domainRow(d)) : [make('p', 'war-commit-note', war.hasWon(side, 'corps') ? 'One formation fights along on every sortie.' : `One formation fights along on every sortie. After a defeat it rests for ${REFIT_SORTIES}.`), ...FORMATIONS.filter((f) => f.side === side).map((f) => this.formationRow(f))])
+      ...(this.tab === 'fronts' ? DOMAINS.map((d) => this.domainRow(d)) : this.tab === 'units' ? this.unitRows() : [make('p', 'war-commit-note', war.hasWon(side, 'corps') ? 'One formation fights along on every sortie.' : `One formation fights along on every sortie. After a defeat it rests for ${REFIT_SORTIES}.`), ...FORMATIONS.filter((f) => f.side === side).map((f) => this.formationRow(f))])
     );
     el('war-missions').replaceChildren(...CAMPAIGNS.flatMap((c) => [this.campaignRow(c), ...INDO_PAK_MISSIONS.filter((m) => m.campaign === c).map((m) => this.missionRow(m))]));
     this.draw();
@@ -195,6 +197,28 @@ export class WarRoom {
       this.refresh();
     });
     return row;
+  }
+
+  /** The regiments, squadrons and ships that both sides can send to the front of the picked mission. */
+  private unitRows(): HTMLElement[] {
+    const front = INDO_PAK_MISSIONS.find((m) => m.id === this.picked)?.theater as WarTheaterId;
+    const rows = [make('p', 'war-commit-note', `${FRONTS[front].name}. The units and their equipment are real. Which regiment stands on this front is the game's choice, and so is the tank of a Pakistani regiment.`)];
+    for (const side of [this.side, this.side === 'india' ? 'pakistan' : 'india'] as WarSide[])
+      for (const [arm, title] of [['armour', 'ARMOUR AND CAVALRY'], ['navy', 'NAVY'], ['missile', 'MISSILES'], ['air', 'AIR SQUADRONS']] as const) {
+        const units = unitsOn(side, front, arm);
+        if (!units.length) continue;
+        const row = make('div', 'war-units');
+        row.style.setProperty('--side', COLOUR[side]);
+        row.append(make('b', '', `${BLOCS[side].name}: ${title}`));
+        for (const kit of new Set(units.map((u) => u.with))) {
+          const line = make('small', '');
+          const names = units.filter((u) => u.with === kit).map((u) => readable(u.name) + (u.base ? ` (${readable(u.base)})` : ''));
+          line.append(make('em', '', kit), `: ${names.join(', ')}`);
+          row.append(line);
+        }
+        rows.push(row);
+      }
+    return rows;
   }
 
   /** Name and note of whatever lies under the cursor. */
@@ -334,7 +358,7 @@ export class WarRoom {
         ctx.lineTo(x + 3.6 * dpr, y + 3 * dpr);
         ctx.lineTo(x - 3.6 * dpr, y + 3 * dpr);
         ctx.fill();
-        mark(x, y, b.name.toUpperCase(), 'Air base', b.side, '');
+        mark(x, y, b.name.toUpperCase(), ['Air base', ...squadronsAt(b.side, b.name.toUpperCase()).map((u) => `${readable(u.name)}, ${u.with}`)].join('. '), b.side, '');
       }
     if (this.layers.has('places'))
       for (const p of WAR_PLACES) {

@@ -4,6 +4,7 @@ import type { StrikeCamera } from '../camera/StrikeCamera';
 import { kmText, ProfilePlot, speedMps } from './ProfilePlot';
 import { hiddenUnderwater } from '../combat/WarForces';
 import { STRIKE_IDS, STRIKES } from '../combat/StrikeCommand';
+import { unitName } from '../data/units';
 import type { BattleLayout } from '../world/BattleLayout';
 import { MapView, TheatreMap } from './TheatreMap';
 import { BaseOps } from '../combat/BaseOps';
@@ -1010,6 +1011,7 @@ export class HudRenderer {
           ctx.strokeStyle = baseCol;
           ctx.strokeRect(p.x - s, p.y - s, s * 2, s * 2);
           ctx.fillStyle = baseCol;
+          const unit = unitName(v.faction === 'hostile' ? combat.enemy : combat.side, this.theatre?.id, v.typeLabel, v.id);
           const ncwBadge = v.ewJammingActive
             ? ' [EW JAM // HOJ]'
             : v.jammedByPlayer
@@ -1021,7 +1023,7 @@ export class HudRenderer {
                   : v.awacsPriorityTarget
                     ? ' [AWACS ORDER]'
                     : '';
-          label(p.x, p.y, 17, [v.typeLabel, `${distLabel}${ncwBadge}`], true);
+          label(p.x, p.y, 17, unit ? [v.typeLabel, unit, `${distLabel}${ncwBadge}`] : [v.typeLabel, `${distLabel}${ncwBadge}`], true);
         } else if (distM < 26000) {
           const shortTag = v.ewJammingActive
             ? 'EW JAM'

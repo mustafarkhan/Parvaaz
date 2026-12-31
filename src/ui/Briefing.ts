@@ -3,6 +3,7 @@ import { SHOW_MODES, type ShowMode } from '../camera/StrikeShow';
 import type { TacticalDirector } from '../combat/TacticalDirector';
 import { MissionBriefing, MissionScenario, NuclearLevel, WarForceCounts } from '../types/sim';
 import { Formation, FORMATION_KINDS, formationsOn } from '../data/formations';
+import { readable, unitsOn } from '../data/units';
 import { isSeaTheater, isWarTheater, type BattleLayout } from '../world/BattleLayout';
 import { WAR_SIDES } from '../combat/Blocs';
 
@@ -67,10 +68,13 @@ export function formationLine(m: MissionScenario, combat: Pick<TacticalDirector,
   const name = (f: Formation): string => `${f.name} (${f.parts})`;
   const foe = formationsOn(enemy, front).map(name);
   const ours = formationsOn(own, front).map((f) => f.name);
+  // A few names of each arm. The war room has them all.
+  const foeUnits = (isSeaTheater(front) ? (['navy', 'armour'] as const) : (['armour'] as const)).flatMap((arm) => unitsOn(enemy, front, arm).filter((_, i) => i % 2 === 0).slice(0, 3)).map((u) => `${readable(u.name)} (${u.with})`);
   const idle = committed && FORMATION_KINDS[committed.kind].land && isSeaTheater(front);
   return [
     foe.length ? `Facing you: ${foe.join('; ')}.` : '',
     ours.length ? `On your side: ${ours.join(', ')}.` : '',
+    foeUnits.length ? `Units reported: ${foeUnits.join(', ')}.` : '',
     committed ? (idle ? `${committed.name} cannot help at sea.` : `${committed.name} is committed: ${FORMATION_KINDS[committed.kind].effect.toLowerCase()}.`) : 'No formation is committed. Choose one in the war room.',
   ]
     .filter(Boolean)

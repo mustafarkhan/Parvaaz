@@ -112,7 +112,6 @@ parts merged.
 | `units/borei.glb` | [Borei-Class Submarine](https://sketchfab.com/3d-models/borei-class-submarine-80a428b3d5024006b509ef1bcf013bd4) | [Anonuser383583934](https://sketchfab.com/TnTmachine2011) |
 | `units/columbia.glb` | [Columbia-class Submarine (SSBN-826)](https://sketchfab.com/3d-models/columbia-class-submarine-ssbn-826-c20eba8d112a4260b076036012fda80a) | [Anonuser383583934](https://sketchfab.com/TnTmachine2011) |
 | `units/washington.glb` | [SSBN 598 George Washington](https://sketchfab.com/3d-models/ssbn-598-george-washington-ea9853857fbe4ccfb2d5c0786ae51130) | [Jeyhun1985](https://sketchfab.com/Jeyhun1985) |
-| `units/hq19.glb` | [hq 19 air defence system](https://sketchfab.com/3d-models/hq-19-air-defence-system-a1e765bed9814e7cafda462e9dfd8c68) | [Chenzoss](https://sketchfab.com/Chenzoss) |
 | `units/arrow3.glb` | [Israels Arrow-3 Missile Defense System](https://sketchfab.com/3d-models/israels-arrow-3-missile-defense-system-8da85bde4ad34980befc9f8dbd148b08) | [Chenzoss](https://sketchfab.com/Chenzoss) |
 | `j-15.glb` | [PLA Navy Shenyang J-15](https://sketchfab.com/3d-models/pla-navy-shenyang-j-15-f2bf5c1e2e654ee6819b696b6095a552) | [42manako](https://sketchfab.com/42manako) |
 | `mirage-2000.glb` | [Mirage 2000-5F with SAMP type 25](https://sketchfab.com/3d-models/mirage-2000-5f-with-samp-type-25-02586a14267a4ddb9bf3e16cb5a7239c) | [Jeyhun1985](https://sketchfab.com/Jeyhun1985) |
@@ -436,3 +435,18 @@ Town names in `src/data/warTowns.ts` come from the same release and are made by 
 
 `public/earth/` is cut by `tools/bake/bake_earth.py` from NASA's
 [Blue Marble Next Generation](https://visibleearth.nasa.gov/collection/1484/blue-marble) (R. Stöckli, NASA Earth Observatory), public domain.
+
+## Built for this game: Indian and Pakistani equipment
+
+These files are our own work, made from nothing but code in `tools/models` (`python tools/models/build.py`, with Blender's `bpy`). No downloaded model is in them. Sizes and shapes follow published dimensions and public photographs (Wikipedia, Wikimedia Commons, Quwa, Press Information Bureau of India, ISPR).
+
+- Launchers: `pinaka`, `akash`, `mrsam`, `brahmos_tel`, `pralay`, `prithvi`, `agni_p`, `agni_1`, `shaurya`, `spyder`, `smerch`, `hq19`, `hq16`, `a100`, `nasr`, `babur_tel`, `fatah4`, `shaheen1`, `ghaznavi`, `abdali`, `shaheen3`
+- Vehicles and guns: `haider`, `arjun`, `k9`, `tunguska`, `talha`, `t72m1`, `t80ud`, `gdf`
+- Ships and submarines: `nilgiri`, `milgem`, `talwar`, `jalashwa`, `kalvari`, `hangor`, `khalid`, `arihant`
+- Aircraft: `heron_mq1` (Heron), `akinci_reaper` (Akinci), `erieye_awacs` (Saab 2000 Erieye), `netra_awacs` (Netra), `prachand_tiger` (Prachand), `dhruv_mi8` (Dhruv), `cobra_tiger` (AH-1F), `chinook_mi8` (CH-47)
+
+The second word in an aircraft's file name tells the game that it flies. `ababeel` has no published photograph from close by and shares the Shaheen-III's launcher.
+
+## Units
+
+`src/data/units.ts` names regiments, squadrons and ships from the public lists on Wikipedia: Indian Army Armoured Corps, Pakistan Army Armoured Corps, List of Indian Air Force squadrons, List of Pakistan Air Force squadrons, and the articles on both navies. Which regiment stands on which front, and which tank a Pakistani regiment drives, is made up for the game.
