@@ -16,6 +16,8 @@ npm test           # engine, combat and damage checks
 npm run engagements # how each kind of fight turns out at every difficulty level
 ```
 
+On Windows, use Command Prompt: PowerShell can block `npm`. To play, `npm run build` and then `npm run preview` is smoother than `npm run dev`. The first build takes a few minutes, because it packs every model.
+
 ## Features
 
 - **30 playable aircraft**: F-22A, F-35A, F-15EX, F-16V, F/A-18F, A-10C, B-1B, B-2A, J-20A, J-35, J-15, J-10C, JF-17C Block III,
