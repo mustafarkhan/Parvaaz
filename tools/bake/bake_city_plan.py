@@ -3,7 +3,7 @@
 Usage: python3 tools/bake/bake_city_plan.py <theatre>      (after city_sources.py; needs numpy, shapely, pyarrow, opencv)
 
 The plan is a square of 4096 x 4096 texels of 4 m with four values each: street, roof, tree crowns, and ground (0 bare, half
-grass, full water), 4 bits a value, in a gzip file behind a header of four numbers (middle x, middle z, span in metres, texels).
+grass, 0.86 running water, full a lake), 4 bits a value, in a gzip file behind a header of four numbers (middle x, middle z, span in metres, texels).
 Inside the plan every house goes into the list, with its measured height, and one with wings is cut into rectangles. Outside it
 the largest ones do, as in bake_towns_overture.py, whose file format this shares. Within each half kilometre the bulkiest houses
 come first, so that the game can leave out the small ones far away, where the plan still shows their roofs.
@@ -27,6 +27,9 @@ KX, KZ = 111320 * math.cos(math.radians(la0)), 111132
 STREET = {"motorway": 12, "trunk": 10, "primary": 8, "secondary": 6.5, "tertiary": 5, "unclassified": 3.6, "residential": 3.4, "living_street": 2.6, "service": 2.6, "pedestrian": 3, "standard_gauge": 2.4, "footway": 1.2}
 ROADS = {"motorway": 11, "trunk": 8, "primary": 5.5, "secondary": 4.8, "tertiary": 4.2, "unclassified": 3.2, "residential": 3.2, "standard_gauge": 2.4, "narrow_gauge": 2.0, "broad_gauge": 2.6}
 GRASS = {"park", "grass", "pitch", "golf_course", "garden", "cemetery", "grave_yard", "recreation_ground", "playground", "fairway", "green", "tee", "meadow", "farmland", "greenfield", "zoo", "stadium", "track", "nature_reserve", "plant_nursery"}
+
+# Lawns that photos show around the landmarks and no map has: x, z, radius
+LAWNS = {"islamabad": [(-13230, -5290, 170), (-7760, -5480, 330), (-7640, -5780, 200)]}
 
 
 def layer(k):
@@ -67,25 +70,49 @@ floors, high = t["num_floors"].to_pylist(), t["height"].to_pylist()
 near = inside(houses)
 roof = blank()
 fill(roof, houses[near & (area > 14)])
-roof = half(roof)
 
+# Houses that nobody mapped, as in the old towns: where the height map shows them, blocks of 8 m
+heights = np.load(f"{SOURCES}/{name}/h.npy").astype(np.float32)
+HN = heights.shape[0]
+BLOCK = 4
+m = HN // BLOCK
+bare = 1 - np.minimum(1, cv2.resize(cv2.dilate(roof, np.ones((3, 3), np.uint8)), (HN, HN), interpolation=cv2.INTER_AREA).astype(np.float32) / 255)
+built = (heights > 3.2).astype(np.float32)
+c, w = layer("w")
+beds = [c[i].buffer(8) for i in np.nonzero(inside(c))[0] if w["class"][int(i)].as_py() == "canal" and c[i].geom_type == "LineString"]
+canal = shapely.union_all(beds) if beds else shapely.Polygon()
+shapely.prepare(canal)
 lines, r = layer("r")
 kinds, subs = r["class"].to_pylist(), r["subtype"].to_pylist()
 street = blank()
+shut = blank()
+fill(shut, [closed])
 for i in np.nonzero(inside(lines))[0]:
     w = STREET.get(kinds[i], 0)
     if w:
         # Through roads may cross such ground, its own lanes are left out
         way = lines[i].buffer(w, quad_segs=2, cap_style="flat")
+        if canal.intersects(way) and way.intersection(canal).area > 4 * w * 13 and way.intersection(canal).area > 0.1 * way.area:
+            way = way.difference(canal)  # it runs along the canal and not over it
         fill(street, [way if w >= 5 else way.difference(closed)] if closed.intersects(way) else [way])
+bare *= 1 - cv2.resize(street, (HN, HN), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+bare[cv2.resize(shut, (HN, HN), interpolation=cv2.INTER_NEAREST) > 0] = 0
+unmapped = (built * bare).reshape(m, BLOCK, m, BLOCK).mean((1, 3)) > 0.62
+for k, i in zip(*np.nonzero(unmapped)):
+    c = FINE // m
+    roof[k * c:k * c + c, i * c:i * c + c] = 255
+print(int(unmapped.sum()), "blocks of houses that nobody mapped")
+roof = half(roof)
 street = half(street) * (1 - roof)
 
-water = blank()
+water, flowing = blank(), blank()
 g, w = layer("w")
 for i in np.nonzero(inside(g))[0]:
     kind = w["class"][int(i)].as_py()
-    fill(water, [g[i] if g[i].geom_type in ("Polygon", "MultiPolygon") else g[i].buffer({"river": 9, "canal": 5, "stream": 3}.get(kind, 1.5))])
-water = half(water) * (1 - street)
+    on = flowing if kind in ("river", "canal", "stream", "drain", "ditch") else water
+    fill(on, [g[i] if g[i].geom_type in ("Polygon", "MultiPolygon") else g[i].buffer({"river": 7, "canal": 7, "stream": 2.5}.get(kind, 1.5))])
+flowing = half(flowing) * (1 - street)
+water = np.maximum(half(water) * (1 - street), flowing)
 
 grass = blank()
 for k in "ul":
@@ -100,12 +127,19 @@ x0, z0 = (CX - SPAN / 2 + HALF) * s, (CZ - SPAN / 2 + HALF) * s
 photo = cv2.warpAffine(photo, np.float32([[N / (SPAN * s), 0, -x0 * N / (SPAN * s)], [0, N / (SPAN * s), -z0 * N / (SPAN * s)]]), (N, N), flags=cv2.INTER_CUBIC)
 leafy = np.clip((photo[..., 1] - photo[..., 0]) / 22 + 0.35, 0, 1)
 grass = np.maximum(grass * 0.9, leafy * 0.8)
+for x, z, r in LAWNS.get(name, []):
+    spot = cv2.circle(np.zeros((N, N), np.float32), (int((x - CX + SPAN / 2) / SPAN * N), int((z - CZ + SPAN / 2) / SPAN * N)), int(r / SPAN * N), 0.85, -1)
+    grass = np.maximum(grass, cv2.GaussianBlur(spot, (0, 0), 8))
 
 # Tree crowns, from the canopy height map: a texel that is half trees has half their height
 tall = np.load(f"{SOURCES}/{name}/canopy.npy").astype(np.float32)
 crowns = np.clip((cv2.resize(tall, (N, N), interpolation=cv2.INTER_LINEAR) - 0.1) / 1.7, 0, 1) * (1 - roof) * (1 - 0.75 * street) * (1 - water)
+# Between trees that stand close there is grass
+near_trees = np.clip(cv2.GaussianBlur(crowns, (0, 0), 7) * 3.2, 0, 1)
+grass = np.maximum(grass, 0.85 * near_trees * cv2.GaussianBlur(1 - roof, (0, 0), 3))
+crowns *= 1 - 0.85 * cv2.resize(built, (N, N), interpolation=cv2.INTER_AREA)  # tall houses pass for trees there
 
-ground = np.where(water > 0.5, 1.0, np.maximum(0.5 * grass, water * 0.99))
+ground = np.where(water > 0.5, np.where(flowing > 0.5, 0.86, 1.0), np.maximum(0.5 * grass, water * 0.99))
 four = [np.round(np.clip(a, 0, 1) * 15).astype(np.uint16) for a in (street, roof, crowns, ground)]
 texels = four[0] << 12 | four[1] << 8 | four[2] << 4 | four[3]
 os.makedirs("public/towns", exist_ok=True)
@@ -114,10 +148,6 @@ with open(f"public/towns/{name}.plan", "wb") as f:
 print("plan", os.path.getsize(f"public/towns/{name}.plan") // 1024, "KB; streets, roofs, crowns:", *(round(float(a.mean()), 3) for a in (street, roof, crowns)))
 
 # ---- the houses
-heights = np.load(f"{SOURCES}/{name}/h.npy").astype(np.float32)
-HN = heights.shape[0]
-
-
 def measured(q):
     """How tall the building stands, from the upper part of what the height map shows over its outline."""
     x0, z0, x1, z1 = q.bounds
@@ -176,6 +206,20 @@ for i in city:
     for q in shapely.get_parts(houses[i]):
         for r, share in boxes(q):
             put(r, share, storeys)
+side = SPAN / m
+tall = np.percentile(heights.reshape(m, BLOCK, m, BLOCK).transpose(0, 2, 1, 3).reshape(m, m, -1), 70, axis=2)
+free = unmapped.copy()
+for k, i in zip(*np.nonzero(unmapped)):
+    if not free[k, i]:
+        continue
+    # Neighbours of about the same height become one row of houses
+    for a, b in ((3, 2), (2, 3), (2, 2), (3, 1), (1, 3), (2, 1), (1, 2), (1, 1)):
+        t = tall[k:k + a, i:i + b]
+        if t.shape == (a, b) and free[k:k + a, i:i + b].all() and t.max() - t.min() < 3.5:
+            break
+    free[k:k + a, i:i + b] = False
+    x, z = CX - SPAN / 2 + (i + b / 2) * side, CZ - SPAN / 2 + (k + a / 2) * side
+    put(shapely.box(x - b * side / 2, z - a * side / 2, x + b * side / 2, z + a * side / 2), 1, max(1, round(float(t.mean()) / 3.3)))
 inner = len(out)
 rest = np.nonzero(~near & (area > 30))[0]
 for i in rest[(-area[rest]).argsort()[:OUTSIDE]]:

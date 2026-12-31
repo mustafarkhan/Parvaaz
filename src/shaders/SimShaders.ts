@@ -857,10 +857,13 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
             // Roofs as the photo shows them, each quarter lighter or darker, for those too far off to stand as houses.
             vec2 plot = floor(tXZ / 13.0);
             float each = mix(0.5, crownHash(mod(plot, 4096.0)).x, 1.0 - smoothstep(4.0, 14.0, px1));
-            land = mix(land, mix(vec3(0.165, 0.152, 0.138), vec3(0.17, 0.115, 0.09), step(0.88, each)) * (0.6 + 0.8 * each) * clamp(0.55 + light * 2.6, 0.7, 1.3), plan.y * open);
+            land = mix(land, mix(vec3(0.165, 0.152, 0.138), vec3(0.17, 0.115, 0.09), step(0.88, each)) * (0.5 + each) * clamp(0.55 + light * 2.6, 0.7, 1.3), plan.y * open);
             land = mix(land, vec3(0.085, 0.083, 0.08) * (0.85 + 0.3 * rockCol.r) * (1.0 - 0.3 * uWet), plan.x * 0.92 * city * (1.0 - 0.5 * fresh) * (1.0 - mown));
-            land = mix(land, vec3(0.03, 0.045, 0.038), waterHere * (1.0 - fresh));
-            tRough = mix(tRough, 0.25, waterHere);
+            // Beyond the houses that stand, their walls and shadows are missing: the quarter would look too pale.
+            land *= 1.0 - 0.36 * smoothstep(20.0 * uDetail, 36.0 * uDetail, tDist) * open * (1.0 - woods) * (1.0 - lawnHere) * (1.0 - waterHere);
+            // Streams, canals and rivers carry mud, lakes are clear
+            land = mix(land, mix(vec3(0.045, 0.05, 0.03), vec3(0.03, 0.045, 0.038), smoothstep(0.9, 0.98, plan.w)), waterHere * (1.0 - fresh));
+            tRough = mix(tRough, mix(0.4, 0.25, smoothstep(0.9, 0.98, plan.w)), waterHere);
             lampGlow = vec3(0.075, 0.042, 0.013) * uLamps * (0.1 * plan.x + 0.16 * plan.y * step(0.5, each)) * city;
           }
           if (uRoads && px1 < 40.0 && mown < 0.5) {

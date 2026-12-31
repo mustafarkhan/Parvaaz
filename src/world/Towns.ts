@@ -25,16 +25,36 @@ const ROOF_CELLS = 256;
 const HALF = REAL_TERRAIN_SIZE_M / 2;
 /** Houses are drawn this far, and never more than this many at once. */
 const REACH_M = 8500;
-const MOST = 30000;
+const MOST = 48000;
 const CELL_M = 500;
 const CELLS = REAL_TERRAIN_SIZE_M / CELL_M;
-/** In a city with a plan every house is drawn this near. Farther away only the bulkier ones, and the plan shows the other roofs. */
-const ALL_HOUSES_M = 1300;
+/**
+ * In a city with a plan a house of so many cubic metres is drawn up to DETAIL * sqrt(bulk + 200) metres away. The plan shows the
+ * roofs of the others. In a dense quarter the detail falls until about MOST_IN_CITY houses are left around the camera.
+ */
+const DETAIL = 92;
+const MOST_IN_CITY = 12000;
+/** The list of houses is made anew after this many metres. */
+const STEP_M = 350;
 /** Chimneys, water tanks and stair rooms are only drawn on this many houses, the nearest ones. */
 const MOST_EXTRAS = 4000;
 /** The shadows of the houses are drawn over this much ground around the camera. */
 const SHADE_SPAN_M = 3600;
 const SHADE_PX = 3072;
+
+/** How many houses of a cell are bulky enough to be seen m metres away. The bulkiest come first in it. */
+function enough(sizes: Float32Array, cell: { from: number; to: number }, m: number, detail: number): number {
+  const least = (Math.max(0, m) / detail) ** 2 - 200;
+  let low = 0;
+  let high = cell.to - cell.from;
+  while (least > 0 && low < high) {
+    const at = (low + high) >> 1;
+    const i = (cell.from + at) * 4;
+    if (sizes[i] * sizes[i + 1] * sizes[i + 2] >= least) low = at + 1;
+    else high = at;
+  }
+  return high;
+}
 
 export function decodeTowns(raw: ArrayBuffer): TownMap {
   const v = new DataView(raw);
@@ -152,7 +172,8 @@ export function roadGrid(map: TownMap): Uint8Array<ArrayBuffer> {
 function houseGeometry(): THREE.InstancedBufferGeometry {
   const p: number[] = [];
   const part: number[] = [];
-  // Height: -1 is the foundation, 0 the eaves, 1 the ridge.
+  // Height: -1 is the foundation, 0 the eaves, 1 the ridge. Triangles run clockwise, because the shader mirrors the house
+  // where it turns it: only the outside is drawn.
   const face = (kind: number, side: number, ...v: number[][]): void => {
     for (const q of v.length === 4 ? [v[0], v[1], v[2], v[2], v[1], v[3]] : v) {
       p.push(...q);
@@ -165,11 +186,11 @@ function houseGeometry(): THREE.InstancedBufferGeometry {
     const b = [s * h, 0, -s * h];
     const c = [s * h, -1, s * h];
     const d = [s * h, 0, s * h];
-    face(0, 1, a, b, c, d);
+    face(0, 1, a, c, b, d);
     face(0, 0, [-s * h, -1, s * h], [-s * h, 0, s * h], [s * h, -1, s * h], [s * h, 0, s * h]);
     face(0, 0, [-s * h, 0, s * h], [0, 1, s * h], [s * h, 0, s * h]);
     const o = 0.56;
-    face(1, 1, [s * o, 0, -s * o], [0, 1, -s * o], [s * o, 0, s * o], [0, 1, s * o]);
+    face(1, 1, [s * o, 0, -s * o], [s * o, 0, s * o], [0, 1, -s * o], [0, 1, s * o]);
   }
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
@@ -186,7 +207,8 @@ function extrasGeometry(): THREE.InstancedBufferGeometry {
     const box = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
     const at = box.attributes.position;
     const n = box.attributes.normal;
-    for (let i = 0; i < at.count; i++) {
+    for (let k = 0; k < at.count; k++) {
+      const i = k - (k % 3) + [0, 2, 1][k % 3];
       // The underside is only worth drawing on the roof over the door.
       if (kind !== 4 && n.getY(i) < -0.5) continue;
       p.push(at.getX(i), at.getY(i) + 0.5, at.getZ(i));
@@ -228,7 +250,7 @@ class TownShade {
     this.geometry.setAttribute('aPlace', place);
     this.geometry.setAttribute('aSize', size);
     const mat = new THREE.ShaderMaterial({
-      uniforms: { uAt: this.uniforms.uTownShade, uSun: this.sun, uBiome },
+      uniforms: { uAt: this.uniforms.uTownShade, uSun: this.sun, uBiome, uDetail: planUniforms.uDetail },
       side: THREE.DoubleSide,
       depthTest: false,
       depthWrite: false,
@@ -241,6 +263,7 @@ class TownShade {
         attribute vec4 aSize;
         uniform vec3 uAt;
         uniform vec3 uSun;
+        uniform float uDetail;
         uniform int uBiome;
         ${HOUSE_SHAPE_GLSL}
         void main() {
@@ -251,6 +274,9 @@ class TownShade {
           vec2 away = vec2(d.x < 0.0 ? -1.0 : 1.0, d.y < 0.0 ? -1.0 : 1.0);
           vec2 q = position.xy * away * (aSize.xy * 0.5 + 0.4) + d * position.z;
           vec2 at = aPlace.xz + vec2(-sa * q.x + ca * q.y, ca * q.x + sa * q.y);
+          // A house too far away to be drawn has no shadow either
+          float lastM = uDetail * sqrt(aSize.x * aSize.y * aSize.z + 200.0);
+          at = mix(at, aPlace.xz, smoothstep(0.86 * lastM, lastM, distance(aPlace.xz, uAt.xy)));
           gl_Position = vec4((at - uAt.xy) / uAt.z * 2.0, 0.0, 1.0);
         }`,
       fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }',
@@ -299,7 +325,7 @@ export class Towns {
   private readonly seenPlace: THREE.InstancedBufferAttribute;
   private readonly seenSize: THREE.InstancedBufferAttribute;
   /** Where the houses of each cell stand in the list of near ones. */
-  private near: Array<{ from: number; to: number; box: THREE.Box3 }> = [];
+  private near: Array<{ from: number; to: number; x: number; z: number; box: THREE.Box3 }> = [];
   private readonly view = new THREE.Frustum();
   private readonly viewMatrix = new THREE.Matrix4();
   /** The town as it stood before the war, and the map it came from. */
@@ -308,6 +334,9 @@ export class Towns {
   private readonly last = new THREE.Vector2(Infinity, Infinity);
   private readonly biome: { value: number };
   private readonly eye = { value: new THREE.Vector2() };
+  /** What DETAIL is here and now, and where it is heading. */
+  private readonly detail = planUniforms.uDetail;
+  private detailNext = 1e6;
 
   constructor(shared: { uBiome: { value: number }; tLand: { value: THREE.Texture | null }; tLandNormal: { value: THREE.Texture | null } }) {
     this.biome = shared.uBiome;
@@ -324,7 +353,7 @@ export class Towns {
     }
     this.shade = new TownShade(this.nearPlace, this.nearSize, shared.uBiome);
     Object.assign(this.roads, this.shade.uniforms);
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, flatShading: true, side: THREE.DoubleSide, envMapIntensity: 0.6 });
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, flatShading: true, envMapIntensity: 0.6 });
     mat.customProgramCacheKey = () => 'town-houses';
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, land, planUniforms, { uDaylight: daylight, uBiome: shared.uBiome, tLandNormal: shared.tLandNormal, tLand: shared.tLand, uEyeXZ: this.eye });
@@ -346,6 +375,8 @@ export class Towns {
         `)
         .replace('#include <begin_vertex>', /* glsl */ `
           float seen = 1.0 - smoothstep(${(REACH_M * 0.86).toFixed(1)}, ${REACH_M.toFixed(1)}, distance(aPlace.xz, uEyeXZ));
+          float lastM = uDetail * sqrt(aSize.x * aSize.y * aSize.z + 200.0);
+          seen *= 1.0 - smoothstep(0.86 * lastM, lastM, distance(aPlace.xz, uEyeXZ));
           bool flatTop = flatRoof(aSize);
           float seed = fract(abs(aSize.w)), wallH = aSize.z * seen, rise = roofRise(aSize) * seen;
           vec3 q;
@@ -554,7 +585,7 @@ export class Towns {
         const s = Math.sin((b.headingDeg * Math.PI) / 180);
         const [dx, dz] = [x - b.x, z - b.z];
         return Math.abs(dx * c + dz * s) < BASE_PAD.halfX + 60 && Math.abs(dz * c - dx * s) < 1900;
-      }) || atMonument(layout.theater, x, z, 35) || layout.sites.some((t) => Math.hypot(t.x - x, t.z - z) < 230);
+      }) || atMonument(layout.theater, x, z, map.plan ? 4 : 35, true) || layout.sites.some((t) => Math.hypot(t.x - x, t.z - z) < 230);
     const groups = new Map<number, number[]>();
     for (let i = 0; i < map.count; i++) {
       const x = map.houses[i * F];
@@ -588,13 +619,32 @@ export class Towns {
   public show(camera: THREE.PerspectiveCamera): void {
     if (!this.mesh.visible) return;
     this.view.setFromProjectionMatrix(this.viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    this.detail.value += (this.detailNext - this.detail.value) * 0.04;
+    const detail = this.detail.value;
+    const eye = camera.position;
+    const [place, size, seenPlace, seenSize] = [this.nearPlace, this.nearSize, this.seenPlace, this.seenSize].map((q) => q.array as Float32Array);
     let n = 0;
     let extras = 0;
     for (const c of this.near) {
       if (!this.view.intersectsBox(c.box)) continue;
-      (this.seenPlace.array as Float32Array).set((this.nearPlace.array as Float32Array).subarray(c.from * 4, c.to * 4), n * 4);
-      (this.seenSize.array as Float32Array).set((this.nearSize.array as Float32Array).subarray(c.from * 4, c.to * 4), n * 4);
-      n += c.to - c.from;
+      const [dx, dz] = [c.x - eye.x, c.z - eye.z];
+      const k = enough(size, c, Math.hypot(dx, dz) - CELL_M * 0.7, detail);
+      if (detail > 1e5) {
+        seenPlace.set(place.subarray(c.from * 4, c.to * 4), n * 4);
+        seenSize.set(size.subarray(c.from * 4, c.to * 4), n * 4);
+        n += k;
+      } else {
+        for (let i = c.from * 4; i < (c.from + k) * 4; i += 4) {
+          const m2 = (place[i] - eye.x) ** 2 + (place[i + 2] - eye.z) ** 2;
+          if (m2 > detail * detail * (size[i] * size[i + 1] * size[i + 2] + 200)) continue;
+          const to = n * 4;
+          for (let q = 0; q < 4; q++) {
+            seenPlace[to + q] = place[i + q];
+            seenSize[to + q] = size[i + q];
+          }
+          n++;
+        }
+      }
       if (c.from < MOST_EXTRAS) extras = n;
     }
     this.mesh.geometry.instanceCount = n;
@@ -611,26 +661,30 @@ export class Towns {
     this.mesh.visible = this.cells.length > 0 && eye.y - groundM < 9000;
     if (!this.mesh.visible) return;
     this.eye.value.set(eye.x, eye.z);
-    if (this.last.distanceTo(this.eye.value) < 350 && this.shadeSun.distanceToSquared(sun) < 1e-5) return;
+    if (this.last.distanceTo(this.eye.value) < STEP_M && this.shadeSun.distanceToSquared(sun) < 1e-5) return;
     this.shadeSun.copy(sun);
+    const jumped = !(this.last.distanceTo(this.eye.value) < 3 * STEP_M);
     this.last.copy(this.eye.value);
-    const far = (c: { x: number; z: number }): number => Math.hypot(c.x - eye.x, c.z - eye.z);
-    /** How bulky a house has to be, in cubic metres, to be drawn at this distance. */
-    const least = (m: number): number => (this.from?.plan && m > ALL_HOUSES_M ? 200 * ((m / ALL_HOUSES_M) ** 2 - 1) : 0);
+    const around = this.cells.map((c) => ({ c, m: Math.hypot(c.x - eye.x, c.z - eye.z) })).filter((q) => q.m < REACH_M + CELL_M * 0.7).sort((a, b) => a.m - b.m);
+    this.detailNext = 1e6;
+    if (this.from?.plan) {
+      let [low, high] = [20, DETAIL];
+      for (let k = 0; k < 7; k++) {
+        this.detailNext = k ? (low + high) / 2 : DETAIL;
+        let sum = 0;
+        for (const { c, m } of around) sum += enough(this.whole, c, m, this.detailNext);
+        if (sum > MOST_IN_CITY) high = this.detailNext;
+        else if (!k) break;
+        else low = this.detailNext;
+      }
+    }
+    if (jumped) this.detail.value = this.detailNext;
+    const detail = Math.max(this.detail.value, this.detailNext);
     let n = 0;
     this.near = [];
-    for (const c of this.cells.filter((q) => far(q) < REACH_M + CELL_M * 0.7).sort((a, b) => far(a) - far(b))) {
-      const small = least(far(c));
-      let k = Math.min(MOST - n, c.to - c.from);
-      if (small > 0) {
-        let low = 0;
-        while (low < k) {
-          const at = (low + k) >> 1;
-          const i = (c.from + at) * 4;
-          if (this.whole[i] * this.whole[i + 1] * this.whole[i + 2] >= small) low = at + 1;
-          else k = at;
-        }
-      }
+    for (const { c, m } of around) {
+      // Those that come into sight before the next list are in this one, and grow out of the ground as they come near
+      const k = Math.min(MOST - n, enough(this.whole, c, m - CELL_M * 0.7 - STEP_M, detail));
       (this.nearPlace.array as Float32Array).set(this.place.subarray(c.from * 4, (c.from + k) * 4), n * 4);
       (this.nearSize.array as Float32Array).set(this.size.subarray(c.from * 4, (c.from + k) * 4), n * 4);
       let low = Infinity;
@@ -641,7 +695,7 @@ export class Towns {
       }
       // A house reaches a little beyond the cell that its middle stands in, and its foundation below the ground.
       const half = CELL_M / 2 + 60;
-      if (k > 0) this.near.push({ from: n, to: n + k, box: new THREE.Box3(new THREE.Vector3(c.x - half, low - 8, c.z - half), new THREE.Vector3(c.x + half, high + 12, c.z + half)) });
+      if (k > 0) this.near.push({ from: n, to: n + k, x: c.x, z: c.z, box: new THREE.Box3(new THREE.Vector3(c.x - half, low - 8, c.z - half), new THREE.Vector3(c.x + half, high + 12, c.z + half)) });
       n += k;
     }
     this.nearPlace.needsUpdate = this.nearSize.needsUpdate = true;

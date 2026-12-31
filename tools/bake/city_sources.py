@@ -14,7 +14,7 @@ from south_asia_theatres import THEATRES
 SOURCES = os.environ.get("CITY_SOURCES", "/tmp/city")
 HALF, PLAN = 32000, 8192
 # Middle of each city's plan, metres east and south of the middle of its map
-CITIES = {"islamabad": (-11500, 1800)}
+CITIES = {"islamabad": (-11500, 1800), "lahore": (-23800, 5000)}
 LAYERS = {
     "b": ("theme=buildings/type=building", ["geometry", "num_floors", "height", "class", "subtype", "names"]),
     "r": ("theme=transportation/type=segment", ["geometry", "subtype", "class"]),

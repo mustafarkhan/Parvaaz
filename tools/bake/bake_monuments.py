@@ -17,6 +17,8 @@ PLACES = {
     'centaurus': ('islamabad', 'THE CENTAURUS', 'pakistan', 33.70789, 73.04987, 148),
     'badshahi_mosque': ('lahore', 'BADSHAHI MOSQUE', 'pakistan', 31.58809, 74.30995, 79),
     'minar_e_pakistan': ('lahore', 'MINAR-E-PAKISTAN', 'pakistan', 31.5925, 74.3095, 170),
+    'wazir_khan_mosque': ('lahore', 'WAZIR KHAN MOSQUE', 'pakistan', 31.58321, 74.32361, 90),
+    'jahangir_tomb': ('lahore', "JAHANGIR'S TOMB", 'pakistan', 31.62258, 74.30315, 270),
     'lahore_fort': ('lahore', 'LAHORE FORT', 'pakistan', 31.58853, 74.31262, 259),
     'wagah_gate': ('lahore', 'WAGAH-ATTARI GATE', 'both', 31.60463, 74.57309, 83),
     'golden_temple': ('lahore', 'GOLDEN TEMPLE', 'india', 31.61997, 74.87654, 306),
@@ -50,6 +52,8 @@ PLACES = {
 
 # Its straight part: houses keep clear of that, and not of the whole box around its bend.
 PLOTS = {'sea_link': [-28, 28, -300, 2250, 126]}
+# Only this part is cleared of mapped houses: the rest of the fort stands among its own.
+BARE = {'lahore_fort': [-32, 32, -16, 26]}
 # Height of the quay above the sea, for those on the waterfront. The ground behind is cut down to it.
 QUAYS = {'gateway_of_india': 4.5, 'taj_hotel': 4.5}
 
@@ -72,7 +76,7 @@ for model, (theatre, name, side, lat, lon, faces) in PLACES.items():
     la, lo, _ = THEATRES[theatre]
     x, z = (lon - lo) * 111320 * math.cos(math.radians(la)), (la - lat) * 111132
     x0, x1, z0, z1, top = bounds(model)
-    out.setdefault(theatre, []).append(f"    {{ model: '{model}', name: {json.dumps(name)}, side: '{side}', x: {x:.0f}, z: {z:.0f}, facesDeg: {faces}, plot: [{x0}, {x1}, {z0}, {z1}], topM: {top}{f', quayM: {QUAYS[model]}' if model in QUAYS else ''} }},")
+    out.setdefault(theatre, []).append(f"    {{ model: '{model}', name: {json.dumps(name)}, side: '{side}', x: {x:.0f}, z: {z:.0f}, facesDeg: {faces}, plot: [{x0}, {x1}, {z0}, {z1}], topM: {top}{f', quayM: {QUAYS[model]}' if model in QUAYS else ''}{f', bare: {BARE[model]}' if model in BARE else ''} }},")
 with open('src/data/monuments.ts', 'w') as g:
     g.write("""import type { TheaterId, WarSide } from '../types/sim';
 
@@ -94,6 +98,8 @@ export interface Monument {
   topM: number;
   /** On the waterfront: how high the quay is above the sea. */
   quayM?: number;
+  /** The part of the plot without mapped houses, if not all of it. */
+  bare?: [number, number, number, number];
 }
 
 export const MONUMENTS: Partial<Record<TheaterId, Monument[]>> = {
@@ -102,14 +108,15 @@ export const MONUMENTS: Partial<Record<TheaterId, Monument[]>> = {
         g.write(f"  {k}: [\n" + '\n'.join(v) + "\n  ],\n")
     g.write("""};
 
-/** Is this point on the grounds of a monument, or within so many metres of them? */
-export function atMonument(id: TheaterId | undefined, x: number, z: number, m = 0): boolean {
+/** Is this point on the grounds of a monument, or within so many metres of them? houses: asked for a mapped house, which may stand on some. */
+export function atMonument(id: TheaterId | undefined, x: number, z: number, m = 0, houses = false): boolean {
   return Boolean(id && MONUMENTS[id]?.some((o) => {
     const a = (o.facesDeg * Math.PI) / 180;
     const [dx, dz] = [x - o.x, z - o.z];
     const px = dx * Math.cos(a) + dz * Math.sin(a);
     const pz = dz * Math.cos(a) - dx * Math.sin(a);
-    return px > o.plot[0] - m && px < o.plot[1] + m && pz > o.plot[2] - m && pz < o.plot[3] + m;
+    const [x0, x1, z0, z1] = (houses && o.bare) || o.plot;
+    return px > x0 - m && px < x1 + m && pz > z0 - m && pz < z1 + m;
   }));
 }
 """)

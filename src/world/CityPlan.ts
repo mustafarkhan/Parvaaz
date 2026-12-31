@@ -14,7 +14,7 @@ export interface CityPlan {
 }
 
 /** The maps whose city has a plan of its own. */
-export const PLANNED: TheaterId[] = ['islamabad'];
+export const PLANNED: TheaterId[] = ['islamabad', 'lahore'];
 
 export function decodePlan(raw: ArrayBuffer): CityPlan {
   const [x, z, spanM, texels] = new Int32Array(raw, 0, 4);
@@ -29,8 +29,11 @@ export async function loadPlan(id: TheaterId): Promise<CityPlan | undefined> {
   return decodePlan(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 }
 
-/** Shared by the ground, the trees and the houses. z of uPlan is the width of the plan, 0 where there is none. */
-export const planUniforms = { tPlan: { value: null as THREE.Texture | null }, uPlan: { value: new THREE.Vector3() } };
+/**
+ * Shared by the ground, the trees and the houses. z of uPlan is the width of the plan, 0 where there is none.
+ * A house of so many cubic metres is drawn up to uDetail * sqrt(bulk + 200) metres away.
+ */
+export const planUniforms = { tPlan: { value: null as THREE.Texture | null }, uPlan: { value: new THREE.Vector3() }, uDetail: { value: 1e6 } };
 
 export function showPlan(plan: CityPlan | undefined): void {
   const { tPlan, uPlan } = planUniforms;
@@ -52,6 +55,7 @@ export function showPlan(plan: CityPlan | undefined): void {
 export const PLAN_GLSL = /* glsl */ `
   uniform sampler2D tPlan;
   uniform vec3 uPlan;
+  uniform float uDetail;
   vec2 planUv(vec2 p) { return uPlan.z > 0.0 ? (p - uPlan.xy) / uPlan.z + 0.5 : vec2(0.0); }
   float cityShare(vec2 uv) {
     vec2 q = abs(uv - 0.5);
