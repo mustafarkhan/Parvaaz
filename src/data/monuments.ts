@@ -16,6 +16,8 @@ export interface Monument {
   /** What it covers in its own axes: x from, x to, z from, z to. The front is towards -z. */
   plot: [number, number, number, number];
   topM: number;
+  /** On the waterfront: how high the quay is above the sea. */
+  quayM?: number;
 }
 
 export const MONUMENTS: Partial<Record<TheaterId, Monument[]>> = {
@@ -27,13 +29,13 @@ export const MONUMENTS: Partial<Record<TheaterId, Monument[]>> = {
   ],
   lahore: [
     { model: 'badshahi_mosque', name: "BADSHAHI MOSQUE", side: 'pakistan', x: -27501, z: 1324, facesDeg: 79, plot: [-93, 93, -114, 85], topM: 64 },
-    { model: 'minar_e_pakistan', name: "MINAR-E-PAKISTAN", side: 'pakistan', x: -27544, z: 833, facesDeg: 170, plot: [-46, 46, -47, 42], topM: 70 },
-    { model: 'lahore_fort', name: "LAHORE FORT", side: 'pakistan', x: -27248, z: 1275, facesDeg: 259, plot: [-170, 170, -13, 157], topM: 31 },
+    { model: 'minar_e_pakistan', name: "MINAR-E-PAKISTAN", side: 'pakistan', x: -27544, z: 833, facesDeg: 170, plot: [-148, 148, -148, 148], topM: 70 },
+    { model: 'lahore_fort', name: "LAHORE FORT", side: 'pakistan', x: -27248, z: 1275, facesDeg: 259, plot: [-175, 175, -13, 428], topM: 31 },
     { model: 'wagah_gate', name: "WAGAH-ATTARI GATE", side: 'both', x: -2551, z: -515, facesDeg: 83, plot: [-55, 78, -108, 108], topM: 110 },
     { model: 'golden_temple', name: "GOLDEN TEMPLE", side: 'india', x: 26220, z: -2219, facesDeg: 306, plot: [-83, 85, -145, 100], topM: 47 },
   ],
   karachi: [
-    { model: 'mazar_e_quaid', name: "MAZAR-E-QUAID", side: 'pakistan', x: -5985, z: -8375, facesDeg: 172, plot: [-72, 72, -175, 72], topM: 53 },
+    { model: 'mazar_e_quaid', name: "MAZAR-E-QUAID", side: 'pakistan', x: -5985, z: -8375, facesDeg: 172, plot: [-175, 175, -175, 175], topM: 53 },
     { model: 'habib_bank_plaza', name: "HABIB BANK PLAZA", side: 'pakistan', x: -9544, z: -5525, facesDeg: 160, plot: [-39, 39, -39, 39], topM: 112 },
     { model: 'teen_talwar', name: "TEEN TALWAR", side: 'pakistan', x: -6700, z: -3760, facesDeg: 160, plot: [-20, 20, -20, 20], topM: 26 },
   ],
@@ -62,19 +64,19 @@ export const MONUMENTS: Partial<Record<TheaterId, Monument[]>> = {
     { model: 'koteshwar_temple', name: "KOTESHWAR TEMPLE", side: 'india', x: 21197, z: -18639, facesDeg: 100, plot: [-23, 23, -37, 37], topM: 31 },
   ],
   delhi: [
-    { model: 'india_gate', name: "INDIA GATE", side: 'india', x: 7768, z: 786, facesDeg: 92, plot: [-58, 58, -161, 58], topM: 42 },
-    { model: 'red_fort', name: "RED FORT", side: 'india', x: 8671, z: -3990, facesDeg: 272, plot: [-258, 258, -39, 352], topM: 43 },
-    { model: 'qutub_minar', name: "QUTUB MINAR", side: 'india', x: 3464, z: 10622, facesDeg: 0, plot: [-53, 30, -83, 30], topM: 73 },
-    { model: 'lotus_temple', name: "LOTUS TEMPLE", side: 'india', x: 10614, z: 7406, facesDeg: 57, plot: [-62, 62, -62, 62], topM: 36 },
+    { model: 'india_gate', name: "INDIA GATE", side: 'india', x: 7768, z: 786, facesDeg: 92, plot: [-260, 260, -300, 300], topM: 42 },
+    { model: 'red_fort', name: "RED FORT", side: 'india', x: 8671, z: -3990, facesDeg: 272, plot: [-376, 376, -39, 492], topM: 43 },
+    { model: 'qutub_minar', name: "QUTUB MINAR", side: 'india', x: 3464, z: 10622, facesDeg: 0, plot: [-116, 116, -136, 96], topM: 73 },
+    { model: 'lotus_temple', name: "LOTUS TEMPLE", side: 'india', x: 10614, z: 7406, facesDeg: 57, plot: [-148, 148, -148, 148], topM: 36 },
     { model: 'rashtrapati_bhavan', name: "RASHTRAPATI BHAVAN", side: 'india', x: 4832, z: 613, facesDeg: 94, plot: [-112, 112, -112, 95], topM: 63 },
     { model: 'jama_masjid_delhi', name: "JAMA MASJID", side: 'india', x: 8148, z: -3411, facesDeg: 85, plot: [-56, 56, -82, 74], topM: 54 },
-    { model: 'humayuns_tomb', name: "HUMAYUN'S TOMB", side: 'india', x: 9835, z: 2968, facesDeg: 269, plot: [-65, 65, -65, 65], topM: 52 },
+    { model: 'humayuns_tomb', name: "HUMAYUN'S TOMB", side: 'india', x: 9835, z: 2968, facesDeg: 269, plot: [-156, 156, -156, 156], topM: 52 },
     { model: 'akshardham', name: "AKSHARDHAM", side: 'india', x: 12443, z: 830, facesDeg: 106, plot: [-75, 75, -65, 65], topM: 45 },
   ],
   mumbai: [
-    { model: 'gateway_of_india', name: "GATEWAY OF INDIA", side: 'india', x: 3639, z: 3116, facesDeg: 142, plot: [-60, 60, -34, 49], topM: 27 },
-    { model: 'taj_hotel', name: "TAJ MAHAL PALACE", side: 'india', x: 3489, z: 3125, facesDeg: 114, plot: [-119, 85, -42, 48], topM: 97 },
-    { model: 'sea_link', name: "BANDRA-WORLI SEA LINK", side: 'india', x: 1811, z: -9602, facesDeg: 13.3, plot: [-28, 28, -500, 2400], topM: 126 },
+    { model: 'gateway_of_india', name: "GATEWAY OF INDIA", side: 'india', x: 3639, z: 3116, facesDeg: 142, plot: [-125, 165, -56, 152], topM: 30, quayM: 4.5 },
+    { model: 'taj_hotel', name: "TAJ MAHAL PALACE", side: 'india', x: 3489, z: 3125, facesDeg: 114, plot: [-119, 85, -42, 48], topM: 97, quayM: 4.5 },
+    { model: 'sea_link', name: "BANDRA-WORLI SEA LINK", side: 'india', x: 1811, z: -9602, facesDeg: 13.3, plot: [-28, 28, -300, 2250], topM: 126 },
     { model: 'csmt', name: "CHHATRAPATI SHIVAJI TERMINUS", side: 'india', x: 3846, z: 1116, facesDeg: 264, plot: [-65, 65, -65, 118], topM: 67 },
   ],
 };

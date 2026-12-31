@@ -66,6 +66,11 @@ export async function loadTowns(id: TheaterId): Promise<void> {
 }
 
 
+/** What the grid says about how built-up a place is goes up to here less a little. This and more is a park. */
+const PARK = 255;
+/** Where nobody waters a lawn. */
+const DRY: TheaterId[] = ['thar', 'kargil', 'sircreek'];
+
 /**
  * Each cell of the grid remembers the straight line of the nearest road: its direction, how far it passes from the
  * middle of the cell, and its width. The ground shader draws the road from that with a sharp edge at any distance,
@@ -132,7 +137,7 @@ export function roadGrid(map: TownMap): Uint8Array<ArrayBuffer> {
       dense[z * b + x] = Math.max(dense[z * b + x], (roof(i, j) * (1 - p) + roof(i + 1, j) * p) * (1 - q) + (roof(i, j + 1) * (1 - p) + roof(i + 1, j + 1) * p) * q);
     }
   }
-  for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) out[(z * n + x) * 4 + 3] = Math.min(255, dense[(z >> 2) * b + (x >> 2)] * 255);
+  for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) out[(z * n + x) * 4 + 3] = Math.min(PARK - 15, dense[(z >> 2) * b + (x >> 2)] * 255);
   return out;
 }
 
@@ -509,7 +514,8 @@ export class Towns {
       const [i, j, k] = [Math.round((m.x + HALF) / ROAD_CELL_M), Math.round((m.z + HALF) / ROAD_CELL_M), Math.round(700 / ROAD_CELL_M)];
       for (let z = Math.max(0, j - k); z < Math.min(ROAD_CELLS, j + k); z++) for (let x = Math.max(0, i - k); x < Math.min(ROAD_CELLS, i + k); x++) {
         const at = (z * ROAD_CELLS + x) * 4 + 3;
-        grid[at] = Math.max(grid[at], 255 * Math.min(1, 2 * (1 - Math.hypot(x - i, z - j) / k)));
+        const near = 2 * (1 - Math.hypot(x - i, z - j) / k);
+        grid[at] = near >= 1 && !DRY.includes(layout.theater) ? PARK : Math.max(grid[at], Math.min(PARK - 15, 255 * near));
       }
     }
     const tex = new THREE.DataTexture(grid, ROAD_CELLS, ROAD_CELLS);

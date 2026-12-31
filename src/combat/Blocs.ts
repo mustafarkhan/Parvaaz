@@ -298,7 +298,7 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     ],
     awacsLabel: 'A-50EI PHALCON AWACS',
     // India has no jamming plane in service. This one listens.
-    ewPlane: { label: 'GLOBAL 5000 LISTENING PLANE', jams: false },
+    ewPlane: { label: 'GLOBAL 5000 LISTENER', jams: false },
     uavLabel: 'HERON MK II ISR',
     strikeDroneLabel: 'HERON TP STRIKE UCAV',
     raiderDroneLabels: ['HAROP ATTACK DRONE'],
@@ -346,7 +346,7 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
       { glb: 'mirage5', label: 'MIRAGE 5 ROSE (PAKISTAN)', rwr: 'M5' },
     ],
     awacsLabel: 'SAAB 2000 ERIEYE AWACS',
-    ewPlane: { label: 'GLOBAL 6000 HAVA SOJ JAMMING PLANE', jams: true },
+    ewPlane: { label: 'HAVA SOJ JAMMING PLANE', jams: true },
     uavLabel: 'WING LOONG II ISR',
     strikeDroneLabel: 'AKINCI STRIKE UCAV',
     raiderDroneLabels: ['YIHA-III ATTACK DRONE'],
@@ -367,7 +367,7 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
       frigate: [{ label: 'PNS BABUR FRIGATE', model: 'milgem' }, { label: 'PNS ZULFIQUAR FRIGATE', model: 'jiangwei' }, { label: 'PNS KHAIBAR FRIGATE', model: 'milgem' }],
       landing: [{ label: 'PNS MOAWIN FLEET TANKER', model: 'tanker' }],
       // Hangor was commissioned in April 2026. Her sister Shushuk was still on trials at the end of the year.
-      attackSub: [{ label: 'PNS SAAD SUBMARINE (AGOSTA 90B)', model: 'khalid' }, { label: 'PNS HANGOR SUBMARINE', model: 'hangor' }, { label: 'PNS SHUSHUK SUBMARINE (HANGOR CLASS, ON TRIALS)', model: 'hangor' }],
+      attackSub: [{ label: 'PNS SAAD SUBMARINE (AGOSTA 90B)', model: 'khalid' }, { label: 'PNS HANGOR SUBMARINE', model: 'hangor' }, { label: 'PNS SHUSHUK, ON TRIALS', model: 'hangor' }],
     },
     war: {
       rockets: ['SH-15 HOWITZER', 'M109 HOWITZER', 'A-100 ROCKET LAUNCHER'], ballistic: ['FATAH-II MISSILE LAUNCHER', 'FATAH-4 MISSILE LAUNCHER', 'GHAZNAVI MISSILE LAUNCHER', 'ABDALI MISSILE LAUNCHER', 'NASR MISSILE LAUNCHER', 'SHAHEEN-III MISSILE LAUNCHER', 'ABABEEL MISSILE LAUNCHER', 'SHAHEEN-I MISSILE LAUNCHER'], manpad: 'ANZA MK-III MISSILE TEAM', flak: 'OERLIKON GDF FLAK GUN',
@@ -383,8 +383,8 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
 
 type Kit = Partial<Pick<BlocConfig, 'awacsLabel' | 'uavLabel' | 'ewPlane'>>;
 const NETRA: Kit = { awacsLabel: 'NETRA MK1 AWACS' };
-const FALCON: Kit = { ewPlane: { label: 'FALCON DA-20 JAMMING PLANE', jams: true } };
-const Y8: Kit = { ewPlane: { label: 'Y-8 JAMMING PLANE (IN CONVERSION)', jams: true } };
+const FALCON: Kit = { ewPlane: { label: 'FALCON DA-20 JAMMER', jams: true } };
+const Y8: Kit = { ewPlane: { label: 'Y-8 JAMMER, CONVERTING', jams: true } };
 const SEAGUARDIAN: Kit = { uavLabel: 'MQ-9B SEAGUARDIAN ISR' };
 const SHAHPAR: Kit = { uavLabel: 'SHAHPAR-II ISR' };
 const CH4: Kit = { uavLabel: 'CH-4B ISR' };
@@ -405,9 +405,10 @@ const KITS: Partial<Record<TheaterId, Partial<Record<WarSide, Kit>>>> = {
   mumbai: { india: SEAGUARDIAN, pakistan: { ...Y8, ...CH4 } },
   karachi: { india: SEAGUARDIAN, pakistan: { ...Y8, ...CH4 } },
   // Neither has arrived: the KJ-500 is on order, and the Shahpar-III has not been handed over.
-  islamabad: { pakistan: { awacsLabel: 'KJ-500 AWACS (ON ORDER)', uavLabel: 'SHAHPAR-III ISR (PROTOTYPE)' } },
-  delhi: { pakistan: { awacsLabel: 'KJ-500 AWACS (ON ORDER)', uavLabel: 'AKINCI ISR' } },
+  islamabad: { pakistan: { awacsLabel: 'KJ-500 AWACS, ON ORDER', uavLabel: 'SHAHPAR-III, PROTOTYPE' } },
+  delhi: { pakistan: { awacsLabel: 'KJ-500 AWACS, ON ORDER', uavLabel: 'AKINCI ISR' } },
 };
+// The map cuts a name at 22 letters and leaves out what stands in brackets, so what has not arrived says so within them.
 const USUAL_KIT = Object.fromEntries((['india', 'pakistan'] as const).map((s) => [s, { awacsLabel: BLOCS[s].awacsLabel, uavLabel: BLOCS[s].uavLabel, ewPlane: BLOCS[s].ewPlane }])) as Record<WarSide, Kit>;
 
 /** Gives India and Pakistan the planes and drones they fly on this front. Called before a mission sets up its forces. */

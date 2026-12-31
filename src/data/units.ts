@@ -88,7 +88,7 @@ export const UNITS: UnitName[] = [
   { side: 'pakistan', arm: 'navy', name: '18TH DESTROYER SQUADRON', uses: ['ZULFIQUAR'], with: 'Zulfiquar class frigates', base: 'KARACHI', fronts: SEA },
   { side: 'pakistan', arm: 'navy', name: '9TH AUXILIARY SQUADRON', uses: ['MOAWIN'], with: 'Fleet tankers Moawin and Nasr', base: 'KARACHI', fronts: SEA },
   { side: 'pakistan', arm: 'navy', name: '10TH PATROL SQUADRON', uses: ['AZMAT'], with: 'Azmat and Jurrat class missile boats', base: 'KARACHI', fronts: SEA },
-  { side: 'pakistan', arm: 'navy', name: 'SUBMARINE FORCE', uses: ['HANGOR', 'AGOSTA'], with: 'Hangor and Khalid class submarines', base: 'KARACHI', fronts: SEA },
+  { side: 'pakistan', arm: 'navy', name: 'SUBMARINE FORCE', uses: ['HANGOR', 'SHUSHUK', 'AGOSTA'], with: 'Hangor and Khalid class submarines', base: 'KARACHI', fronts: SEA },
 
   // Missiles
   { side: 'pakistan', arm: 'missile', name: 'ARMY ROCKET FORCE', uses: ['FATAH'], with: 'Fatah-II ballistic and Fatah-4 cruise missiles' },

@@ -46,7 +46,15 @@ PLACES = {
 }
 
 
+# Its straight part: houses keep clear of that, and not of the whole box around its bend.
+PLOTS = {'sea_link': [-28, 28, -300, 2250, 126]}
+# Height of the quay above the sea, for those on the waterfront. The ground behind is cut down to it.
+QUAYS = {'gateway_of_india': 4.5, 'taj_hotel': 4.5}
+
+
 def bounds(name):
+    if name in PLOTS:
+        return PLOTS[name]
     b = open(os.path.join('public/models/monuments', name + '.glb'), 'rb').read()
     j = json.loads(b[20:20 + struct.unpack('<I', b[12:16])[0]])
     lo, hi = [1e9] * 3, [-1e9] * 3
@@ -62,7 +70,7 @@ for model, (theatre, name, side, lat, lon, faces) in PLACES.items():
     la, lo, _ = THEATRES[theatre]
     x, z = (lon - lo) * 111320 * math.cos(math.radians(la)), (la - lat) * 111132
     x0, x1, z0, z1, top = bounds(model)
-    out.setdefault(theatre, []).append(f"    {{ model: '{model}', name: {json.dumps(name)}, side: '{side}', x: {x:.0f}, z: {z:.0f}, facesDeg: {faces}, plot: [{x0}, {x1}, {z0}, {z1}], topM: {top} }},")
+    out.setdefault(theatre, []).append(f"    {{ model: '{model}', name: {json.dumps(name)}, side: '{side}', x: {x:.0f}, z: {z:.0f}, facesDeg: {faces}, plot: [{x0}, {x1}, {z0}, {z1}], topM: {top}{f', quayM: {QUAYS[model]}' if model in QUAYS else ''} }},")
 with open('src/data/monuments.ts', 'w') as g:
     g.write("""import type { TheaterId, WarSide } from '../types/sim';
 
@@ -82,6 +90,8 @@ export interface Monument {
   /** What it covers in its own axes: x from, x to, z from, z to. The front is towards -z. */
   plot: [number, number, number, number];
   topM: number;
+  /** On the waterfront: how high the quay is above the sea. */
+  quayM?: number;
 }
 
 export const MONUMENTS: Partial<Record<TheaterId, Monument[]>> = {

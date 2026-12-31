@@ -242,7 +242,7 @@ console.log('Radar planes, jammers, drones and submarines');
     }
   }
   check(!bad.length && BLOCS.india.ewPlane!.jams === false && BLOCS.pakistan.ewPlane!.jams, 'Every radar plane, jammer and drone has its model and its country, and only Pakistan has a jamming plane', bad.join('; ') || `${seen.size} types`);
-  check([...seen].filter((l) => /ON ORDER|PROTOTYPE|CONVERSION/.test(l)).length === 3, 'What has not been delivered says so', [...seen].filter((l) => /\(/.test(l)).join(', '));
+  check([...seen].filter((l) => /, (ON ORDER|PROTOTYPE|CONVERTING)$/.test(l) && l.length <= 22).length === 3, 'What has not been delivered says so', [...seen].filter((l) => l.includes(',')).join(', '));
 
   // Pakistan's plane shortens the reach of the batteries for as long as it lives.
   const pk = battle('ip_chain', 'pakistan');
@@ -264,7 +264,7 @@ console.log('Radar planes, jammers, drones and submarines');
   const foe = battle('ip_sead', 'india');
   foe.run(1);
   const noise = foe.d.vectors.find((v) => v.callsign.startsWith('WHISPER'))!;
-  check(noise.ewJammingActive === true && foe.d.vectors.filter((v) => v.objective).every((v) => v !== noise) && unitName('pakistan', 'lahore', 'FALCON DA-20 JAMMING PLANE', 'vec_1') === 'NO. 24 BLINDERS', 'The enemy sends its own, which is no target of the mission', noise.typeLabel);
+  check(noise.ewJammingActive === true && foe.d.vectors.filter((v) => v.objective).every((v) => v !== noise) && unitName('pakistan', 'lahore', 'FALCON DA-20 JAMMER', 'vec_1') === 'NO. 24 BLINDERS', 'The enemy sends its own, which is no target of the mission', noise.typeLabel);
 
   const raid = battle('ip_patrol', 'india');
   for (const v of raid.d.vectors.filter((q) => q.objective)) raid.d.damageVector(v, 9999, raid.p.position, 'TEST', true);
