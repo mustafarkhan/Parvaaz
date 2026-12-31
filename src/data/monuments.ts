@@ -18,6 +18,8 @@ export interface Monument {
   topM: number;
   /** On the waterfront: how high the quay is above the sea. */
   quayM?: number;
+  /** It stands on a hill that is not to be levelled. */
+  hilltop?: boolean;
   /** The part of the plot without mapped houses, if not all of it. */
   bare?: [number, number, number, number];
 }
@@ -70,8 +72,13 @@ export const MONUMENTS: Partial<Record<TheaterId, Monument[]>> = {
     { model: 'poonch_fort', name: "POONCH FORT", side: 'india', x: 3754, z: -16402, facesDeg: 180, plot: [-58, 58, -49, 49], topM: 23 },
   ],
   kashmir: [
-    { model: 'clock_tower_srinagar', name: "LAL CHOWK, SRINAGAR", side: 'india', x: 31442, z: -10143, facesDeg: 62, plot: [-7, 7, -7, 7], topM: 31 },
-    { model: 'charar_e_sharif', name: "CHARAR-E-SHARIF", side: 'india', x: 27405, z: 13067, facesDeg: 75, plot: [-36, 36, -33, 33], topM: 44 },
+    { model: 'clock_tower_srinagar', name: "LAL CHOWK, SRINAGAR", side: 'india', x: 25442, z: -10143, facesDeg: 62, plot: [-6, 6, -6, 6], topM: 28 },
+    { model: 'hazratbal', name: "HAZRATBAL SHRINE", side: 'india', x: 28388, z: -16558, facesDeg: 73.4, plot: [-51, 52, -29, 22], topM: 42 },
+    { model: 'shankaracharya', name: "SHANKARACHARYA TEMPLE", side: 'india', x: 28487, z: -10998, facesDeg: 90, plot: [-25, 24, -20, 27], topM: 24, hilltop: true },
+    { model: 'jamia_masjid_srinagar', name: "JAMIA MASJID, SRINAGAR", side: 'india', x: 25354, z: -13164, facesDeg: 149.8, plot: [-61, 60, -62, 60], topM: 40 },
+    { model: 'khanqah_e_moula', name: "KHANQAH-E-MOULA", side: 'india', x: 25187, z: -12368, facesDeg: 90, plot: [-18, 18, -20, 18], topM: 40 },
+    { model: 'hari_parbat', name: "HARI PARBAT FORT", side: 'india', x: 25960, z: -13983, facesDeg: 0, plot: [-80, 62, -135, 111], topM: 20, hilltop: true },
+    { model: 'charar_e_sharif', name: "CHARAR-E-SHARIF", side: 'india', x: 21405, z: 13067, facesDeg: 75, plot: [-27, 33, -34, 24], topM: 38 },
   ],
   kargil: [
     { model: 'kargil_memorial', name: "KARGIL WAR MEMORIAL", side: 'india', x: -13046, z: 14000, facesDeg: 0, plot: [-60, 60, -105, 65], topM: 31 },

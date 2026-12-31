@@ -18,7 +18,7 @@ _P.update({
     'courtstone': ((0.36, 0.185, 0.135), 0.85, 0.0, False), 'buffstone': ((0.42, 0.235, 0.165), 0.85, 0.0, False), 'minarstone': ((0.5, 0.47, 0.37), 0.75, 0.0, False), 'tileblue': ((0.07, 0.17, 0.27), 0.4, 0.0, False),
     'paleglass': ((0.2, 0.23, 0.26), 0.3, 0.1, False), 'greystone': ((0.36, 0.33, 0.28), 0.8, 0.0, False), 'darkstone': ((0.2, 0.185, 0.165), 0.85, 0.0, False),
     'ochre': ((0.31, 0.155, 0.05), 0.85, 0.0, False), 'maroon': ((0.2, 0.042, 0.036), 0.8, 0.0, False), 'tin': ((0.36, 0.38, 0.37), 0.5, 0.1, False), 'darkwood': ((0.055, 0.035, 0.025), 0.7, 0.0, False), 'fortstone': ((0.4, 0.24, 0.16), 0.85, 0.0, False), 'rosewall': ((0.36, 0.13, 0.1), 0.8, 0.0, False),
-    'towerglass': ((0.13, 0.18, 0.235), 0.6, 0.0, False), 'brownstone': ((0.36, 0.235, 0.145), 0.85, 0.0, False), 'patina': ((0.105, 0.125, 0.115), 0.55, 0.1, False), 'slate': ((0.09, 0.11, 0.135), 0.4, 0.2, False), 'steelroof': ((0.27, 0.29, 0.31), 0.35, 0.3, False), 'gilt': ((0.5, 0.36, 0.13), 0.45, 0.1, False),
+    'towerglass': ((0.13, 0.18, 0.235), 0.6, 0.0, False), 'brownstone': ((0.36, 0.235, 0.145), 0.85, 0.0, False), 'patina': ((0.105, 0.125, 0.115), 0.55, 0.1, False), 'slate': ((0.09, 0.11, 0.135), 0.4, 0.2, False), 'steelroof': ((0.27, 0.29, 0.31), 0.35, 0.3, False), 'ochrestone': ((0.36, 0.25, 0.15), 0.9, 0.0, False), 'templestone': ((0.235, 0.21, 0.175), 0.9, 0.0, False), 'shingle': ((0.19, 0.2, 0.185), 0.6, 0.1, False), 'teal': ((0.07, 0.165, 0.125), 0.6, 0.0, False), 'gilt': ((0.5, 0.36, 0.13), 0.45, 0.1, False),
 })
 BIG = {'ao': 5.0, 'dust': 0.12, 'dust_to': 3.0, 'wear': 0.1}
 
@@ -1410,33 +1410,6 @@ def bahria_icon():
             block(x + a * 14.6, 22, z + b * 12.6, 4.4, 152, 4.4, 'concrete')
     block(x, 170, z, 20, 8, 16, 'concrete')
     return opts(2048)
-
-
-def _clock(h, w, mat, trim, stages, cap):
-    ground(w * 2.4, w * 2.4, 0.8, 'paving')
-    y = 0.8
-    k = 1.0
-    for i in range(stages):
-        s = h / stages * (1.18 - 0.09 * i)
-        block(0, y, 0, w * k, s, w * k, mat)
-        block(0, y + s - 0.5, 0, w * k * 1.14, 0.7, w * k * 1.14, trim)
-        for d in 'nsew':
-            q = w * k / 2
-            px, pz = {'n': (0, -q), 's': (0, q), 'e': (q, 0), 'w': (-q, 0)}[d]
-            if i == stages - 1:
-                v = {'n': (0, 0, -1), 's': (0, 0, 1), 'e': (1, 0, 0), 'w': (-1, 0, 0)}[d]
-                c = (px, y + s * 0.48, pz)
-                cyl(c, tuple(a + b * 0.3 for a, b in zip(c, v)), w * k * 0.36, 'white', 20)
-                f = tuple(a + b * 0.36 for a, b in zip(c, v))
-                up = (f[0], f[1] + w * k * 0.27, f[2])
-                right = (f[0] + (w * k * 0.17 if d in 'ns' else 0), f[1] + 0.2, f[2] + (w * k * 0.17 if d in 'ew' else 0))
-                rod(f, up, 0.1, 'black', 4)
-                rod(f, right, 0.12, 'black', 4)
-            else:
-                arch(px, y + s * 0.12, pz, w * k * 0.36, s * 0.62, d, 'shade', 0.12)
-        y += s
-        k *= 0.87
-    return y, w * k
 
 
 def clock_tower_sialkot():
@@ -3230,31 +3203,318 @@ def raghunath_temple():
     return opts()
 
 
+def _tent(x, z, w0, w1, y, h, mat, d0=None, d1=None, lip=0.35):
+    """A hipped roof over a rectangle, from its eaves to where the next storey stands on it."""
+    d0, d1 = d0 or w0, w1 if d1 is None else d1
+    return loft([[(x + a * w / 2, yy, z + b * d / 2) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for yy, w, d in ((y, w0, d0), (y + lip, w0, d0), (y + h, max(w1, 0.05), max(d1, 0.05)))], mat)
+
+
+def _kashmiri_spire(x, z, y, w, h, wood, roof):
+    """The open lantern on a Kashmiri roof, with its eaves and the steep spire above."""
+    block(x, y, z, w * 0.92, h * 0.2, w * 0.92, 'shade')
+    for a in (-1, 0, 1):
+        for b in (-1, 0, 1):
+            if a or b:
+                block(x + a * w * 0.44, y, z + b * w * 0.44, w * 0.12, h * 0.2, w * 0.12, wood)
+    _tent(x, z, w * 1.5, w * 0.62, y + h * 0.2, h * 0.13, roof)
+    # Four small gables stand at the foot of the spire
+    for a, b in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        _gable(x + a * w * 0.4 - w * 0.16, x + a * w * 0.4 + w * 0.16, z + b * w * 0.4 - w * 0.16, z + b * w * 0.4 + w * 0.16, y + h * 0.29, h * 0.1, roof, 'x' if b else 'z')
+    lathe((x, y + h * 0.31, z), (x, y + h, z), [(0, w * 0.36), (h * 0.1, w * 0.27), (h * 0.55, w * 0.06), (h * 0.62, w * 0.09), (h * 0.69, 0)], roof, 8)
+    cyl((x, y + h * 0.95, z), (x, y + h * 1.08, z), 0.1, 'gold', 5)
+
+
 def clock_tower_srinagar():
-    y, w = _clock(20, 6, 'marble', 'brick', 4, None)
-    mesh('roof', [(-w * 0.7, y, -w * 0.7), (w * 0.7, y, -w * 0.7), (w * 0.7, y, w * 0.7), (-w * 0.7, y, w * 0.7), (0, y + 4.4, 0)], [(0, 1, 2, 3), (0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], 'tile', smooth=False)
-    flag(0, y + 3, 0, 6, 'india', 2.6)
+    # Ghanta Ghar at Lal Chowk as rebuilt in 2023: a slim tower of brown brick with pale edges, a big clock on each side, two roofs like those of the shrines and a mast.
+    cyl((0, -5, 0), (0, 0.5, 0), 6.4, 'greystone', 24)
+    cyl((0, 0.5, 0), (0, 0.9, 0), 5.2, 'paving', 24)
+    y = 0.9
+    for i, (w, h) in enumerate(((4.4, 4.8), (4.0, 4.2), (3.7, 4.0))):
+        block(0, y, 0, w, h, w, 'terracotta')
+        for a in (-1, 1):
+            for b in (-1, 1):
+                block(a * w * 0.45, y, b * w * 0.45, w * 0.16, h, w * 0.16, 'brownstone')
+        block(0, y + h - 0.4, 0, w + 0.7, 0.4, w + 0.7, 'brownstone')
+        for d, (px, pz) in {'n': (0, -w / 2), 's': (0, w / 2), 'e': (w / 2, 0), 'w': (-w / 2, 0)}.items():
+            arch(px, y + 0.7, pz, w * 0.36, h * 0.62, d, 'shade', 0.1)
+        y += h
+    w = 4.3
+    block(0, y, 0, w, 4.2, w, 'terracotta')
+    for d, v in {'n': (0, -1), 's': (0, 1), 'e': (1, 0), 'w': (-1, 0)}.items():
+        at = lambda out, up=0.0, side=0.0: (v[0] * out + v[1] * side, y + 2.1 + up, v[1] * out + v[0] * side)
+        cyl(at(w / 2), at(w / 2 + 0.2), 1.75, 'black', 20)
+        cyl(at(w / 2 + 0.1), at(w / 2 + 0.26), 1.55, 'white', 20)
+        rod(at(w / 2 + 0.32), at(w / 2 + 0.32, 1.2), 0.08, 'black', 4)
+        rod(at(w / 2 + 0.32), at(w / 2 + 0.32, 0.3, 0.8), 0.1, 'black', 4)
+    y += 4.2
+    _tent(0, 0, 6.2, 2.6, y, 1.5, 'terracotta')
+    block(0, y + 1.5, 0, 2.3, 1.0, 2.3, 'brownstone')
+    _tent(0, 0, 3.6, 1.0, y + 2.5, 1.0, 'terracotta')
+    lathe((0, y + 3.4, 0), (0, y + 7, 0), [(0, 0.62), (1.2, 0.34), (3.4, 0)], 'terracotta', 8)
+    flag(0, y + 6.4, 0, 3, 'india', 1.9)
     return opts(512)
 
 
 def charar_e_sharif():
-    # A Kashmiri shrine: carved timber, tiers of green roof and one tall spire.
-    ground(72, 66, 1.6, 'paving')
-    ground(40, 40, 3, 'marble')
-    def roof(y, w, h, k):
-        return loft([[(a * q, yy, b * q) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for yy, q in ((y, w), (y + 0.5, w), (y + h, w * k))], 'green')
-    block(0, 3, 0, 29, 9, 29, 'wood')
-    for d, s in (('n', -1), ('s', 1), ('w', -1), ('e', 1)):
-        arches(7, -14, 14, 3.4, s * 14.6, 3, 6.4, d, 'window')
-    roof(12, 19, 4.6, 0.62)
-    block(0, 16, 0, 17, 4.6, 17, 'wood')
-    for d, s in (('n', -1), ('s', 1), ('w', -1), ('e', 1)):
-        arches(5, -8, 8, 16.6, s * 8.6, 2, 3, d, 'window')
-    roof(20.6, 11.6, 4, 0.5)
-    block(0, 24, 0, 7, 4, 7, 'wood')
-    roof(28, 5, 2, 0.6)
-    lathe((0, 29.5, 0), (0, 42, 0), [(0, 2.8), (3, 1.5), (9, 0.4), (12, 0)], 'green', 8)
-    cyl((0, 40, 0), (0, 44, 0), 0.16, 'gold', 5)
+    # The shrine of Nund Rishi as rebuilt: white walls with tall arches of dark red lattice, three low brown roofs one above the other, and a spire.
+    # The body stands on the mapped outline, 33 m by 31 m with its corners cut off.
+    ground(60, 58, 0.9, 'paving', z=-5, x=3)
+    X, Z = 3, -4.5
+    oct_ = lambda w, c: [(X - w + c, Z - w), (X + w - c, Z - w), (X + w, Z - w + c), (X + w, Z + w - c), (X + w - c, Z + w), (X - w + c, Z + w), (X - w, Z + w - c), (X - w, Z - w + c)]
+    ring = lambda w, c, y: [(x, y, z) for x, z in oct_(w, c)]
+    walls(oct_(16, 6), [], -4, 2.2, 'greystone')
+    walls(oct_(15.4, 6), [], 2.2, 9.6, 'white')
+    panes(oct_(15.4, 6), 2.9, 5.2, 2.7, 4.2, 'maroon')
+    panes(oct_(15.4, 6), 3.2, 4.2, 1.7, 4.2, 'shade', 0.2)
+    loft([ring(18.6, 7, 9.4), ring(18.6, 7, 9.8), ring(11.6, 4.4, 12.4)], 'terracotta')
+    walls(oct_(11, 4.2), [], 12, 14.8, 'white')
+    panes(oct_(11, 4.2), 12.9, 1.3, 1.6, 2.8, 'maroon')
+    loft([ring(13.6, 5, 14.6), ring(13.6, 5, 15), ring(7, 2.7, 17.2)], 'terracotta')
+    walls(oct_(6.4, 2.4), [], 17, 19.4, 'white')
+    panes(oct_(6.4, 2.4), 17.8, 1.1, 1.3, 2.2, 'maroon')
+    loft([ring(8.2, 3.1, 19.2), ring(8.2, 3.1, 19.6), ring(2.6, 1, 21.4)], 'terracotta')
+    _kashmiri_spire(X, Z, 21.2, 4.6, 15.5, 'white', 'terracotta')
+    # The porch
+    block(X, 0.9, Z - 18, 9, 5.4, 6, 'white')
+    arch(X, 1.2, Z - 21, 4.2, 4.4, 'n', 'maroon', 0.15)
+    _gable(X - 5.6, X + 5.6, Z - 22, Z - 14, 6.3, 2.8, 'terracotta', 'z')
+    return opts()
+
+
+def hazratbal():
+    # White marble on the shore of Dal Lake: a long hall over a terrace, one great pointed dome on a drum of arches and one minaret beside it.
+    # The outline is the mapped one, the front looks over the lawn to the water.
+    hall = [(-50, -3.5), (51, -3.5), (51, 17.5), (21, 17.5), (20, 21.5), (-19, 21.5), (-19, 17.5), (-28, 17.5), (-28, 21), (-50, 21)]
+    walls(_grown(hall, 0.8), [], -7, 0.8, 'marble')
+    walls(hall, [], 0.8, 9.6, 'white')
+    ledge(hall, [], 0.7, 9.4, 0.6, 'marble')
+    ledge(hall, [], 0.35, 5.2, 0.25, 'marble')
+    # The terrace in front, with a row of dark windows below it
+    block(0.5, -7, -7, 101, 11.4, 8, 'marble')
+    block(0, -7, -20, 42, 11.4, 18, 'marble')
+    for x0, x1, z in ((-50, -21.4, -11), (21.4, 51, -11), (-21, 21, -29)):
+        k = round((x1 - x0) / 5.4)
+        arches(k, x0, x1, 1.3, z, 4.2, 2.0, 'n', 'window')
+        block((x0 + x1) / 2, 4.4, z + 0.2, x1 - x0, 0.9, 0.25, 'white')
+    for s in (-1, 1):
+        arches(4, -28, -12, 1.3, s * 21, 3.0, 2.0, 'e' if s > 0 else 'w', 'window')
+        block(s * 20.9, 4.4, -20, 0.25, 0.9, 18, 'white')
+    # Arches of lattice in the hall
+    for i in range(17):
+        x = -47 + i * 5.9
+        arch(x, 5.0 if i % 2 else 4.6, -3.5, 2.2 if i % 2 else 4.2, 3.7, 'n', 'window' if i not in (8, 9, 10) else 'greystone', 0.14)
+        if not -29 < x < 21:
+            arch(x, 2.2, 21 if x < 0 else 17.5, 3.4, 5.6, 's', 'window', 0.14)
+    for z in (1, 7, 13):
+        arch(51, 2.2, z, 3.4, 5.6, 'e', 'window', 0.14)
+        arch(-50, 2.2, z, 3.4, 5.6, 'w', 'window', 0.14)
+    arches(6, -18, 19, 2.0, 21.5, 3.4, 5.6, 's', 'window')
+    # The dome
+    X, Z = 8, 9
+    cyl((X, 9.6, Z), (X, 11.2, Z), 9.6, 'marble', 24)
+    cyl((X, 11.2, Z), (X, 16.6, Z), 8.8, 'white', 24)
+    for i in range(16):
+        a = math.pi * (i + 0.5) / 8
+        q = lambda s, h: (X + 8.95 * math.cos(a) - s * math.sin(a), 11.7 + h, Z + 8.95 * math.sin(a) + s * math.cos(a))
+        mesh('niche', [q(-1.15, 0), q(1.15, 0), q(1.15, 2.8), q(0.7, 3.5), q(0, 4.1), q(-0.7, 3.5), q(-1.15, 2.8), (X, 13, Z)], [tuple(range(7))] + [(n, (n + 1) % 7, 7) for n in range(7)], 'greystone', smooth=False)
+    cyl((X, 16.4, Z), (X, 17.1, Z), 9.5, 'marble', 24)
+    lathe((X, 17, Z), (X, 40, Z), [(0, 8.7), (2, 9.25), (4.5, 9.3), (7.2, 8.7), (9.6, 7.3), (11.8, 5.2), (13.4, 3.1), (14.6, 1.3), (15.2, 0.5)], 'marble', 32)
+    lathe((X, 31.8, Z), (X, 39, Z), [(0, 0.7), (0.8, 0.4), (1.6, 0.6), (2.4, 0.25), (3.4, 0.4), (4.2, 0.14), (7, 0)], 'gold', 8)
+    # The minaret
+    x, z = 20.4, 10.5
+    lathe((x, 9, z), (x, 41, z), [(0, 2.3), (8.6, 2.0), (8.7, 2.5), (9.5, 2.5), (9.5, 1.75), (27, 1.45), (27.1, 2.1), (28, 2.1), (28, 1.2)], 'white', 10)
+    for k in range(6):
+        a = math.pi * k / 3
+        block(x + 1.35 * math.cos(a), 37, z + 1.35 * math.sin(a), 0.3, 2.4, 0.3, 'white')
+    cyl((x, 39.3, z), (x, 39.7, z), 2.0, 'marble', 12)
+    dome(x, 39.6, z, 1.5, 'marble', 12)
+    # Small kiosks on the corners of the roof
+    for a, b in ((-48, -1.5), (49, -1.5), (49, 15.5), (-48, 19)):
+        kiosk(a, 10, b, 3, 'white')
+    return opts()
+
+
+def shankaracharya():
+    # The oldest temple of the valley, on top of its hill: an eight-sided base of grey stone, a stair between two walls, and a round tower of ribs that leans inwards.
+    e = lambda r, y, n=8, t=math.pi / 8: [(r * math.cos(t + 2 * math.pi * i / n), y, r * math.sin(t + 2 * math.pi * i / n)) for i in range(n)]
+    loft([e(15.5, -16), e(14.5, 0.4)], 'darkstone')
+    loft([e(9.2, -2), e(9.0, 5.8)], 'templestone')
+    loft([e(9.5, 5.8), e(9.5, 6.4)], 'darkstone')
+    for i in range(8):
+        # The thirteen courses of the base show as lines
+        for k in range(1, 5):
+            loft([e(9.12, 0.6 + k * 1.05), e(9.12, 0.72 + k * 1.05)], 'darkstone') if i == 0 else None
+    # The stair on the east side
+    for i in range(12):
+        block(0, -1, -9 - 0.55 * (11 - i) - 0.3, 3.2, 1.6 + i * 0.5, 0.6, 'darkstone')
+    for s in (-1, 1):
+        prism([(-17.5, -3), (-17.5, 2.6), (-8.4, 7.6), (-8.4, -3)], s * 2.4 - 0.7, s * 2.4 + 0.7, 'templestone', 0)
+        block(s * 2.4, -3, -17.5, 2.0, 6.4, 2.0, 'templestone')
+    # Tower: a square cell with stepped ribs, drawn in towards the top
+    def star(r, y):
+        out = []
+        for i in range(24):
+            a = 2 * math.pi * i / 24
+            q = r * (1.0 if (i // 2) % 2 else 0.88)
+            out.append((q * math.cos(a), y, q * math.sin(a)))
+        return out
+    loft([star(5.6, 6.3), star(5.6, 7.2), star(5.1, 7.3), star(4.9, 12.4), star(5.3, 12.5), star(5.3, 13), star(4.6, 13.3), star(4.2, 15.6), star(3.4, 17.6), star(2.2, 19.1), star(0.8, 20)], 'templestone')
+    lathe((0, 19.7, 0), (0, 24, 0), [(0, 0.9), (0.7, 1.0), (1.3, 0.5), (1.8, 0.7), (2.4, 0.2), (4.2, 0)], 'saffron', 8)
+    for d, (x, z) in {'n': (0, -5), 's': (0, 5), 'e': (5, 0), 'w': (-5, 0)}.items():
+        block(x, 6.4, z, 3.4 if x == 0 else 1.2, 5.2, 1.2 if x == 0 else 3.4, 'templestone')
+        px, pz = x * 1.13, z * 1.13
+        arch(px, 6.6, pz, 1.7, 3.6, d, 'shade', 0.08)
+        _gable(x - 1.9 if x == 0 else x - 0.8, x + 1.9 if x == 0 else x + 0.8, z - 0.8 if x == 0 else z - 1.9, z + 0.8 if x == 0 else z + 1.9, 11.6, 1.9, 'templestone', 'z' if x == 0 else 'x')
+    # A wall around the top of the hill, a hut and the mast
+    flag(8, 0.4, 11, 7, 'india', 0.1)
+    rnd = random.Random(4)
+    for i in range(18):
+        a = i * 0.349 + 0.6
+        if abs(a - 4.71) < 0.5:
+            continue
+        r = 19 + rnd.uniform(-1, 5)
+        tree(r * math.cos(a), r * math.sin(a), rnd.uniform(6, 9), -8)
+    return opts()
+
+
+def jamia_masjid_srinagar():
+    # The great mosque of the old city: four halls of brick, each with a low pitched roof, around a garden court of 70 m, and in the middle of every side
+    # a gate tower that carries a Kashmiri roof with a spire. Outline and court are the mapped ones.
+    A, C = 59.5, 33.5  # half the width of the building and of the court, its middle is at (-1.5, -0.5)
+    X, Z = -0.6, -0.5
+    R = rect(X - A, X + A, Z - A, Z + A)
+    K = rect(-1.5 - 35.5, -1.5 + 35.5, -1.2 - 33.4, -1.2 + 33.4)
+    walls(_grown(R, 0.5), [K], -7, 0.9, 'greystone')
+    walls(R, [K], 0.9, 8.6, 'brownstone')
+    ledge(R, [K], 0.5, 8.3, 0.5, 'terracotta')
+    panes(R, 5.8, 1.5, 1.1, 5.4, 'window')
+    panes(R, 2.2, 1.9, 1.0, 10.8, 'shade')
+    panes(K, 1.6, 3.4, 2.2, 5.2, 'shade', inward=True)
+    panes(K, 6.2, 1.2, 1.2, 5.2, 'window', inward=True)
+    # The roofs: from the outer eaves up to a ridge and down to the court
+    o, k = _ccw(_grown(R, 1.3)), _ccw(_grown(K, -1.2))
+    start = min(range(4), key=lambda i: math.dist(k[i], o[0]))
+    k = k[start:] + k[:start]
+    mid = [((a + c) / 2, (b + d) / 2) for (a, b), (c, d) in zip(o, k)]
+    v = [(x, 8.7, z) for x, z in o] + [(x, 12.6, z) for x, z in mid] + [(x, 8.7, z) for x, z in k]
+    mesh('roof', v, [(b * 4 + i, b * 4 + (i + 1) % 4, b * 4 + 4 + (i + 1) % 4, b * 4 + 4 + i) for b in (0, 1) for i in range(4)] + [(i, (i + 1) % 4, 8 + (i + 1) % 4, 8 + i) for i in range(4)], 'shingle', smooth=False)
+
+    def tower(x, z, d, great):
+        w, h = (21, 17.5) if great else (18, 15)
+        block(x, -4, z, w, h + 4, w, 'brownstone')
+        block(x, h - 3.2, z, w + 0.5, 0.35, w + 0.5, 'terracotta')
+        for dd, (a, b) in {'n': (0, -1), 's': (0, 1), 'e': (1, 0), 'w': (-1, 0)}.items():
+            if dd in d:
+                arch(x + a * w / 2, 0.9, z + b * w / 2, 7.6, 10.2, dd, 'terracotta', 0.2)
+                arch(x + a * w / 2, 0.9, z + b * w / 2, 6.0, 9.0, dd, 'shade', 0.35)
+            for i in (-1, 0, 1):
+                arch(x + a * w / 2 + (i * 3.2 if a == 0 else 0), h - 2.8, z + b * w / 2 + (i * 3.2 if b == 0 else 0), 1.8, 2.1, dd, 'shade', 0.12)
+        _tent(x, z, w + 3, w * 0.52, h, 2.8, 'shingle')
+        block(x, h + 2.4, z, w * 0.46, 2.6, w * 0.46, 'brownstone')
+        for a, b, q in ((0, -1, 'n'), (0, 1, 's'), (1, 0, 'e'), (-1, 0, 'w')):
+            arches(4, (x if a == 0 else z) - w * 0.2, (x if a == 0 else z) + w * 0.2, h + 3.0, (z + b * w * 0.23) if a == 0 else (x + a * w * 0.23), 1.2, 1.5, q, 'window')
+        _tent(x, z, w * 0.66, w * 0.3, h + 5, 1.7, 'shingle')
+        _kashmiri_spire(x, z, h + 6.5, w * 0.24, w * 0.72, 'darkwood', 'shingle')
+
+    tower(-3.5, -50.5, 'ns', True)
+    tower(-1, 48.5, 'ns', False)
+    tower(48.5, -1, 'w', True)
+    tower(-50.5, 1.5, 'ew', False)
+    # The court: lawns, paths, a pool with a fountain, and chinars
+    block(-1.5, -7, -1.2, 71, 7.5, 66.8, 'paving')
+    for a in (-1, 1):
+        for b in (-1, 1):
+            cx, cz = -1.5 + a * 18.8, -1.2 + b * 17.8
+            block(cx, 0.4, cz, 27, 0.45, 25.5, 'lawn')
+            for i, j in ((-7, -6), (7, -6), (-7, 7), (7, 7)):
+                if a * i + b * j > -10:
+                    tree(cx + i, cz + j, 10 + (i + j) % 4, 0.8)
+    block(-1.5, 0.4, -1.2, 12, 0.7, 12, 'marble')
+    block(-1.5, 0.6, -1.2, 10.4, 0.62, 10.4, 'pool')
+    lathe((-1.5, 1, -1.2), (-1.5, 4.4, -1.2), [(0, 0.8), (1.6, 0.4), (1.8, 1.9), (2.1, 1.9), (2.2, 0.3), (3.2, 0.25), (3.4, 0)], 'greystone', 10)
+    return opts()
+
+
+def khanqah_e_moula():
+    # The mosque of Shah-i-Hamadan above the Jhelum, wholly of dark carved wood: two storeys with verandas, green eaves, wide roofs one above the other, an open lantern and a green spire.
+    ground(37, 37, 1.6, 'greystone')
+    block(0, 1.6, 0, 25, 8.6, 25, 'darkwood')
+    # The veranda with its arches below, and the balcony above
+    for d, a, b in (('n', 0, -1), ('s', 0, 1), ('e', 1, 0), ('w', -1, 0)):
+        for i in range(8):
+            t = -14 + i * 4
+            block(t if a == 0 else a * 15.2, 1.6, t if b == 0 else b * 15.2, 0.5, 5.4, 0.5, 'teal')
+        arches(7, -14, 14, 1.8, (b or a) * 12.6, 2.7, 4.6, d, 'shade')
+        arches(9, -11.5, 11.5, 11.2, (b or a) * 11.1, 1.5, 2.6, d, 'shade')
+        block(a * 15.2, 6.2, b * 15.2, 31 if b else 0.4, 0.9, 31 if a else 0.4, 'teal')
+    _tent(0, 0, 34, 22.6, 7, 3.2, 'teal')
+    block(0, 9, 0, 22, 6.2, 22, 'darkwood')
+    for y in (10.4, 14.2):
+        block(0, y, 0, 22.5, 0.3, 22.5, 'teal')
+    _tent(0, 0, 28, 14.4, 15, 3.2, 'teal')
+    block(0, 17.6, 0, 14, 2.6, 14, 'darkwood')
+    for d, a, b in (('n', 0, -1), ('s', 0, 1), ('e', 1, 0), ('w', -1, 0)):
+        arches(6, -6.4, 6.4, 18.2, (b or a) * 7.1, 1.2, 1.7, d, 'shade')
+    _tent(0, 0, 18, 6, 20, 2.8, 'teal')
+    _kashmiri_spire(0, 0, 22.4, 5.2, 16.5, 'darkwood', 'teal')
+    # The tall porch
+    for s in (-1, 1):
+        block(s * 5.4, 1.6, -18.6, 0.9, 7.2, 0.9, 'teal')
+    block(0, 7.4, -17, 12, 1.7, 5, 'teal')
+    _tent(0, -17, 13.6, 7, 9, 2.2, 'teal', 6.6, 3)
+    block(0, 11, -14.6, 6.4, 3.4, 5, 'darkwood')
+    arches(3, -2.8, 2.8, 11.7, -17.2, 1.4, 2, 'n', 'shade')
+    _tent(0, -14.6, 8.6, 3, 14.2, 1.8, 'teal', 7)
+    return opts()
+
+
+def hari_parbat():
+    # The Afghan fort on the hill of Hari Parbat, golden stone along the back of the ridge. It follows the mapped line and the slope: every point is x, z and the
+    # height of the hill there above its top, from the elevation map of the game.
+    R = [(2, 15, 0), (-74, 69, -19), (-56, 101, -19), (-52, 110, -21), (-46, 103, -18), (29, 39, -4), (26, 7, -1), (31, 0, -3), (35, -73, -8), (40, -87, -11), (44, -100, -14), (56, -99, -17), (54, -107, -18), (60, -124, -24), (44, -129, -22), (36, -124, -19), (15, -96, -9), (6, -80, -9), (4, -2, 0)]
+    def wall(a, b, high, thick=1.6, deep=16):
+        (x0, z0, g0), (x1, z1, g1) = a, b
+        l = math.hypot(x1 - x0, z1 - z0)
+        n = max(1, round(l / 11))
+        ux, uz = (x1 - x0) / l, (z1 - z0) / l
+        for i in range(n):
+            t0, t1 = l * i / n, l * (i + 1) / n
+            top = max(lerp(g0, g1, i / n), lerp(g0, g1, (i + 1) / n)) + high
+            low = min(lerp(g0, g1, i / n), lerp(g0, g1, (i + 1) / n)) - deep
+            q = lambda s, e0, e1, y0, y1: mesh('wall', [(x0 + ux * t - uz * o, y, z0 + uz * t + ux * o) for y in (y0, y1) for t, o in ((e0, -s), (e1, -s), (e1, s), (e0, s))], [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], 'ochrestone', smooth=False)
+            q(thick, t0, t1, low, top)
+            m = max(1, round((t1 - t0) / 3))
+            for k in range(m):
+                u = t0 + (t1 - t0) * (k + 0.5) / m
+                q(0.45, u - 1.0, u + 1.0, top, top + 1.3)
+    high = lambda p: 12 if p[1] > -80 and p[2] > -12 else 9
+    for a, b in zip(R, R[1:] + R[:1]):
+        wall(a, b, min(high(a), high(b)))
+    for i, (x, z, g) in enumerate(R):
+        if i in (3, 11, 13, 6, 17):
+            continue
+        r = 6 if i in (0, 1, 5, 8, 14) else 4.4
+        top = g + high((x, z, g)) + 3
+        cyl((x, g - 18, z), (x, top, z), r * 1.08, 'ochrestone', 10, r)
+        for k in range(10):
+            a = math.pi * k / 5
+            block(x + (r - 0.5) * math.cos(a), top, z + (r - 0.5) * math.sin(a), 1.2, 1.2, 1.2, 'ochrestone')
+    # Two walls across, which part the lower courts from the keep on the top
+    wall((3, -40, -3), (33, -40, -5), 10, 1.2)
+    wall((-30, 37, -8), (-8, 71, -11), 9, 1.2)
+    # Houses of the garrison, of which most stand without a roof, and the small temple and shrine
+    for x, z, g, w, d, h in ((22, -20, -2, 8, 30, 6), (12, 28, -2, 26, 9, 7), (-44, 66, -13, 9, 26, 5), (22, -62, -7, 9, 18, 5), (-6, 44, -5, 20, 7, 5)):
+        block(x, g - 8, z, w, h + 8, d, 'ochrestone')
+        block(x, g + h, z, w - 1.6, 0.05, d - 1.6, 'shade')
+        long = w > d
+        arches(max(3, int(max(w, d) / 5)), (x - w / 2) if long else (z - d / 2), (x + w / 2) if long else (z + d / 2), g + 0.8, (z - d / 2) if long else (x - w / 2), 1.8, 3, 'n' if long else 'w')
+    block(14, -8, 4, 7, 13, 7, 'white')
+    spire(14, 5, 4, 5, 8, 'white')
+    # The gate
+    block(-34, -20, 24.5, 12, 27, 9, 'ochrestone')
+    for i, (x, z, g) in enumerate(((20, 14, -1), (-20, 58, -9), (-52, 84, -17), (16, -30, -3), (24, -84, -10), (42, -112, -18), (-34, 46, -9))):
+        tree(x, z, 7 + i % 3, g)
+    flag(20, 0, 2, 20, 'india', 7)
     return opts()
 
 
@@ -3318,6 +3578,6 @@ def koteshwar_temple():
 
 NAMES = ['faisal_mosque', 'pakistan_monument', 'parliament_islamabad', 'centaurus', 'supreme_court_islamabad', 'aiwan_e_sadr', 'badshahi_mosque', 'minar_e_pakistan', 'lahore_fort', 'wazir_khan_mosque', 'jahangir_tomb', 'wagah_gate',
          'mazar_e_quaid', 'habib_bank_plaza', 'teen_talwar', 'mohatta_palace', 'frere_hall', 'empress_market', 'masjid_e_tooba', 'kmc_building', 'port_trust_karachi', 'st_patricks_cathedral', 'bahria_icon', 'clock_tower_sialkot', 'sialkot_cathedral', 'teja_singh_temple', 'mangla_fort', 'india_gate', 'red_fort', 'qutub_minar', 'lotus_temple',
-         'rashtrapati_bhavan', 'south_block', 'north_block', 'old_parliament', 'new_parliament', 'jama_masjid_delhi', 'humayuns_tomb', 'akshardham', 'golden_temple', 'durgiana_temple', 'khalsa_college', 'jallianwala_bagh', 'gateway_of_india', 'taj_hotel', 'sea_link', 'csmt',
+         'rashtrapati_bhavan', 'south_block', 'north_block', 'old_parliament', 'new_parliament', 'jama_masjid_delhi', 'humayuns_tomb', 'akshardham', 'golden_temple', 'durgiana_temple', 'khalsa_college', 'jallianwala_bagh', 'hazratbal', 'shankaracharya', 'jamia_masjid_srinagar', 'khanqah_e_moula', 'hari_parbat', 'gateway_of_india', 'taj_hotel', 'sea_link', 'csmt',
          'bombay_high_court', 'rajabai_tower', 'haji_ali', 'mumbai_city_hall', 'prince_of_wales_museum', 'antilia',
          'bahu_fort', 'poonch_fort', 'raghunath_temple', 'clock_tower_srinagar', 'charar_e_sharif', 'kargil_memorial', 'longewala_memorial', 'koteshwar_temple']

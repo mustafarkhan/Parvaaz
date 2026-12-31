@@ -668,6 +668,8 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           // Near the jet the soft edges of the texels are drawn sharp.
           plan.xy = mix(plan.xy, smoothstep(vec2(0.28), vec2(0.72), plan.xy), 1.0 - smoothstep(1.5, 4.0, px0)) * city;
           float lawnHere = clamp(plan.w * 2.0, 0.0, 1.0) * city, waterHere = smoothstep(0.62, 0.9, plan.w) * city;
+          // A lake has one colour all over, also where the photo shows its weeds.
+          inland = max(inland, uLakes * waterHere * smoothstep(0.9, 0.98, plan.w));
           woods = mix(woods, plan.z, city);
           green = mix(green, lawnHere, city);
           woods *= 1.0 - mown;

@@ -457,6 +457,9 @@ export class Towns {
               paint *= mix(0.55, 1.0, smoothstep(0.0, 1.1, min(edge.x, edge.y)));
             } else {
               vec3 tile = uBiome == 0 ? mix(vec3(0.125, 0.06, 0.038), vec3(0.07, 0.07, 0.075), step(0.45, s)) : mix(vec3(0.15, 0.085, 0.055), vec3(0.17, 0.165, 0.155), step(0.5, s));
+              // Srinagar has roofs of tin: bare, or painted red and green.
+              float tin = fract(s * 23.7);
+              if (uBiome == 0 && vTone.w > 0.5) tile = tin < 0.5 ? vec3(0.2, 0.2, 0.195) : tin < 0.62 ? vec3(0.09, 0.09, 0.095) : tin < 0.86 ? vec3(0.17, 0.075, 0.055) : vec3(0.065, 0.12, 0.085);
               paint = tile * (0.75 + 0.6 * fract(s * 9.7)) * (0.7 + 0.6 * blotch) * (0.8 + 0.4 * fine);
               // Rows of tiles across the slope, and a pale ridge.
               float row = fract(vWall.x / 0.36), tileAt = fract(vWall.z / 0.3 + floor(vWall.x / 0.36) * 0.5);

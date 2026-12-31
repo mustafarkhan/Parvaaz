@@ -283,7 +283,7 @@ export const THEATERS: Record<TheaterId, TheaterConfig> = {
     tag: 'MOUNTAIN VALLEY',
     description: 'Rice fields and orchards on the valley floor, walled in by the Pir Panjal, with the Line of Control behind its western ridge.',
     latitudeDeg: 33.98,
-    longitudeDeg: 74.47,
+    longitudeDeg: 74.535,
     worldSizeM: 64000,
     waterLevelM: 120,
     cloudAltitudeM: 4900,

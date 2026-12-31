@@ -32,6 +32,10 @@ GRASS = {"park", "grass", "pitch", "golf_course", "garden", "cemetery", "grave_y
 
 # Lawns that photos show around the landmarks and no map has: x, z, radius
 LAWNS = {"islamabad": [(-13230, -5290, 190), (-13215, -5480, 230), (-7760, -5480, 330), (-7640, -5780, 200)]}
+# Hills with huts between tall trees, which the height map takes for towers
+WOODED = {"kashmir": [(28487, -10998, 650)]}
+# Hilltops that are bare around their monument
+BALD = {"kashmir": [(25960, -13983, 250), (28487, -10998, 55)]}
 # Grounds where only the monument itself stands, with a lawn: the line of the walls of Lahore Fort, and 25 m around it
 _fort = np.array([(26, 3), (150, 1), (184, 6), (200, 74), (183, 80), (-10, 472), (-335, 308), (-296, 222), (-189, -46), (-26, 0)], float)
 _a = math.radians(259)
@@ -47,6 +51,8 @@ CLEAR = {"delhi": [shapely.Polygon(_red @ [[math.cos(_b), math.sin(_b)], [-math.
                       _plot(25355, -3025, 315, -89, 93, -74, 71), _plot(25355, -3025, 315, -9, 19, -111, -70), _plot(22339, -3765, 181, -78, 85, -26, 99), _plot(26616, -2266, 0, -22, 22, -22, 16)],
          "jammu": [_plot(24564, -13165, 205, -35, 35, -37, 35), _plot(26280, -12683, 288, -72, 66, -66, 70)],
          "sialkot": [_plot(-3350, 10204, 6, -32, 32, -19, 17), _plot(-5155, 13462, 180, -13, 13, -22, 14)],
+         "kashmir": [_plot(28388, -16558, 73.4, -52, 53, -31, 23), _plot(28487, -10998, 90, -45, 45, -45, 45), _plot(25354, -13164, 149.8, -63, 61, -64, 62), _plot(25187, -12368, 90, -19, 19, -21, 19),
+                     _plot(25960, -13983, 0, -30, 40, -108, 45), _plot(25960, -13983, 325, -88, 20, 14, 78), _plot(25442, -10143, 0, -8, 8, -8, 8)],
          "karachi": [_plot(-5985, -8375, 262, -87, 87, -84, 75), _plot(-4634, -4811, 258, -46, 46, -64, 46)]}
 CLEAR = shapely.union_all(CLEAR.get(name, []))
 
@@ -89,6 +95,9 @@ houses = houses[open_ground]
 # Halls newer than that map stay.
 heights = np.load(f"{SOURCES}/{name}/h.npy").astype(np.float32)
 HN = heights.shape[0]
+for x, z, r in WOODED.get(name, []):
+    a, b = np.ogrid[:HN, :HN]
+    heights[(b - (x - CX + SPAN / 2) / SPAN * HN) ** 2 + (a - (z - CZ + SPAN / 2) / SPAN * HN) ** 2 < (r / SPAN * HN) ** 2] = 0
 NEWER = {"Bharat Mandapam"}
 called = t["names"].to_pylist()
 solid = np.ones(len(houses), bool)
@@ -180,6 +189,10 @@ crowns = np.clip((cv2.resize(tall, (N, N), interpolation=cv2.INTER_LINEAR) - 0.1
 near_trees = np.clip(cv2.GaussianBlur(crowns, (0, 0), 7) * 3.2, 0, 1)
 grass = np.maximum(grass, 0.85 * near_trees * cv2.GaussianBlur(1 - roof, (0, 0), 3))
 crowns *= 1 - 0.85 * cv2.resize(built, (N, N), interpolation=cv2.INTER_AREA)  # tall houses pass for trees there
+
+for x, z, r in BALD.get(name, []):
+    spot = cv2.circle(np.zeros((N, N), np.float32), (int((x - CX + SPAN / 2) / SPAN * N), int((z - CZ + SPAN / 2) / SPAN * N)), int(r / SPAN * N), 1.0, -1)
+    crowns *= 1 - spot
 
 ground = np.where(water > 0.5, np.where(flowing > 0.5, 0.86, 1.0), np.maximum(0.5 * grass, water * 0.99))
 four = [np.round(np.clip(a, 0, 1) * 15).astype(np.uint16) for a in (street, roof, crowns, ground)]

@@ -17,8 +17,6 @@ GENERIC = ("CANT", "DEFENSE", "DEFENCE", "BOARD", "COLONY", "BLOCK", "SECTOR", "
 SPELLING = {"GURGAON": "GURUGRAM", "NOWSHERA": "NAUSHERA"}
 # A village in Rajasthan that everyone would take for the city in Kashmir.
 SKIP = {"sutlej": {"SRINAGAR"}}
-# Srinagar's own point lies just off this map, though much of the city is on it: Lal Chowk.
-ALSO = {"kashmir": [["SRINAGAR", 30600, -10400, 4]]}
 RANK = {"megacity": 5, "city": 4, "town": 3, "village": 2, "hamlet": 1}
 s3 = fs.S3FileSystem(anonymous=True, region="us-west-2")
 data = ds.dataset(f"overturemaps-us-west-2/release/{release}/theme=divisions/type=division/", filesystem=s3)
@@ -39,7 +37,7 @@ rows.sort(reverse=True)
 out = {}
 for theatre, (la, lo, _) in THEATRES.items():
     kx = 111320 * math.cos(math.radians(la))
-    keep = list(ALSO.get(theatre, []))
+    keep = []
     near = [r for r in rows if max(abs((r[3] - lo) * kx), abs((la - r[4]) * 111132)) < 31000 and not any(w in r[2] for w in GENERIC) and r[2] not in SKIP.get(theatre, ())]
     # In the desert and the marshes hamlets have to do.
     least = 2 if sum(r[0] >= 2 for r in near) > 15 else 0

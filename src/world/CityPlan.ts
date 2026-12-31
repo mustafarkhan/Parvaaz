@@ -14,7 +14,7 @@ export interface CityPlan {
 }
 
 /** The maps whose city has a plan of its own. */
-export const PLANNED: TheaterId[] = ['islamabad', 'lahore', 'delhi', 'mumbai', 'karachi', 'sialkot'];
+export const PLANNED: TheaterId[] = ['islamabad', 'lahore', 'delhi', 'mumbai', 'karachi', 'sialkot', 'kashmir'];
 
 /** A second city on the same map, by the name of its plan. */
 export const SECOND_CITY: Partial<Record<TheaterId, string>> = { sialkot: 'jammu', lahore: 'amritsar' };

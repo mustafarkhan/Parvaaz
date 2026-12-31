@@ -76,7 +76,7 @@ const REGIONS: Record<TheaterId, Region> = {
   thar: { home: [20000, 15000], homeName: 'RAMGARH FORWARD STRIP', enemy: [-24000, -21500], enemyName: 'DAHARKI FORWARD STRIP', carrier: null, enemyDepthM: 15000 },
   sircreek: { home: [25500, 8000], homeName: 'KORI CREEK FORWARD BASE', enemy: [-21000, -26500], enemyName: 'INDUS DELTA FORWARD BASE', carrier: [2000, 26000], enemyDepthM: 23000, otherStation: { at: [-21000, -2000], enemyDepthM: 35000 } },
   // Srinagar's own airfield, and Haveli across the Line of Control. That side is all ridges, so its strip lies in a valley chosen by hand.
-  kashmir: { home: [28000, -1500], homeName: 'SRINAGAR AIR BASE', enemy: [-22100, 4500, 230], enemyName: 'HAVELI FORWARD STRIP', carrier: null, enemyDepthM: 15000 },
+  kashmir: { home: [22000, -1500], homeName: 'SRINAGAR AIR BASE', enemy: [-28100, 4500, 230], enemyName: 'HAVELI FORWARD STRIP', carrier: null, enemyDepthM: 15000 },
   kargil: { home: [19000, 4000], homeName: 'KARGIL AIRPORT', enemy: [-14000, -25500], enemyName: 'GULTARI FORWARD STRIP', carrier: null, enemyDepthM: 15000 },
   lahore: { home: [18700, -12200], homeName: 'AMRITSAR AIRPORT', enemy: [-18600, 8700], enemyName: 'LAHORE AIRPORT', carrier: null, enemyDepthM: 15000 },
   // Around the capitals and on the other side's coast the attacker has no land. It comes from its own country or its fleet.
@@ -211,6 +211,7 @@ function findSites(height: Height, waterLevelM: number, base: BaseSite, allowed:
 /** Levels the measured ground under both air bases, every target and the monuments, so buildings stand on it and jets can taxi. */
 export function levelGround(heights: Float32Array, layout: BattleLayout, height: Height, waterLevelM: number): void {
   for (const m of MONUMENTS[layout.theater] ?? []) {
+    if (m.hilltop) continue;
     const a = m.facesDeg * DEG;
     const [x0, x1, z0, z1] = m.plot;
     const at = (px: number, pz: number): [number, number] => [m.x + px * Math.cos(a) - pz * Math.sin(a), m.z + px * Math.sin(a) + pz * Math.cos(a)];

@@ -44,6 +44,11 @@ PLACES = {
     'mangla_fort': ('jhelum', 'MANGLA FORT', 'pakistan', 33.1105, 73.64733, 180),
     'poonch_fort': ('poonch', 'POONCH FORT', 'india', 33.76759, 74.0905, 180),
     'clock_tower_srinagar': ('kashmir', 'LAL CHOWK, SRINAGAR', 'india', 34.07127, 74.81061, 62),
+    'hazratbal': ('kashmir', 'HAZRATBAL SHRINE', 'india', 34.128994, 74.842528, 73.4),
+    'shankaracharya': ('kashmir', 'SHANKARACHARYA TEMPLE', 'india', 34.078963, 74.843601, 90),
+    'jamia_masjid_srinagar': ('kashmir', 'JAMIA MASJID, SRINAGAR', 'india', 34.098454, 74.809661, 149.8),
+    'khanqah_e_moula': ('kashmir', 'KHANQAH-E-MOULA', 'india', 34.091291, 74.807852, 90),
+    'hari_parbat': ('kashmir', 'HARI PARBAT FORT', 'india', 34.105823, 74.816226, 0),
     'charar_e_sharif': ('kashmir', 'CHARAR-E-SHARIF', 'india', 33.86242, 74.76688, 75),
     'kargil_memorial': ('kargil', 'KARGIL WAR MEMORIAL', 'india', 34.43402, 75.80769, 0),
     'longewala_memorial': ('thar', 'LONGEWALA WAR MEMORIAL', 'india', 27.52339, 70.15608, 90),
@@ -80,6 +85,9 @@ BARE = {'lahore_fort': [-32, 32, -16, 26]}
 # Height of the quay above the sea, for those on the waterfront. The ground behind is cut down to it.
 QUAYS = {'gateway_of_india': 4.5, 'taj_hotel': 4.5, 'haji_ali': 3.5}
 
+# On a hilltop that keeps its shape: the model has deep foundations and follows the slope by itself
+HILLTOPS = ('hari_parbat', 'shankaracharya')
+
 
 def bounds(name):
     if name in PLOTS:
@@ -99,7 +107,7 @@ for model, (theatre, name, side, lat, lon, faces) in PLACES.items():
     la, lo, _ = THEATRES[theatre]
     x, z = (lon - lo) * 111320 * math.cos(math.radians(la)), (la - lat) * 111132
     x0, x1, z0, z1, top = bounds(model)
-    out.setdefault(theatre, []).append(f"    {{ model: '{model}', name: {json.dumps(name)}, side: '{side}', x: {x:.0f}, z: {z:.0f}, facesDeg: {faces}, plot: [{x0}, {x1}, {z0}, {z1}], topM: {top}{f', quayM: {QUAYS[model]}' if model in QUAYS else ''}{f', bare: {BARE[model]}' if model in BARE else ''} }},")
+    out.setdefault(theatre, []).append(f"    {{ model: '{model}', name: {json.dumps(name)}, side: '{side}', x: {x:.0f}, z: {z:.0f}, facesDeg: {faces}, plot: [{x0}, {x1}, {z0}, {z1}], topM: {top}{f', quayM: {QUAYS[model]}' if model in QUAYS else ''}{', hilltop: true' if model in HILLTOPS else ''}{f', bare: {BARE[model]}' if model in BARE else ''} }},")
 with open('src/data/monuments.ts', 'w') as g:
     g.write("""import type { TheaterId, WarSide } from '../types/sim';
 
@@ -121,6 +129,8 @@ export interface Monument {
   topM: number;
   /** On the waterfront: how high the quay is above the sea. */
   quayM?: number;
+  /** It stands on a hill that is not to be levelled. */
+  hilltop?: boolean;
   /** The part of the plot without mapped houses, if not all of it. */
   bare?: [number, number, number, number];
 }

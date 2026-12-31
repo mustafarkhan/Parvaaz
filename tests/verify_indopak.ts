@@ -165,13 +165,13 @@ console.log('Monuments');
       if (!['sea_link', 'gateway_of_india', 'haji_ali'].includes(m.model) && ground(m.x, m.z) < water) bad.push(`${m.name}: in the water`);
       for (const s of layout.sites) if (atMonument(id, s.x, s.z, 600)) bad.push(`${m.name}: next to a ${s.type}`);
       for (const b of [layout.homeBase, layout.enemyBase]) if (atMonument(id, b.x, b.z, 1200)) bad.push(`${m.name}: on a runway`);
-      // Its grounds are level, except on the waterfront.
+      // Its grounds are level, except on the waterfront and on a hilltop.
       const a = (m.facesDeg * Math.PI) / 180;
       const corner = (px: number, pz: number): number => ground(m.x + px * Math.cos(a) - pz * Math.sin(a), m.z + px * Math.sin(a) + pz * Math.cos(a));
       const ys = [corner(m.plot[0], m.plot[2]), corner(m.plot[1], m.plot[2]), corner(m.plot[0], m.plot[3]), corner(m.plot[1], m.plot[3])];
       const off = Math.max(...ys.map((y) => Math.abs(y - ground(m.x, m.z))));
-      if (id !== 'mumbai' && m.model !== 'koteshwar_temple') far = Math.max(far, off);
-      if (id !== 'mumbai' && m.model !== 'koteshwar_temple' && off > 6) bad.push(`${m.name}: ${off.toFixed(0)} m out of level`);
+      if (id !== 'mumbai' && !m.hilltop && m.model !== 'koteshwar_temple') far = Math.max(far, off);
+      if (id !== 'mumbai' && !m.hilltop && m.model !== 'koteshwar_temple' && off > 6) bad.push(`${m.name}: ${off.toFixed(0)} m out of level`);
     }
   }
   const all = Object.values(MONUMENTS).flat();

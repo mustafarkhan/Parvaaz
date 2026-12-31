@@ -5,6 +5,7 @@ Usage: python3 tools/bake/city_sources.py <theatre>      (needs numpy, pyarrow, 
 - Overture Maps: outlines of buildings, streets, land use, water (ODbL and others).
 - Google Open Buildings 2.5D Temporal, 2023: how tall the buildings stand (CC BY 4.0).
 - Meta and World Resources Institute, Global Canopy Height: where trees stand (CC BY 4.0).
+- ESA WorldCover 2021 land cover: the woods of Srinagar, which the canopy map shows bare (CC BY 4.0).
 """
 import concurrent.futures as cf
 import json, math, os, sys, urllib.request
@@ -14,7 +15,7 @@ from south_asia_theatres import THEATRES
 SOURCES = os.environ.get("CITY_SOURCES", "/tmp/city")
 HALF, PLAN = 32000, 8192
 # Middle of each city's plan, metres east and south of the middle of its map
-CITIES = {"islamabad": (-11500, 1800), "lahore": (-23800, 5000), "delhi": (8000, 3200), "mumbai": (3800, -3600), "karachi": (-5600, -6000), "sialkot": (-6500, 12500), "jammu": (23600, -13200), "amritsar": (23800, -2200)}
+CITIES = {"islamabad": (-11500, 1800), "lahore": (-23800, 5000), "delhi": (8000, 3200), "mumbai": (3800, -3600), "karachi": (-5600, -6000), "sialkot": (-6500, 12500), "jammu": (23600, -13200), "amritsar": (23800, -2200), "kashmir": (23800, -12000)}
 # A second city on the map of another: bake it first, its houses go into the file of that map
 ON_MAP = {"jammu": "sialkot", "amritsar": "lahore"}
 LAYERS = {
@@ -112,6 +113,23 @@ def canopy(name, box):
     print("canopy", round(float(out.mean()), 2), "m on average", flush=True)
 
 
+def woods(name, box):
+    """Trees where the land cover map has them, on top of the canopy map. Its picture of Kashmir was taken with the leaves off."""
+    import numpy as np
+    import rasterio
+    from rasterio.windows import from_bounds
+
+    file = "N{:02d}E{:03d}".format(*(math.floor(v / 3) * 3 for v in (box[1], box[0])))
+    with rasterio.open(f"/vsicurl/https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_{file}_Map.tif") as f:
+        near = rasterio.enums.Resampling.nearest
+        wood = f.read(1, window=from_bounds(*box, f.transform), out_shape=(PLAN // 2, PLAN // 2), resampling=near) == 10
+    # Crowns with gaps between them, in patches of 8 m
+    gaps = np.random.default_rng(5).random((PLAN // 4, PLAN // 4)).repeat(2, 0).repeat(2, 1)
+    tall = np.load(f"{SOURCES}/{name}/canopy.npy")
+    np.save(f"{SOURCES}/{name}/canopy.npy", np.maximum(tall, np.where(wood & (gaps < 0.55), 1 + (gaps * 4).astype(np.uint8), 0)).astype(np.uint8))
+    print("woods", round(float(wood.mean()), 2), flush=True)
+
+
 def token(lat, lon):
     """The S2 cell of level 2 that a place lies in, by which the height maps are filed."""
     la, lo = math.radians(lat), math.radians(lon)
@@ -193,5 +211,7 @@ if __name__ == "__main__":
     square = around(*CITIES[name], PLAN)
     if not os.path.exists(f"{SOURCES}/{name}/canopy.npy"):
         canopy(name, square)
+        if name == "kashmir":
+            woods(name, square)
     if not os.path.exists(f"{SOURCES}/{name}/h.npy"):
         heights(name, square)
