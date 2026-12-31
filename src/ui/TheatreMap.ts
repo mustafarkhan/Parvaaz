@@ -3,7 +3,7 @@ import { STRIKES } from '../combat/StrikeCommand';
 import type { TacticalDirector } from '../combat/TacticalDirector';
 import { hiddenUnderwater } from '../combat/WarForces';
 import { FlightState, StructureType, TheaterId, VectorEntity } from '../types/sim';
-import { FRONT_LINE } from '../data/southAsia';
+import { FRONT_LINE } from '../data/frontLine';
 import { WAR_TOWNS } from '../data/warTowns';
 import { MONUMENTS } from '../data/monuments';
 import { AIRPORT_CODES, isSeaTheater, isWarTheater, type BattleLayout } from '../world/BattleLayout';
@@ -113,11 +113,11 @@ export class TheatreMap {
     const k = v.w / v.spanM;
     const size = opts.text ?? 11;
     const taken: Array<[number, number, number, number]> = [];
-    const label = (text: string, x: number, y: number, col: string, weight = 600, px = size, always = false): void => {
+    const label = (text: string, x: number, y: number, col: string, weight = 600, px = size, always = false, shifts = [0]): void => {
       ctx.font = `${weight} ${px}px ${FONT}`;
       const w = ctx.measureText(text).width;
       // Right of the symbol if there is room, else left of it.
-      const spots = [[x + 9, y + px * 0.36], [x - 9 - w, y + px * 0.36], [x - w / 2, y - 9], [x - w / 2, y + 10 + px]];
+      const spots = [[x + 9, y + px * 0.36], [x - 9 - w, y + px * 0.36], [x - w / 2, y - 9], [x - w / 2, y + 10 + px]].flatMap(([lx, ly]) => shifts.map((s) => [lx, ly + s]));
       const fits = spots.some(([lx]) => lx - 2 > v.x && lx + w + 2 < v.x + v.w);
       for (const [lx, ly] of spots) {
         const box: [number, number, number, number] = [lx - 2, ly - px, w + 4, px + 3];
@@ -272,7 +272,7 @@ export class TheatreMap {
       label('CARRIER', p.x + 4, p.y, FRIEND, 700, size + 1, true);
     }
     const mid = { x: (home.x + foe.x) / 2, y: (home.y + foe.y) / 2 };
-    label(`${Math.round(layout.distanceM / 1000)} KM`, mid.x, mid.y, '#ffffff', 700, size + 2);
+    if (!layout.enemyAfar && (layout.carrier || !layout.homeAfar)) label(`${Math.round(layout.distanceM / 1000)} KM`, mid.x, mid.y, '#ffffff', 700, size + 2);
 
     const target = combat.strikes.target;
     for (const s of layout.sites) {
@@ -333,30 +333,32 @@ export class TheatreMap {
       if (named && !opts.plan) label(u.typeLabel.replace(/ \(.*\)/, '').slice(0, 22), p.x, p.y, own ? '#bfe8ff' : u.objective ? '#ffd873' : '#ffc4c4', 500, size - 1);
     }
 
-    // Sights that everyone knows, each with a small diamond.
-    for (const m of MONUMENTS[id] ?? []) {
-      const p = this.toMap(v, m.x, m.z);
-      ctx.fillStyle = '#ffe9b0';
+    // Sights that everyone knows, each with a small diamond that no name covers.
+    const sights = (MONUMENTS[id] ?? []).map((m) => ({ name: m.name, p: this.toMap(v, m.x, m.z) }));
+    ctx.fillStyle = '#ffe9b0';
+    for (const { p } of sights) {
       ctx.beginPath();
       ctx.moveTo(p.x, p.y - 4);
       ctx.lineTo(p.x + 3.4, p.y);
       ctx.lineTo(p.x, p.y + 4);
       ctx.lineTo(p.x - 3.4, p.y);
       ctx.fill();
-      label(m.name, p.x - 1, p.y, 'rgba(255, 233, 176, 0.92)', 500, size - 2);
+      taken.push([p.x - 3.4, p.y - 4, 6.8, 8]);
     }
 
-    // Real towns, where there is room left. The great ones are written larger.
-    if (isWarTheater(id)) {
-      let room = Math.min(16, Math.round((v.w * v.h) / (size * size * 220)));
-      for (const [name, x, z, big] of WAR_TOWNS[id]) {
-        if (room <= 0) break;
-        const p = this.toMap(v, x, z);
-        const before = taken.length;
-        label(name, p.x - 9, p.y, 'rgba(236, 240, 232, 0.85)', big >= 4 ? 700 : 500, size - (big >= 4 ? 0.5 : 2));
-        if (taken.length > before) room--;
-      }
-    }
+    // The cities, larger and a little to the side where a base covers them, then the sights, then the smaller towns where there is room left.
+    const towns = isWarTheater(id) ? WAR_TOWNS[id] : [];
+    let room = Math.min(16, Math.round((v.w * v.h) / (size * size * 220)));
+    const town = ([name, x, z, big]: (typeof towns)[number]): void => {
+      if (room <= 0) return;
+      const p = this.toMap(v, x, z);
+      const before = taken.length;
+      label(name, p.x - 9, p.y, 'rgba(236, 240, 232, 0.85)', big >= 4 ? 700 : 500, size - (big >= 4 ? 0.5 : 2), false, big >= 4 ? [0, -16, 16, -30, 30] : [0]);
+      if (taken.length > before) room--;
+    };
+    towns.filter((t) => t[3] >= 4).forEach(town);
+    for (const { name, p } of sights) label(name, p.x - 1, p.y, 'rgba(255, 233, 176, 0.92)', 500, size - 2);
+    towns.filter((t) => t[3] < 4).forEach(town);
 
     for (const r of combat.strikes.rounds) {
       if (r.dead || r.age < 0) continue;

@@ -1,5 +1,5 @@
 import { StructureType, TheaterId, WarSide, WarTheaterId } from '../types/sim';
-import { FRONT_LINE } from '../data/southAsia';
+import { FRONT_LINE } from '../data/frontLine';
 import { atMonument, MONUMENTS } from '../data/monuments';
 import { BaseSite, findBaseSite, valleySite } from './BaseSite';
 import { WAR_TOWNS } from '../data/warTowns';
@@ -73,11 +73,11 @@ const REGIONS: Record<TheaterId, Region> = {
   // As India flies them. Pakistan starts from the other end.
   poonch: { home: [24600, 26900], homeName: 'RAJOURI AIRPORT', enemy: [-23300, -25600], enemyName: 'RAWALAKOT AIRPORT', carrier: null, enemyDepthM: 15000 },
   sialkot: { home: [22300, -8570], homeName: 'JAMMU AIRPORT', enemy: [-22100, 8500], enemyName: 'SIALKOT AIRPORT', carrier: null, enemyDepthM: 15000 },
-  thar: { home: [20000, 15000], homeName: 'RAMGARH FORWARD STRIP', enemy: [-24000, -21500], enemyName: 'GHOTKI FORWARD STRIP', carrier: null, enemyDepthM: 15000 },
+  thar: { home: [20000, 15000], homeName: 'RAMGARH FORWARD STRIP', enemy: [-24000, -21500], enemyName: 'DAHARKI FORWARD STRIP', carrier: null, enemyDepthM: 15000 },
   sircreek: { home: [25500, 8000], homeName: 'KORI CREEK FORWARD BASE', enemy: [-21000, -26500], enemyName: 'INDUS DELTA FORWARD BASE', carrier: [2000, 26000], enemyDepthM: 23000, otherStation: { at: [-21000, -2000], enemyDepthM: 35000 } },
   // Srinagar's own airfield, and Haveli across the Line of Control. That side is all ridges, so its strip lies in a valley chosen by hand.
   kashmir: { home: [28000, -1500], homeName: 'SRINAGAR AIR BASE', enemy: [-22100, 4500, 230], enemyName: 'HAVELI FORWARD STRIP', carrier: null, enemyDepthM: 15000 },
-  kargil: { home: [19000, 4000], homeName: 'KARGIL AIRPORT', enemy: [-14000, -25500], enemyName: 'KHARMANG FORWARD STRIP', carrier: null, enemyDepthM: 15000 },
+  kargil: { home: [19000, 4000], homeName: 'KARGIL AIRPORT', enemy: [-14000, -25500], enemyName: 'GULTARI FORWARD STRIP', carrier: null, enemyDepthM: 15000 },
   lahore: { home: [18700, -12200], homeName: 'AMRITSAR AIRPORT', enemy: [-18600, 8700], enemyName: 'LAHORE AIRPORT', carrier: null, enemyDepthM: 15000 },
   // Around the capitals and on the other side's coast the attacker has no land. It comes from its own country or its fleet.
   islamabad: { home: { afar: [88000, -14000], station: [31500, -10000] }, homeName: 'SRINAGAR AIR BASE', enemy: [-7500, 7000], enemyName: 'NUR KHAN AIR BASE', carrier: null, enemyDepthM: 15000 },

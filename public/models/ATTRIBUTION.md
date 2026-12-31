@@ -429,7 +429,8 @@ each outline is reduced to a box with a heading and a number of storeys.
 
 The India v Pakistan fronts come from the [Overture Maps Foundation](https://overturemaps.org), release 2026-12-16.0, under the same
 licence. Its buildings combine OpenStreetMap with outlines by Google and Microsoft. Packed by `tools/bake/bake_towns_overture.py`.
-Town names in `src/data/warTowns.ts` come from the same release and are made by `tools/bake/bake_place_names.py`.
+Town names in `src/data/warTowns.ts` come from the same release and are made by `tools/bake/bake_place_names.py`. The border and the Line of Control on each front, in `src/data/frontLine.ts`, are made from it
+by `tools/bake/bake_front_line.py`. They show who runs a place today and take no position on any claim. Airport codes: [OurAirports](https://ourairports.com/data/), public domain.
 
 ## The Earth from space
 
@@ -446,6 +447,10 @@ These files are our own work, made from nothing but code in `tools/models` (`pyt
 - Aircraft: `heron_mq1` (Heron), `akinci_reaper` (Akinci), `erieye_awacs` (Saab 2000 Erieye), `netra_awacs` (Netra), `prachand_tiger` (Prachand), `dhruv_mi8` (Dhruv), `cobra_tiger` (AH-1F), `chinook_mi8` (CH-47)
 
 The second word in an aircraft's file name tells the game that it flies. `ababeel` has no published photograph from close by and shares the Shaheen-III's launcher.
+
+## Monuments
+
+The 34 models in `public/models/monuments/` are our own work too, made by `tools/models/monuments.py` after public photographs and published dimensions, and simplified. Their places and directions come from the Overture Maps release named below (OpenStreetMap contributors, ODbL) and are written to `src/data/monuments.ts` by `tools/bake/bake_monuments.py`.
 
 ## Units
 

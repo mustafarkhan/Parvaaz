@@ -224,7 +224,6 @@ export class WarForces {
 
   // ---------------------------------------------------------------- each step
 
-  /** Runs before the units move. */
   /** Puts ground units that have just appeared on their own country's side of the border, and off the grounds of monuments. */
   public keepToOwnSide(ground: Ground, water: number): void {
     const l = this.d.layout;
@@ -234,8 +233,9 @@ export class WarForces {
       this.settled.add(v);
       if (!v.isGround || v.isNaval || v.structure) continue;
       const own = v.faction === 'hostile' ? this.d.enemy : this.d.side;
-      if (!isWarSide(own) || (safelyOn(own, l.theater, v.position.x, v.position.z, 500) && !atMonument(l.theater, v.position.x, v.position.z, 150))) continue;
       const base = v.faction === 'hostile' ? l.enemyBase : l.homeBase;
+      const beyond = (p: { x: number; z: number }): boolean => Math.max(Math.abs(p.x), Math.abs(p.z)) > 32000;
+      if (!isWarSide(own) || (!(beyond(v.position) && !beyond(base)) && safelyOn(own, l.theater, v.position.x, v.position.z, 500) && !atMonument(l.theater, v.position.x, v.position.z, 150))) continue;
       const ride = v.position.y - Math.max(water, ground(v.position.x, v.position.z));
       const at = this.spotAtHome(own, l.theater, v, base, ground, water);
       const moved = new THREE.Vector3(at.x, Math.max(water, ground(at.x, at.z)) + ride, at.z).sub(v.position);

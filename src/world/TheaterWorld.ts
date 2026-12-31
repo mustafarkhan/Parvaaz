@@ -302,7 +302,7 @@ export const THEATERS: Record<TheaterId, TheaterConfig> = {
     name: 'KARGIL HEIGHTS // DRASS AND TIGER HILL',
     subtitle: 'Kargil, Drass, Tololing and Tiger Hill from measured elevation',
     tag: 'HIGH-ALTITUDE WAR',
-    description: 'Bare rock peaks more than five thousand metres high look down on the one road to Leh.',
+    description: 'Bare rock peaks more than five thousand metres high look down on the road from Srinagar to Leh.',
     latitudeDeg: 34.56,
     longitudeDeg: 75.95,
     worldSizeM: 64000,
@@ -1316,12 +1316,18 @@ export class TheaterWorld {
   private buildMonuments(id: TheaterId): void {
     const all = MONUMENTS[id] ?? [];
     for (const m of all) {
-      const thing = createModelInstance(`monuments/${m.model}`);
+      const thing = createModelInstance(`monuments/${m.model}`, undefined, (scene) => scene.traverse((o) => (o.userData.keepDetail = true)));
       thing.position.set(m.x, Math.max(this.currentTheater.waterLevelM, this.sampleHeight(m.x, m.z)), m.z);
       thing.rotation.y = -THREE.MathUtils.degToRad(m.facesDeg);
       this.landmarksGroup.add(thing);
     }
-    this.forest.keepClear(all.map((m) => ({ x: m.x, z: m.z, r: 25 + Math.min(200, Math.max(...m.plot.map(Math.abs))) })));
+    this.forest.keepClear(all.map((m) => {
+      const [x0, x1, z0, z1] = m.plot;
+      const a = THREE.MathUtils.degToRad(m.facesDeg);
+      const px = (x0 + x1) / 2;
+      const pz = (z0 + z1) / 2;
+      return { x: m.x + px * Math.cos(a) - pz * Math.sin(a), z: m.z + px * Math.sin(a) + pz * Math.cos(a), r: 20 + Math.hypot(x1 - x0, z1 - z0) / 2 };
+    }));
   }
 
   /** An oil rig and two merchant ships on the open sea around the fleet, well clear of land. */

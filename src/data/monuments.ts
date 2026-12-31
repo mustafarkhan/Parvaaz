@@ -30,7 +30,7 @@ export const MONUMENTS: Partial<Record<TheaterId, Monument[]>> = {
     { model: 'minar_e_pakistan', name: "MINAR-E-PAKISTAN", side: 'pakistan', x: -27544, z: 833, facesDeg: 170, plot: [-46, 46, -47, 42], topM: 70 },
     { model: 'lahore_fort', name: "LAHORE FORT", side: 'pakistan', x: -27248, z: 1275, facesDeg: 259, plot: [-170, 170, -13, 157], topM: 31 },
     { model: 'wagah_gate', name: "WAGAH-ATTARI GATE", side: 'both', x: -2551, z: -515, facesDeg: 83, plot: [-55, 78, -108, 108], topM: 110 },
-    { model: 'golden_temple', name: "GOLDEN TEMPLE", side: 'india', x: 26220, z: -2219, facesDeg: 306, plot: [-83, 85, -120, 100], topM: 47 },
+    { model: 'golden_temple', name: "GOLDEN TEMPLE", side: 'india', x: 26220, z: -2219, facesDeg: 306, plot: [-83, 85, -145, 100], topM: 47 },
   ],
   karachi: [
     { model: 'mazar_e_quaid', name: "MAZAR-E-QUAID", side: 'pakistan', x: -5985, z: -8375, facesDeg: 172, plot: [-72, 72, -175, 72], topM: 53 },
@@ -69,7 +69,7 @@ export const MONUMENTS: Partial<Record<TheaterId, Monument[]>> = {
     { model: 'rashtrapati_bhavan', name: "RASHTRAPATI BHAVAN", side: 'india', x: 4832, z: 613, facesDeg: 94, plot: [-112, 112, -112, 95], topM: 63 },
     { model: 'jama_masjid_delhi', name: "JAMA MASJID", side: 'india', x: 8148, z: -3411, facesDeg: 85, plot: [-56, 56, -82, 74], topM: 54 },
     { model: 'humayuns_tomb', name: "HUMAYUN'S TOMB", side: 'india', x: 9835, z: 2968, facesDeg: 269, plot: [-65, 65, -65, 65], topM: 52 },
-    { model: 'akshardham', name: "AKSHARDHAM", side: 'india', x: 12443, z: 830, facesDeg: 106, plot: [-75, 75, -66, 66], topM: 45 },
+    { model: 'akshardham', name: "AKSHARDHAM", side: 'india', x: 12443, z: 830, facesDeg: 106, plot: [-75, 75, -65, 65], topM: 45 },
   ],
   mumbai: [
     { model: 'gateway_of_india', name: "GATEWAY OF INDIA", side: 'india', x: 3639, z: 3116, facesDeg: 142, plot: [-60, 60, -34, 49], topM: 27 },

@@ -17,7 +17,7 @@ export const WAR_PLACES: Array<{ side: WarSide; kind: WarPlaceKind; name: string
   { side: 'pakistan', kind: 'port', name: 'PORT QASIM', lat: 24.8, lon: 67.3, note: 'Cargo port east of Karachi' },
   { side: 'india', kind: 'space', name: 'SRIHARIKOTA', lat: 13.7, lon: 80.2, note: 'Launch site of the space programme' },
   { side: 'pakistan', kind: 'space', name: 'SONMIANI', lat: 25.4, lon: 66.6, note: 'Launch site for research rockets' },
-  { side: 'pakistan', kind: 'radar', name: 'SAKESAR', lat: 32.5, lon: 72, note: 'Hilltop radar station of the Salt Range since the 1950s' },
+  { side: 'pakistan', kind: 'radar', name: 'SAKESAR', lat: 32.5, lon: 71.9, note: 'Hilltop radar station of the Salt Range since the 1950s' },
   { side: 'pakistan', kind: 'radar', name: 'BADIN', lat: 24.7, lon: 68.8, note: 'Radar station attacked by Canberras in 1965' },
   { side: 'india', kind: 'radar', name: 'AMRITSAR', lat: 31.6, lon: 74.9, note: 'Radar station attacked by Sabres in 1965' },
   { side: 'pakistan', kind: 'dam', name: 'TARBELA', lat: 34.1, lon: 72.7, note: 'Great dam on the Indus' },

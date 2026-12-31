@@ -1,4 +1,4 @@
-import { atMonument } from '../data/monuments';
+import { atMonument, MONUMENTS } from '../data/monuments';
 import * as THREE from 'three';
 import { SHADE_FILL_GLSL } from '../shaders/SimShaders';
 import { TheaterId } from '../types/sim';
@@ -13,9 +13,12 @@ export interface TownMap {
   /** x, z, width, length in metres, heading in radians, storeys. */
   houses: Float32Array;
   roads: Array<{ halfM: number; pts: Float32Array }>;
+  /** For the maps with a city: how much of each 250 m square lies under roofs, row by row from the north-west. */
+  roofs?: Uint8Array;
 }
 
 const F = 6;
+const ROOF_CELLS = 256;
 const HALF = REAL_TERRAIN_SIZE_M / 2;
 /** Houses are drawn this far, and never more than this many at once. */
 const REACH_M = 8500;
@@ -31,7 +34,8 @@ export function decodeTowns(raw: ArrayBuffer): TownMap {
   const v = new DataView(raw);
   const count = v.getUint32(0, true);
   const words = v.getUint32(4, true);
-  if (raw.byteLength !== 8 + count * 8 + words * 2) throw new Error('Town file is damaged');
+  const end = 8 + count * 8 + words * 2;
+  if (raw.byteLength !== end && raw.byteLength !== end + ROOF_CELLS ** 2) throw new Error('Town file is damaged');
   const metres = (at: number): number => (v.getUint16(at, true) / 65535) * REAL_TERRAIN_SIZE_M - HALF;
   const houses = new Float32Array(count * F);
   for (let i = 0; i < count; i++) {
@@ -40,7 +44,7 @@ export function decodeTowns(raw: ArrayBuffer): TownMap {
   }
   const roads: TownMap['roads'] = [];
   let at = 8 + count * 8;
-  while (at < raw.byteLength) {
+  while (at < end) {
     const halfM = v.getUint16(at, true) / 10;
     const n = v.getUint16(at + 2, true);
     const pts = new Float32Array(n * 2);
@@ -48,7 +52,7 @@ export function decodeTowns(raw: ArrayBuffer): TownMap {
     roads.push({ halfM, pts });
     at += 4 + n * 4;
   }
-  return { count, houses, roads };
+  return { count, houses, roads, roofs: raw.byteLength > end ? new Uint8Array(raw, end) : undefined };
 }
 
 const maps = new Map<TheaterId, TownMap>();
@@ -116,6 +120,17 @@ export function roadGrid(map: TownMap): Uint8Array<ArrayBuffer> {
     const soft = new Float32Array(b * b);
     for (let z = 1; z < b - 1; z++) for (let x = 1; x < b - 1; x++) for (const s of [-b - 1, -b, -b + 1, -1, 0, 1, b - 1, b, b + 1]) soft[z * b + x] += dense[z * b + x + s] / 9;
     dense = soft;
+  }
+  // Small houses are missing from the list, but not from the city.
+  const roofs = map.roofs;
+  if (roofs) {
+    const roof = (x: number, z: number): number => roofs[Math.min(ROOF_CELLS - 1, Math.max(0, z)) * ROOF_CELLS + Math.min(ROOF_CELLS - 1, Math.max(0, x))] / 255;
+    for (let z = 0; z < b; z++) for (let x = 0; x < b; x++) {
+      const [u, v] = [((x + 0.5) * ROOF_CELLS) / b - 0.5, ((z + 0.5) * ROOF_CELLS) / b - 0.5];
+      const [i, j] = [Math.floor(u), Math.floor(v)];
+      const [p, q] = [u - i, v - j];
+      dense[z * b + x] = Math.max(dense[z * b + x], (roof(i, j) * (1 - p) + roof(i + 1, j) * p) * (1 - q) + (roof(i, j + 1) * (1 - p) + roof(i + 1, j + 1) * p) * q);
+    }
   }
   for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) out[(z * n + x) * 4 + 3] = Math.min(255, dense[(z >> 2) * b + (x >> 2)] * 255);
   return out;
@@ -488,7 +503,16 @@ export class Towns {
     this.roads.tRoads.value?.dispose();
     this.roads.tRoads.value = null;
     if (!map) return;
-    const tex = new THREE.DataTexture(roadGrid(map), ROAD_CELLS, ROAD_CELLS);
+    const grid = roadGrid(map);
+    // Lawns and not ploughed fields around the monuments.
+    for (const m of MONUMENTS[layout.theater] ?? []) {
+      const [i, j, k] = [Math.round((m.x + HALF) / ROAD_CELL_M), Math.round((m.z + HALF) / ROAD_CELL_M), Math.round(700 / ROAD_CELL_M)];
+      for (let z = Math.max(0, j - k); z < Math.min(ROAD_CELLS, j + k); z++) for (let x = Math.max(0, i - k); x < Math.min(ROAD_CELLS, i + k); x++) {
+        const at = (z * ROAD_CELLS + x) * 4 + 3;
+        grid[at] = Math.max(grid[at], 255 * Math.min(1, 2 * (1 - Math.hypot(x - i, z - j) / k)));
+      }
+    }
+    const tex = new THREE.DataTexture(grid, ROAD_CELLS, ROAD_CELLS);
     tex.minFilter = tex.magFilter = THREE.NearestFilter;
     tex.needsUpdate = true;
     this.roads.tRoads.value = tex;
@@ -499,7 +523,7 @@ export class Towns {
         const s = Math.sin((b.headingDeg * Math.PI) / 180);
         const [dx, dz] = [x - b.x, z - b.z];
         return Math.abs(dx * c + dz * s) < BASE_PAD.halfX + 60 && Math.abs(dz * c - dx * s) < 1900;
-      }) || atMonument(layout.theater, x, z, 12) || layout.sites.some((t) => Math.hypot(t.x - x, t.z - z) < 230);
+      }) || atMonument(layout.theater, x, z, 35) || layout.sites.some((t) => Math.hypot(t.x - x, t.z - z) < 230);
     const groups = new Map<number, number[]>();
     for (let i = 0; i < map.count; i++) {
       const x = map.houses[i * F];
