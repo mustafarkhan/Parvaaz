@@ -449,6 +449,16 @@ kbd {
   padding: 4px;
 }
 
+.loadout-note {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #ffb84d;
+}
+
+.loadout-note:empty {
+  display: none;
+}
+
 .avionics-meta {
   font-family: var(--font-mono);
   font-size: 8.5px;
