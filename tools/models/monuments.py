@@ -2644,7 +2644,8 @@ def _gateway():
         battlements(-9.6, 9.6, z * 9.4, 22.5, 'buff', 0.8, 0.4)
 
 
-BUNDER = [(77, 51), (27, 18), (28, -21), (-30, -24), (-36, 21), (-92, 57), (-42, 100), (-40, 168), (35, 168), (39, 80)]
+# The quay as mapped, up to the Taj on one side. On the other its corner is cut off: the shore of the game lies further back there, and the corner would stick out as a spike.
+BUNDER = [(34, 24), (73, 46), (91, 46), (152, 14), (166, 40), (96, 78), (40, 96), (35, 168), (-40, 168), (-52, 125), (-62, 88), (-62, 46), (-34, 24), (-30, -13), (30, -13)]
 
 
 def gateway_of_india():
@@ -2655,12 +2656,11 @@ def gateway_of_india():
         ob.data.transform(Matrix.Translation(B((0, 0.4, 0))))
     walls([(-30, -13), (-13, -24), (13, -24), (30, -13), (34, 24), (-34, 24)], [], -16, 0.6, 'courtstone')
     ledge([(-30, -13), (-13, -24), (13, -24), (30, -13), (34, 24), (-34, 24)], [], 0.4, 0.5, 0.3, 'buff')
-    for i in range(8):
-        block(0, -14, -24.6 - i * 1.4, 20, 14 - i * 1.0, 1.5, 'courtstone')
+    prism([(-23, -14), (-23, 0)] + [q for i in range(8) for q in ((-23.9 - i * 1.4, -i), (-23.9 - i * 1.4, -i - 1))] + [(-33.7, -14)], -10, 10, 'courtstone', 0)
     walls(BUNDER, [], -16, 0.45, 'paving')
     ledge(BUNDER, [], 0.3, 0.45, 0.5, 'buff')
-    lawn(-32, 28, 108, 160, 12, 0.6, 3)
-    lawn(-22, 26, 36, 92, 7, 0.6, 5)
+    lawn(-32, 28, 108, 160, 12, 1.05, 3)
+    lawn(-22, 26, 36, 92, 7, 1.05, 5)
     ground(30, 24, 1.8, 'cream')
     return opts()
 
