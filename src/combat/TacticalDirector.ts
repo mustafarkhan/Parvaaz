@@ -48,6 +48,7 @@ import { STRUCTURES, Structures } from './Structures';
 import { BLOCS, shipOf, rivalOf } from './Blocs';
 import { MISSION_SCENARIOS } from './Missions';
 import { WarForces } from './WarForces';
+import { unitLooks } from './UnitLooks';
 import { spinRotors, createLoyalWingman, createMissileSilo, createMissileTeam, createRocketPack } from './UnitModels';
 
 export { MISSION_SCENARIOS };
@@ -1551,6 +1552,8 @@ export class TacticalDirector {
     kind: VectorKind,
     typeLabel: string
   ): Array<{ key: string; pos: [number, number, number]; rotY?: number; scale?: number; tint?: number; hide?: string }> | null {
+    const own = unitLooks(kind, typeLabel);
+    if (own) return own;
     const oliveTint = 0x5b6347;
     const friendly = faction === 'friendly';
     const sandTint = 0x8a7f5e;
@@ -1871,7 +1874,7 @@ export class TacticalDirector {
       turret.position.set(0, 2.3, -0.4);
 
       g.add(hull, tracksL, tracksR, turret);
-      if (kind === 'shorad' && !modelIn(SHORAD_MODELS, typeLabel)) g.add(this.createGunMissileTurret(armorMat, darkMat));
+      if (kind === 'shorad' && !modelIn(SHORAD_MODELS, typeLabel) && !unitLooks(kind, typeLabel)) g.add(this.createGunMissileTurret(armorMat, darkMat));
       if (kind === 'shorad') {
         // Pantsir-S1 / Skyranger twin autocannons + 12 SAM tubes + spinning tracking radar
         for (const sx of [-1.8, 1.8]) {
@@ -1899,7 +1902,7 @@ export class TacticalDirector {
       const box = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.4, 7), new THREE.MeshStandardMaterial({ color: 0x4a5240, roughness: 0.8 }));
       box.position.y = -1.3;
       g.add(box);
-      if (kind === 'artillery' && !modelIn(ARTILLERY_MODELS, typeLabel)) {
+      if (kind === 'artillery' && !modelIn(ARTILLERY_MODELS, typeLabel) && !unitLooks(kind, typeLabel)) {
         const pack = createRocketPack();
         pack.position.set(0, -1.15, 1.5);
         pack.userData.keepWithGlb = true;

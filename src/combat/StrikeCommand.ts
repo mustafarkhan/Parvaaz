@@ -87,8 +87,8 @@ const LAUNCHERS: Record<BlocId, Partial<Record<StrikeId, string>>> = {
   china_pak: { cruise: 'fatah', antiship: 'fatah', ballistic: 'fatah', tactical: 'fatah', asat: 'hq19', longsam: 'hq9', satlaunch: 'hwasong' },
   russia: { cruise: 'iskander', antiship: 'iskander', ballistic: 'iskander', tactical: 'iskander', asat: 's500', longsam: 's400_tel', satlaunch: 'iskander' },
   world: { cruise: 'sapsan', antiship: 'sapsan', ballistic: 'sapsan', tactical: 'sapsan', asat: 'arrow3', longsam: 'patriot', satlaunch: 'sapsan' },
-  india: { cruise: 'sapsan', antiship: 'sapsan', ballistic: 'sapsan', tactical: 'sapsan', asat: 's400_tel', longsam: 's400_tel', satlaunch: 'sapsan' },
-  pakistan: { cruise: 'fatah', antiship: 'fatah', ballistic: 'fatah', tactical: 'fatah', asat: 'hq9', longsam: 'hq9', satlaunch: 'hwasong' },
+  india: { cruise: 'brahmos_tel', antiship: 'brahmos_tel', ballistic: 'pralay', tactical: 'prithvi', asat: 'agni_p', longsam: 's400_tel', satlaunch: 'agni_1' },
+  pakistan: { cruise: 'fatah4', antiship: 'babur_tel', ballistic: 'fatah', tactical: 'nasr', asat: 'hq19', longsam: 'hq9', satlaunch: 'shaheen3' },
 };
 
 export interface StrikeTarget {

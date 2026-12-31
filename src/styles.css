@@ -976,6 +976,25 @@ body.watching #flight-hint { display: none; }
   font-size: 12px;
   line-height: 1.4;
 }
+.war-units {
+  padding: 8px 10px;
+  border-left: 2px solid var(--side);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-bright);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.war-units small {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.war-units em {
+  color: var(--text-bright);
+  font-style: normal;
+}
 .war-formation + .war-formation {
   margin-top: -8px;
 }

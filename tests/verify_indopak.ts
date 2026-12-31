@@ -14,6 +14,7 @@ import { FORMATION_KINDS, FORMATIONS, formationsOn } from '../src/data/formation
 import { AIR_BASES, FRONT_LINE } from '../src/data/southAsia';
 import { WAR_PLACES } from '../src/data/warPlaces';
 import { WAR_TOWNS } from '../src/data/warTowns';
+import { unitName, unitOf } from '../src/data/units';
 import { formationLine } from '../src/ui/Briefing';
 import { F22FlightModel } from '../src/physics/F22FlightModel';
 import { VectorEntity, WarSide, WarTheaterId } from '../src/types/sim';
@@ -130,6 +131,12 @@ console.log('Places and formations');
   check(!empty.length, 'Both armies stand on every land front', empty.join(', ') || 'all');
   const bare = FRONTS.flatMap((id) => WAR_SIDES.flatMap((s) => worlds[id][s].layout.sites.filter((q) => !q.town || !WAR_TOWNS[id].some(([n]) => n === q.town)).map((q) => `${id} ${q.type}`)));
   check(bare.length < 20 && FRONTS.every((id) => WAR_TOWNS[id].length > 7), 'Targets are named after a real town nearby', `${bare.length} without a town: ${[...new Set(bare.map((b) => b.split(' ')[0]))].join(', ')}`);
+  const uncovered = FRONTS.flatMap((id) => WAR_SIDES.flatMap((s) => BLOCS[s].tanks.filter((t) => !unitOf(s, id, t, 0)).map((t) => `${id} ${t}`)));
+  check(!uncovered.length, 'Every tank belongs to a regiment on every front', uncovered.join(', ') || 'all');
+  // The newest jets have no squadron: they are only planned, or only offered.
+  const alone = WAR_SIDES.flatMap((s) => BLOCS[s].fighters.filter((f) => !unitOf(s, 'thar', f.label, 0)).map((f) => f.label));
+  check(alone.join() === 'SU-57E (INDIA),J-35AE (PAKISTAN),LDMF (PAKISTAN)', 'Every jet in service belongs to a squadron', alone.join(', '));
+  check(unitName('russia', 'alpine', 'T-90M TANK', 'vec_1') === '' && unitName('pakistan', 'poonch', 'HAIDER (VT-4) TANK', 'vec_1') !== '', 'The world war names no units', unitName('pakistan', 'poonch', 'HAIDER (VT-4) TANK', 'vec_1'));
   const m = INDO_PAK_MISSIONS.find((q) => q.id === 'ip_corps')!;
   const line = formationLine(m, { side: 'india', enemy: 'pakistan' }, FORMATIONS.find((f) => f.id === 'in_2'));
   check(line.includes('II CORPS (1st Armoured') && line.includes('KHARGA is committed'), 'The briefing names who stands on both sides', line.slice(0, 80));
