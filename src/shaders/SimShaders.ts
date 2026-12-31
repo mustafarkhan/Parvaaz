@@ -870,21 +870,22 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
             tRough = mix(tRough, mix(0.4, 0.25, smoothstep(0.9, 0.98, plan.w)), waterHere);
             lampGlow = vec3(0.075, 0.042, 0.013) * uLamps * (0.1 * plan.x + 0.16 * plan.y * step(0.5, each)) * city;
           }
-          // Far off in the mapped city its plan has all the streets already.
+          // Far off in the mapped city its plan has all the streets already, but not their lamps.
           float drawRoads = 1.0 - smoothstep(6.0, 9.0, px1) * city;
-          if (uRoads && px1 < 40.0 && mown < 0.5 && drawRoads > 0.0) {
-            vec4 road = roadsAt(tXZ, max(px1, 0.05)) * drawRoads;
+          if (uRoads && px1 < 40.0 && mown < 0.5 && (drawRoads > 0.0 || uLamps > 0.0)) {
+            vec4 road = roadsAt(tXZ, max(px1, 0.05));
+            lampGlow += vec3(0.075, 0.042, 0.013) * uLamps * road.w * (road.z + 0.1 * road.x);
+            road *= drawRoads;
             // Streets of a town are ploughed; elsewhere some of the snow stays on them.
             vec3 asphalt = (uBiome == 1 ? vec3(0.092, 0.082, 0.074) : vec3(0.062, 0.062, 0.066)) * (0.85 + 0.3 * rockCol.r) * (1.0 - 0.3 * uWet);
             asphalt = mix(asphalt, vec3(0.3, 0.32, 0.35), fresh * 0.35 * (1.0 - road.w));
             // Yards and gardens between the houses.
             land = mix(land, mix(land, vec3(0.11, 0.105, 0.09), 0.5), road.w * 0.6 * (1.0 - fresh) * (1.0 - city));
-            land = mix(land, vec3(0.078, 0.098, 0.036) * (0.75 + 0.5 * rockCol.r), parkAt * 0.75 * (1.0 - fresh) * (1.0 - shore));
+            land = mix(land, vec3(0.078, 0.098, 0.036) * (0.75 + 0.5 * rockCol.r), parkAt * 0.75 * drawRoads * (1.0 - fresh) * (1.0 - shore));
             float on = road.x * (1.0 - 0.7 * smoothstep(12.0, 40.0, px1));
             land = mix(land, asphalt, on);
             land = mix(land, vec3(0.42), road.y * 0.7);
             tWorldNormal = normalize(mix(tWorldNormal, landN, on));
-            lampGlow += vec3(0.075, 0.042, 0.013) * uLamps * road.w * (road.z + 0.1 * road.x);
           }
           if (inland > 0.0) {
             // Lakes high above the sea have no sheet of water of their own: the ground itself turns smooth and mirrors the sky.
