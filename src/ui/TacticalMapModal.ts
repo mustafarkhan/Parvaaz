@@ -138,6 +138,12 @@ export class TacticalMapModal {
     return !this.modalEl.classList.contains('hidden');
   }
 
+  /** Why the crew would not change the weapons or the jet, or nothing. */
+  public showLoadoutNote(text: string): void {
+    const note = document.getElementById('loadout-note');
+    if (note) note.textContent = text;
+  }
+
   public setOpen(open: boolean): void {
     this.modalEl.classList.toggle('hidden', !open);
     document.getElementById('flight-corner-bar')?.classList.toggle('hidden', open);
@@ -189,7 +195,6 @@ export class TacticalMapModal {
       pBtn.textContent = preset.name;
       pBtn.addEventListener('click', () => {
         this.onApplyLoadoutPreset?.(preset.selection);
-        this.buildHangarUi(activeAircraft, activeTheater, activeScenarioId, preset.selection);
       });
       presetEl.appendChild(pBtn);
     }

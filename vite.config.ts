@@ -2,7 +2,9 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   server: {
-    host: true,
+    // This computer only. Whoever reaches a development server can read the source, so it stays off the network.
+    // To play on another computer in the house, use `npm run build` and `npm run preview`.
+    host: '127.0.0.1',
     port: 5173,
     proxy: {
       '/api': {
