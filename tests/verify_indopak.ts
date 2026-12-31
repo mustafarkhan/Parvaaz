@@ -244,6 +244,10 @@ console.log('Radar planes, jammers, drones and submarines');
   check(!bad.length && BLOCS.india.ewPlane!.jams === false && BLOCS.pakistan.ewPlane!.jams, 'Every radar plane, jammer and drone has its model and its country, and only Pakistan has a jamming plane', bad.join('; ') || `${seen.size} types`);
   check([...seen].filter((l) => /, (ON ORDER|PROTOTYPE|CONVERTING)$/.test(l) && l.length <= 22).length === 3, 'What has not been delivered says so', [...seen].filter((l) => l.includes(',')).join(', '));
 
+  const props = { y8ew_awacs: 4, kj500_awacs: 4, erieye_awacs: 2, akinci_reaper: 2, heron_mq1: 1, shahpar2_mq1: 1, shahpar3_mq1: 1, ch4_mq1: 1, mq9b_reaper: 1, hermes900_mq1: 1, yiha3_harop: 1 };
+  const still = Object.entries(props).filter(([k, n]) => new Set(readFileSync(`public/models/units/${k}.glb`).toString('latin1').match(/rotor_prop\d+/g)).size !== n).map(([k]) => k);
+  check(!still.length, 'Every propeller is a part that can turn', still.join(', ') || `${Object.keys(props).length} models`);
+
   // Pakistan's plane shortens the reach of the batteries for as long as it lives.
   const pk = battle('ip_chain', 'pakistan');
   pk.run(1);

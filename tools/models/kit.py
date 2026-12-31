@@ -33,7 +33,7 @@ SPIN = {}
 
 
 def spinning(name, pivot, fn):
-    """Parts that turn in the game. name: rotor_main... turns about the upright, rotor_tail... about the crossways axis."""
+    """Parts that turn in the game. name: rotor_main... turns about the upright, rotor_tail... about the crossways axis, rotor_prop... about the lengthways one."""
     n = len(PARTS)
     fn()
     for ob in PARTS[n:]:
@@ -462,8 +462,10 @@ def finish(path, camo=None, tex=1024, center=True, length=None, samples=6, middl
         bpy.ops.object.mode_set(mode='OBJECT')
         part = next(o for o in bpy.context.selected_objects if o != ob)
         part.name = part.data.name = name
-        part.data.transform(Matrix.Translation(-(pivot + at)))
-        part.location = pivot + at
+        # A propeller's blades stand evenly round its hub, so their mean is its middle, wherever the engine was moved to
+        hub = pivot + at if pivot else sum((v.co for v in part.data.vertices), Vector()) / len(part.data.vertices)
+        part.data.transform(Matrix.Translation(-hub))
+        part.location = hub
     for o in bpy.context.scene.objects:
         o.vertex_groups.clear()
         o.select_set(True)

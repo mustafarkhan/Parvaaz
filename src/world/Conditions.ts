@@ -285,3 +285,24 @@ export function setDaylight(night: boolean): void {
   if (night) daylight.value.copy(MOONLIGHT);
   else daylight.value.setRGB(1, 1, 1);
 }
+
+/**
+ * Lamps at the foot of a monument light it after dark. The light is worked out in its own paint, so it needs no lamp in
+ * the scene and nothing more to draw. Walls catch it best, low ones more than high ones, and lawns hardly.
+ */
+export function floodlight(skin: THREE.Material): void {
+  skin.onBeforeCompile = (shader) => {
+    shader.uniforms.uLamps = land.uLamps;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLit;')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 litSide = normalize(mat3(modelMatrix) * objectNormal);\nvLit = vec3(litSide.y, (modelMatrix * vec4(position, 1.0)).y - modelMatrix[3].y, litSide.x * 0.8 + litSide.z * 0.6);');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uLamps;\nvarying vec3 vLit;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float flood = mix(0.3, 1.0, exp(-max(vLit.y, 0.0) / 18.0)) * smoothstep(0.3, 2.5, vLit.y) * mix(1.0, 0.05, smoothstep(0.35, 0.9, vLit.x)) * (0.72 + 0.28 * vLit.z);
+        // Trees and lawns stay dark.
+        flood *= mix(1.0, 0.2, smoothstep(1.0, 1.25, diffuseColor.g / max(diffuseColor.r, 1e-3)));
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(0.17, 0.11, 0.052) * flood * uLamps;`);
+  };
+  skin.customProgramCacheKey = () => 'floodlit';
+}

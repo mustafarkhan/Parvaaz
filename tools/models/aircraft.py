@@ -12,7 +12,8 @@ def body(sections, mat='body', seg=22, power=2.0):
 
 
 def disc(p, r, blades, chord, d=(0, 0, -1), mat='dark', twist=22, hub=0.12):
-    """A propeller or rotor that faces along d."""
+    """A propeller that faces along d. It turns in the game about its own middle."""
+    name, first = f'rotor_prop{len(SPIN) + 1}', len(PARTS)
     d = Vector(d).normalized()
     u = d.cross(Vector((0, 1, 0)) if abs(d.y) < 0.9 else Vector((1, 0, 0))).normalized()
     v = d.cross(u)
@@ -30,6 +31,9 @@ def disc(p, r, blades, chord, d=(0, 0, -1), mat='dark', twist=22, hub=0.12):
             rings.append([tuple(m + e * chord * c * s + n * h * chord * c) for s, h in ((-0.5, 0), (-0.2, 0.06), (0.5, 0), (-0.2, -0.05))])
         loft(rings, mat)
     lathe(p - d * hub, p + d * hub * 2.2, [(0, hub * 1.1), (hub * 1.2, hub * 1.05), (hub * 2.4, hub * 0.6), (hub * 3.1, 0)], mat, 14)
+    for ob in PARTS[first:]:
+        ob.vertex_groups.new(name=name).add(range(len(ob.data.vertices)), 1.0, 'REPLACE')
+    SPIN[name] = None
 
 
 def heron():
