@@ -42,7 +42,7 @@ async function loadPlan(name: string): Promise<CityPlan> {
  * Shared by the ground, the trees and the houses. z of uPlan is the width of the plan, 0 where there is none.
  * A house of so many cubic metres is drawn up to uDetail * sqrt(bulk + 200) metres away.
  */
-export const planUniforms = { tPlan: { value: null as THREE.Texture | null }, uPlan: { value: new THREE.Vector3() }, uDetail: { value: 1e6 } };
+export const planUniforms = { tPlan: { value: null as THREE.Texture | null }, uPlan: { value: new THREE.Vector3() }, uDetail: { value: 1e6 }, uPlanShown: { value: 1 } };
 
 /** Squares of this many metres, the same as those of the forest. */
 const TREE_CELL_M = 10;
@@ -118,6 +118,7 @@ export function showPlans(plans: CityPlan[]): void {
     return { plan, picture: t, trees: new TreeCells(plan), sent: false };
   });
   use(shown[0]);
+  planUniforms.uPlanShown.value = 1;
 }
 
 /** Two cities of one map lie far apart. The ground, the trees and the houses use the plan of the nearer one. */
@@ -130,7 +131,15 @@ export function followPlans(x: number, z: number, renderer: THREE.WebGLRenderer 
   }
   const away = (s: ShownPlan): number => Math.hypot(s.plan.x - x, s.plan.z - z);
   const nearest = shown.reduce((a, b) => (away(b) < away(a) ? b : a));
-  if (nearest !== current && (!current || away(nearest) < away(current) - 1000)) use(nearest);
+  const change = nearest !== current && (!current || away(nearest) < away(current) - 1000);
+  // Seen from high up both cities are in view, so the one gives way to the other bit by bit. A sortie that starts close to one has it at once.
+  const v = planUniforms.uPlanShown;
+  const step = renderer && away(nearest) > nearest.plan.spanM ? 1 / 90 : 1;
+  v.value = Math.min(1, Math.max(0, v.value + (change ? -step : step)));
+  if (change && v.value === 0) {
+    use(nearest);
+    if (step === 1) v.value = 1;
+  }
 }
 
 /** cityShare: 1 inside the plan, falling to 0 at its edge. */
@@ -138,9 +147,10 @@ export const PLAN_GLSL = /* glsl */ `
   uniform sampler2D tPlan;
   uniform vec3 uPlan;
   uniform float uDetail;
+  uniform float uPlanShown;
   vec2 planUv(vec2 p) { return uPlan.z > 0.0 ? (p - uPlan.xy) / uPlan.z + 0.5 : vec2(0.0); }
   float cityShare(vec2 uv) {
     vec2 q = abs(uv - 0.5);
-    return uPlan.z > 0.0 ? 1.0 - smoothstep(0.47, 0.499, max(q.x, q.y)) : 0.0;
+    return uPlan.z > 0.0 ? uPlanShown * (1.0 - smoothstep(0.47, 0.499, max(q.x, q.y))) : 0.0;
   }
 `;

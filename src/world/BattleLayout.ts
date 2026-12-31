@@ -154,7 +154,7 @@ export function battleLayout(id: TheaterId, height: Height, waterLevelM: number,
   const distanceM = Math.hypot(dx, dz);
   return {
     home, homeBase, homeName: r.homeName, homeAfar: isAfar(r.home), carrier, enemyBase, enemyName: r.enemyName, enemyAfar: isAfar(r.enemy), enemyFrom, theater: id,
-    sites: (isAfar(r.enemy) ? [] : findSites(height, waterLevelM, enemyBase, isWarTheater(id) ? (x, z) => safelyOn(swapped ? 'india' : 'pakistan', id, x, z, 1000) && !atMonument(id, x, z, 900) : () => true)).map((s) => ({ ...s, town: townNear(id, s.x, s.z) })),
+    sites: (isAfar(r.enemy) ? [] : findSites(height, waterLevelM, enemyBase, isWarTheater(id) ? (x, z) => safelyOn(swapped ? 'india' : 'pakistan', id, x, z, 1000) && !atMonument(id, x, z, 900) && !inRiver(id, x, z) : () => true)).map((s) => ({ ...s, town: townNear(id, s.x, s.z) })),
     axisDeg: ((Math.atan2(dx, -dz) / DEG) + 360) % 360, distanceM, frontM: distanceM - r.enemyDepthM,
     sea: isSeaTheater(id),
   };
@@ -169,6 +169,28 @@ function townNear(id: TheaterId, x: number, z: number): string | undefined {
     if (d < least) [best, least] = [name, d];
   }
   return best;
+}
+
+/** Rivers in the mapped cities. The measured heights show their beds as level ground, but they hold water. */
+const RIVERS: Partial<Record<TheaterId, number[][]>> = {
+  // The Tawi at Jammu, and its two arms below the city
+  sialkot: [
+    [26667, -16710, 26221, -14838, 26408, -13902, 26221, -12966, 25472, -12452, 23366, -11843, 21026, -11679, 18919, -11047, 17514, -11258, 15408, -11094],
+    [23366, -11843, 22196, -10907, 21026, -9573, 19387, -8473, 17514, -7233, 15408, -6062],
+    // Its canals run side by side through the city
+    [23450, -12950, 23100, -12200],
+  ],
+};
+
+function inRiver(id: TheaterId, x: number, z: number): boolean {
+  return (RIVERS[id] ?? []).some((line) => {
+    for (let i = 0; i + 3 < line.length; i += 2) {
+      const [ax, az, bx, bz] = line.slice(i, i + 4);
+      const t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)));
+      if (Math.hypot(ax + (bx - ax) * t - x, az + (bz - az) * t - z) < 480) return true;
+    }
+    return false;
+  });
 }
 
 /** Spreads the targets over the most level ground around the enemy base, clear of its runway's approaches. */

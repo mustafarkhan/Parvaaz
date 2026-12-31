@@ -1325,7 +1325,7 @@ export class TheaterWorld {
         const skin = (o as THREE.Mesh).material as THREE.Material | undefined;
         if (!skin) return;
         Object.assign(skin, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
-        floodlight(skin);
+        floodlight(skin, m.hilltop);
       }));
       thing.position.set(m.x, Math.max(this.currentTheater.waterLevelM, this.sampleHeight(m.x, m.z)), m.z);
       thing.rotation.y = -THREE.MathUtils.degToRad(m.facesDeg);
