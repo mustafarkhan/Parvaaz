@@ -408,7 +408,7 @@ const KITS: Partial<Record<TheaterId, Partial<Record<WarSide, Kit>>>> = {
   islamabad: { pakistan: { awacsLabel: 'KJ-500 AWACS, ON ORDER', uavLabel: 'SHAHPAR-III, PROTOTYPE' } },
   delhi: { pakistan: { awacsLabel: 'KJ-500 AWACS, ON ORDER', uavLabel: 'AKINCI ISR' } },
 };
-// The map cuts a name at 22 letters and leaves out what stands in brackets, so what has not arrived says so within them.
+// The map shortens a name above 24 letters and leaves out what stands in brackets, so what has not arrived says so within them.
 const USUAL_KIT = Object.fromEntries((['india', 'pakistan'] as const).map((s) => [s, { awacsLabel: BLOCS[s].awacsLabel, uavLabel: BLOCS[s].uavLabel, ewPlane: BLOCS[s].ewPlane }])) as Record<WarSide, Kit>;
 
 /** Gives India and Pakistan the planes and drones they fly on this front. Called before a mission sets up its forces. */

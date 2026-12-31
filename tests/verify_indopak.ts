@@ -266,6 +266,13 @@ console.log('Radar planes, jammers, drones and submarines');
   const noise = foe.d.vectors.find((v) => v.callsign.startsWith('WHISPER'))!;
   check(noise.ewJammingActive === true && foe.d.vectors.filter((v) => v.objective).every((v) => v !== noise) && unitName('pakistan', 'lahore', 'FALCON DA-20 JAMMER', 'vec_1') === 'NO. 24 BLINDERS', 'The enemy sends its own, which is no target of the mission', noise.typeLabel);
 
+  const eyes = ['ip_stealth', 'ip_delhi', FINALE_ID].map((id) => {
+    const b = battle(id, 'pakistan');
+    b.run(1);
+    return b.d.vectors.find((v) => v.alive && v.faction === 'hostile' && v.kind === 'awacs' && !v.callsign.startsWith('WHISPER'))?.typeLabel;
+  });
+  check(eyes.join() === 'NETRA MK1 AWACS,A-50EI PHALCON AWACS,A-50EI PHALCON AWACS', "Pakistan's pilots meet India's radar planes in three missions", eyes.join(', '));
+
   const raid = battle('ip_patrol', 'india');
   for (const v of raid.d.vectors.filter((q) => q.objective)) raid.d.damageVector(v, 9999, raid.p.position, 'TEST', true);
   raid.run(1);
