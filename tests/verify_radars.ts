@@ -7,7 +7,7 @@ import { RadarEnvironment, RadarSystem } from '../src/combat/RadarSystem';
 import { TacticalDirector } from '../src/combat/TacticalDirector';
 import { AIR_DEFENCE, fitOf, radarOf, radarRange } from '../src/data/radars';
 import { armsIn, pickArms } from '../src/data/nationalArms';
-import { realRange, realWeapon, weaponFacts } from '../src/data/realWeapons';
+import { realRange, realWeapon, rowName, weaponFacts } from '../src/data/realWeapons';
 import { AircraftId, FlightState, MunitionCode, VectorEntity } from '../src/types/sim';
 import { MUNITION_REGISTRY } from '../src/weapons/WeaponRegistry';
 
@@ -45,6 +45,9 @@ for (const id of ['j35', 'ldmf'] as const) {
   check(j.defaultWeapons.slot1 === 'PL-15' && pickArms(j, { slot1: 'PL-17' }).slot1 === 'PL-17', `Pakistan's ${j.shortName} can take the PL-17 against radar planes`, j.compatibleWeapons.slot1.join(', '));
 }
 check(/possible future fit/i.test(weaponFacts('PL-17', 'pakistan')) && !/future/.test(weaponFacts('PL-17', 'china')), 'The game says that this fit is not confirmed', weaponFacts('PL-17', 'pakistan'));
+
+const row = (['RUDRAM-1', 'R-73E', 'R-77', 'FAB-3000', 'PL-15'] as const).map((c) => rowName(realWeapon(c).name));
+check(row.join() === 'RUDRAM-1,R-73E,R-77,FAB-3000,15', 'The row in flight keeps names readable', row.join(', '));
 
 console.log('Radars');
 const env = (more: Partial<RadarEnvironment> = {}): RadarEnvironment =>

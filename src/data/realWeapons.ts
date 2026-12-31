@@ -85,6 +85,9 @@ export function realWeapon(code: MunitionCode, user = ''): Required<Pick<RealWea
   return { ...w, name: w.name ?? MUNITION_REGISTRY[code].shortHud };
 }
 
+/** The first word of a name, for the narrow row in flight. The common Western and Chinese prefixes are left out. */
+export const rowName = (name: string): string => name.replace(/^(AIM|AGM|GBU|KH|PL)-/, '').replace(/ .*/, '');
+
 const km = (n: number): string => `${n.toLocaleString('en-US')} km`;
 
 /** "145 km", or a word where there is no figure. */
