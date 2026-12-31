@@ -81,7 +81,7 @@ export const MUNITION_REGISTRY: Record<MunitionCode, MunitionSpec> = {
     maxSpeedMps: 1580,
     motorBurnSec: 13.5,
     maxG: 34,
-    damage: 230,
+    damage: 320,
     hojCapable: true,
     brevityCall: 'Fox 3! PL-17 Hypersonic BVR',
   },

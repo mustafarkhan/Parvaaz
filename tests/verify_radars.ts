@@ -46,6 +46,9 @@ for (const id of ['j35', 'ldmf'] as const) {
 }
 check(/possible future fit/i.test(weaponFacts('PL-17', 'pakistan')) && !/future/.test(weaponFacts('PL-17', 'china')), 'The game says that this fit is not confirmed', weaponFacts('PL-17', 'pakistan'));
 
+/** Radar planes have 280 health, and a close hit does the full damage. */
+const oneHit = codes.filter((c) => MUNITION_REGISTRY[c].slotType === 'AIM120' && MUNITION_REGISTRY[c].damage >= 280);
+check(oneHit.join() === 'PL-17', 'One PL-17 brings down a radar plane, no other long-range missile does', oneHit.join(', '));
 const row = (['RUDRAM-1', 'R-73E', 'R-77', 'FAB-3000', 'PL-15'] as const).map((c) => rowName(realWeapon(c).name));
 check(row.join() === 'RUDRAM-1,R-73E,R-77,FAB-3000,15', 'The row in flight keeps names readable', row.join(', '));
 
