@@ -14,9 +14,9 @@ from south_asia_theatres import THEATRES
 SOURCES = os.environ.get("CITY_SOURCES", "/tmp/city")
 HALF, PLAN = 32000, 8192
 # Middle of each city's plan, metres east and south of the middle of its map
-CITIES = {"islamabad": (-11500, 1800), "lahore": (-23800, 5000), "delhi": (8000, 3200), "mumbai": (3800, -3600), "karachi": (-5600, -6000), "sialkot": (-6500, 12500), "jammu": (23600, -13200)}
+CITIES = {"islamabad": (-11500, 1800), "lahore": (-23800, 5000), "delhi": (8000, 3200), "mumbai": (3800, -3600), "karachi": (-5600, -6000), "sialkot": (-6500, 12500), "jammu": (23600, -13200), "amritsar": (23800, -2200)}
 # A second city on the map of another: bake it first, its houses go into the file of that map
-ON_MAP = {"jammu": "sialkot"}
+ON_MAP = {"jammu": "sialkot", "amritsar": "lahore"}
 LAYERS = {
     "b": ("theme=buildings/type=building", ["geometry", "num_floors", "height", "class", "subtype", "names"]),
     "r": ("theme=transportation/type=segment", ["geometry", "subtype", "class"]),

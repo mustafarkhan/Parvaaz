@@ -43,6 +43,8 @@ _plot = lambda x, z, deg, x0, x1, z0, z1: shapely.affinity.rotate(shapely.box(x 
 POOLED = [_plot(8148, -3411, 85, -56, 56, -60, 50), _plot(12443, 830, 151, -70, 70, -56, 66)] if name == "delhi" else []
 CLEAR = {"delhi": [shapely.Polygon(_red @ [[math.cos(_b), math.sin(_b)], [-math.sin(_b), math.cos(_b)]] + (8671, -3990)).buffer(12), *POOLED],
          "lahore": [shapely.Polygon(_fort @ [[math.cos(_a), math.sin(_a)], [-math.sin(_a), math.cos(_a)]] + (-27248, 1275)).buffer(25)],
+         "amritsar": [_plot(26220, -2219, 302.5, -110, 111, -112, 108), _plot(26220, -2219, 302.5, -38, 52, -168, -100), _plot(26220, -2219, 302.5, 6, 58, 100, 134),
+                      _plot(25355, -3025, 315, -89, 93, -74, 71), _plot(25355, -3025, 315, -9, 19, -111, -70), _plot(22339, -3765, 181, -78, 85, -26, 99), _plot(26616, -2266, 0, -22, 22, -22, 16)],
          "jammu": [_plot(24564, -13165, 205, -35, 35, -37, 35), _plot(26280, -12683, 288, -72, 66, -66, 70)],
          "sialkot": [_plot(-3350, 10204, 6, -32, 32, -19, 17), _plot(-5155, 13462, 180, -13, 13, -22, 14)],
          "karachi": [_plot(-5985, -8375, 262, -87, 87, -84, 75), _plot(-4634, -4811, 258, -46, 46, -64, 46)]}

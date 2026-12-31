@@ -17,7 +17,7 @@ export interface CityPlan {
 export const PLANNED: TheaterId[] = ['islamabad', 'lahore', 'delhi', 'mumbai', 'karachi', 'sialkot'];
 
 /** A second city on the same map, by the name of its plan. */
-export const SECOND_CITY: Partial<Record<TheaterId, string>> = { sialkot: 'jammu' };
+export const SECOND_CITY: Partial<Record<TheaterId, string>> = { sialkot: 'jammu', lahore: 'amritsar' };
 
 export function decodePlan(raw: ArrayBuffer): CityPlan {
   const [x, z, spanM, texels] = new Int32Array(raw, 0, 4);

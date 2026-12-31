@@ -837,34 +837,99 @@ def jahangir_tomb():
     return opts()
 
 
+def _ushape(r0, r1, z0, zc, s):
+    """A horseshoe of stands: two straight arms from z0 to zc and a half circle around (0, zc) that closes them."""
+    n = 14
+    arc = lambda r: [(-r * math.cos(math.pi * i / n), zc + s * r * math.sin(math.pi * i / n)) for i in range(n + 1)]
+    return [(-r1, z0)] + arc(r1) + [(r1, z0), (r0, z0)] + arc(r0)[::-1] + [(-r0, z0)]
+
+
 def wagah_gate():
-    # The road runs along z: Pakistan's gate at the back, India's at the front, and the stands of both.
-    ground(110, 215, 0.6, 'paving')
-    block(0, 0.4, 0, 14, 0.3, 215, 'dark')
-    for s, col, side in ((-1, 'buff', 'india'), (1, 'brick', 'pakistan')):
-        z = s * 26
-        for x in (-1, 1):
-            block(x * 13, 0, z, 9, 17, 10, col)
-            arch(x * 13, 1, z - 5, 4, 9, 'n')
-            arch(x * 13, 1, z + 5, 4, 9, 's')
-        block(0, 14, z, 35, 6, 10, col)
-        for q in ('n', 's'):
-            block(0, 15.4, z + (-5.1 if q == 'n' else 5.1), 24, 3, 0.4, 'white' if side == 'india' else 'green')
-        if side == 'pakistan':
-            for x in (-13, 13):
-                dome(x, 20, z, 3.4, 'marble', 12)
+    # The road runs along z: India at the front, Pakistan at the back, the line between them at 0. Both have a horseshoe of
+    # stands around the road (mapped outlines) and a gate where the road leaves it.
+    ground(104, 246, 0.5, 'paving')
+    block(0, 0.4, 0, 13, 0.25, 246, 'asphalt')
+    for x in (-0.25, 0.25):
+        block(x * 22, 0.62, 0, 0.3, 0.06, 240, 'white')
+    for s, side, r0, r1, z0, zc, wall in ((-1, 'india', 12, 40, -17, -68, 'buff'), (1, 'pakistan', 9, 40, 9, 66, 'brick')):
+        n = 9
+        for k in range(n):
+            a = lerp(r0, r1, k / n)
+            walls(_ushape(a, r1, z0, zc, s), [], -4 if k == 0 else 0.5 + k * 1.35, 1.9 + k * 1.35, 'concrete' if side == 'india' else 'cream')
+            b = a + (r1 - r0) / n * 0.55
+            walls(_ushape(a + 0.5, b, z0 + s * 1.2, zc, s), [], 1.9 + k * 1.35, 2.3 + k * 1.35, ('saffron', 'white', 'green')[k // 3] if side == 'india' else ('green' if k % 3 else 'white'))
+        top = 0.5 + n * 1.35
+        back = _ushape(r1, r1 + 2.6, z0, zc, s)
+        walls(back, [], -4, top + 1.6, wall)
+        if side == 'india':
+            # A gallery on columns above the last row, with small domes
+            for i in range(27):
+                t = i / 26
+                x, z = (-1, lerp(z0, zc, t / 0.25)) if t < 0.25 else ((1, lerp(zc, z0, (t - 0.75) / 0.25)) if t > 0.75 else (None, None))
+                if x is None:
+                    g = math.pi * (t - 0.25) / 0.5
+                    x, z = -math.cos(g), zc + s * (r1 + 1) * math.sin(g)
+                    q = r1 - 3
+                    cyl((x * q, top, zc + s * q * math.sin(g)), (x * q, top + 5, zc + s * q * math.sin(g)), 0.4, 'cream', 6)
+                else:
+                    cyl((x * (r1 - 3), top, z), (x * (r1 - 3), top + 5, z), 0.4, 'cream', 6)
+                if i % 5 == 1:
+                    kiosk(x * (r1 + 0.6), top + 6, z, 4.4, 'buff', 'gold')
+            walls(back, [], top + 1.6, top + 5, 'cream')
+            walls(_ushape(r1 - 4.4, r1 + 3, z0, zc, s), [], top + 5, top + 6, 'buff')
         else:
-            for x in (-13, 0, 13):
-                kiosk(x, 20, z, 4, 'buff', 'buff')
-        # Stands in the shape of a horseshoe
+            for i in range(30):
+                g = math.pi * (i + 0.5) / 30
+                block(-math.cos(g) * (r1 + 1.3), top + 1.6, zc + math.sin(g) * (r1 + 1.3), 2, 1.4, 2, 'cream')
+            for x in (-1, 1):
+                for i in range(12):
+                    block(x * (r1 + 1.3), top + 1.6, z0 + 3 + i * 4.6, 2, 1.4, 2.4, 'cream')
+                kiosk(x * (r1 - 3), top, z0 + 5, 5, 'white', 'white')
+    # Bab-e-Azadi: brown brick with a wide low arch, a battlement and two white towers with green lanterns
+    for z, side in ((63, 'n'), (113, 's')):
+        o = -1 if side == 'n' else 1
+        block(0, 0, z, 34, 15.5, 7, 'brick')
+        block(0, 15.5, z, 34.6, 0.8, 7.6, 'cream')
+        battlements(-17, 17, z + o * 3.2, 16.3, 'cream', 1.5)
+        arch(0, 0.6, z + o * 3.5, 18, 11.4, side, 'cream', 0.25, False)
+        arch(0, 0.6, z + o * 3.5, 15.6, 10, side, 'shade', 0.4, False)
+        block(0, 12.6, z + o * 3.7, 11, 1.7, 0.3, 'white')
+        for x in (-12.4, 12.4):
+            cyl((x, 0, z + o * 3.4), (x, 18, z + o * 3.4), 1.9, 'white', 8, 1.6)
+            for y in (6, 12, 17.6):
+                cyl((x, y, z + o * 3.4), (x, y + 0.6, z + o * 3.4), 2.3, 'cream', 8)
+            cyl((x, 18, z + o * 3.4), (x, 21, z + o * 3.4), 1.2, 'green', 8)
+            dome(x, 21, z + o * 3.4, 1.7, 'white', 10)
+    block(0, 13.4, 88, 34, 2, 44, 'cream')
+    block(0, 16, 61, 7, 6.5, 1, 'darkstone')
+    # India's gate: buff stone, three storeys over the road, with gilt domes
+    for z, side in ((-86, 's'), (-112, 'n')):
+        o = 1 if side == 's' else -1
+        block(0, 0, z, 32, 17, 8, 'buff')
+        block(0, 11.4, z, 33, 0.7, 9, 'cream')
+        block(0, 17, z, 33.4, 0.8, 9.4, 'cream')
+        arch(0, 0.6, z + o * 4, 13, 10, side, 'cream', 0.25, False)
+        arch(0, 0.6, z + o * 4, 11, 8.8, side, 'shade', 0.4, False)
+        arches(7, -14, 14, 12.6, z + o * 4, 2.6, 3.6, side)
+        for x in (-13, 13):
+            kiosk(x, 17.8, z, 5, 'buff', 'gold')
+    block(0, 13, -99, 30, 4, 20, 'buff')
+    kiosk(0, 17.8, -99, 9, 'buff', 'gold', 14)
+    # Pillars and iron gates on the line itself
+    for s, side, m, trim in ((-1, 'india', 'maroon', 'saffron'), (1, 'pakistan', 'greystone', 'green')):
         for x in (-1, 1):
-            for k in range(6):
-                block(x * (16 + k * 4.4), 0, s * 68, 4.4, 2 + k * 2.4, 66, 'concrete')
-                block(x * (16 + k * 4.4), 2 + k * 2.4, s * 68, 2, 0.7, 62, 'saffron' if side == 'india' else 'green')
-        flag(s * 44, 0, s * 38, 110, side, 34)
-        # The iron gates on the line itself
-        for x in (-1, 1):
-            block(x * 3.6, 0.6, s * 1.6, 6.6, 3.4, 0.25, 'saffron' if side == 'india' else 'green')
+            block(x * 8.6, 0, s * 3, 3.4, 1.6, 3.4, m)
+            block(x * 8.6, 1.6, s * 3, 2.6, 5.4, 2.6, m)
+            block(x * 8.6, 7, s * 3, 3.4, 0.6, 3.4, m)
+            lathe((x * 8.6, 7.6, s * 3), (x * 8.6, 9.6, s * 3), [(0, 0.9), (0.9, 1.1), (2, 0.2)], 'gold' if side == 'india' else 'white', 10)
+            block(x * 13.4, 0, s * 3, 6, 3.2, 1.6, m)
+            for i in range(6):
+                block(x * (1 + i * 1.15), 0.6, s * 1.7, 0.16, 3.2, 0.16, trim)
+            block(x * 3.9, 3.5, s * 1.7, 6.6, 0.25, 0.2, trim)
+            block(x * 3.9, 1.1, s * 1.7, 6.6, 0.25, 0.2, trim)
+            flag(x * 11, 0, s * 6, 20, side, 4.5)
+    flag(47, 0, -8, 125, 'india', 34)
+    flag(-47, 0, 14, 120, 'pakistan', 34)
     return opts()
 
 
@@ -2224,55 +2289,325 @@ def humayuns_tomb():
     return opts()
 
 
+def _finial(x, y, z, r, mat='gold'):
+    """A ribbed gilt dome like an opened lotus, with its tall tip."""
+    ribbed(x, y, z, r, r * 1.15, mat, 14, False)
+    lathe((x, y + r, z), (x, y + r * 2.4, z), [(0, r * 0.3), (r * 0.15, r * 0.4), (r * 0.3, r * 0.14), (r * 0.5, r * 0.2), (r * 0.7, r * 0.05), (r * 1.3, 0)], mat, 8)
+
+
+def _sikh_gate(x, z, w, d, h, side, clock=False):
+    """A white gatehouse of the precinct, with a tall arch and a cluster of domes. side: where the pool is."""
+    block(x, 0.8, z, w, h, d, 'marble')
+    ledge([(x - w / 2, z - d / 2), (x + w / 2, z - d / 2), (x + w / 2, z + d / 2), (x - w / 2, z + d / 2)], [], 0.6, h - 0.6, 0.7, 'white')
+    other = {'n': 's', 's': 'n', 'e': 'w', 'w': 'e'}[side]
+    for q in (side, other):
+        ax, az = {'n': (x, z - d / 2), 's': (x, z + d / 2), 'e': (x + w / 2, z), 'w': (x - w / 2, z)}[q]
+        arch(ax, 1, az, 8.6, h * 0.66, q, 'cream', 0.15)
+        arch(ax, 1, az, 7, h * 0.6, q, 'shade', 0.25)
+        for o in (-1, 1):
+            for y in (2, h * 0.45):
+                p = (ax + o * 7.4, az) if q in 'ns' else (ax, az + o * 7.4)
+                arch(p[0], y, p[1], 2.4, h * 0.27, q, 'shade', 0.15)
+    top = 0.8 + h
+    along = (1, 0) if side in 'ns' else (0, 1)
+    span = (w if side in 'ns' else d) / 2 - 2
+    if clock:
+        block(x, top, z, 7, 5, 7, 'marble')
+        for q in 'nsew':
+            cx, cz = {'n': (0, -3.6), 's': (0, 3.6), 'e': (3.6, 0), 'w': (-3.6, 0)}[q]
+            cyl((x + cx, top + 2.6, z + cz), (x + cx * 1.03, top + 2.6, z + cz * 1.03), 1.5, 'cream', 16)
+            cyl((x + cx, top + 2.6, z + cz), (x + cx * 1.05, top + 2.6, z + cz * 1.05), 1.2, 'black', 16)
+        top_ = top + 5
+    else:
+        block(x, top, z, 8, 1.6, 8, 'marble')
+        top_ = top + 1.6
+    dome(x, top_, z, 3.6, 'marble', 18)
+    for o in (-1, 1):
+        dome(x + along[0] * o * span * 0.55, top, z + along[1] * o * span * 0.55, 2.3, 'marble', 14)
+        kiosk(x + along[0] * o * span, top, z + along[1] * o * span, 2.8, 'marble', 'marble')
+
+
 def golden_temple():
-    # The gilded shrine in its pool, reached by a causeway from the gate at the front.
-    w, d, off = 122, 128, 8
-    ground(w + 44, d + 44, 0.8, 'marble', z=off)
-    block(0, 0.7, off, w, 0.35, d, 'pool')
-    for z, side in ((off - d / 2 - 18, 's'), (off + d / 2 + 18, 'n')):
-        block(0, 0, z, w + 44, 10, 8, 'marble')
-        arches(18, -w / 2, w / 2, 1.2, z + (4 if side == 's' else -4), 4, 5.4, side)
-    for x, side in ((-w / 2 - 18, 'e'), (w / 2 + 18, 'w')):
-        block(x, 0, off, 8, 10, d + 36, 'marble')
-        arches(18, off - d / 2, off + d / 2, 1.2, x + (4 if side == 'e' else -4), 4, 5.4, side)
-    block(0, 0.8, 0, 21, 1.4, 21, 'marble')
-    block(0, 2.2, 0, 13, 4, 13, 'marble')
-    block(0, 6.2, 0, 13.4, 5.6, 13.4, 'gold')
-    for s, k in ((-1, 'n'), (1, 's'), (-1, 'w'), (1, 'e')):
-        arches(3, -5.6, 5.6, 2.4, s * 6.5, 2.2, 3.4, k)
-        arches(5, -6, 6, 7, s * 6.7, 1.5, 3, k)
-    block(0, 11.8, 0, 14.6, 0.7, 14.6, 'gold')
+    # The gilded shrine stands on a platform in its pool; a causeway joins it to the gate at the front, beyond which stands
+    # the white Akal Takht. White arcades run around the pool, with a gatehouse in the middle of each side.
+    inner = [(-88, -94), (89, -86), (91, 87), (-87, 83)]
+    outer = [(-105, -111), (103, -103), (106, 103), (-104, 99)]
+    pool = [(-75, -80), (75, -76), (78, 77), (-74, 71)]
+    walls(_grown(outer, 5), [pool], -7, 0.8, 'marble')
+    walls(_grown(pool, 2.2), [pool], 0.8, 1.0, 'courtstone')
+    walls(_grown(pool, 1), [], -7, 0.3, 'pool')
+    walls(outer, [inner], 0.8, 12.4, 'marble')
+    for y in (6.2, 11.9):
+        ledge(outer, [inner], 0.7, y, 0.6, 'white')
+    panes(inner, 1.2, 4.2, 2.6, 4.2, 'shade', inward=True)
+    panes(inner, 7.6, 3, 1.8, 4.2, 'shade', inward=True)
+    panes(outer, 1.6, 3.2, 1.8, 5, 'window')
+    panes(outer, 7.6, 3, 1.8, 5, 'window')
+    for x, z in outer:
+        kiosk(x * 0.94, 12.4, z * 0.93, 5, 'marble', 'marble')
+    for x in (-60, -32, 32, 60):
+        for z in (92, -98 if abs(x) > 40 else 92):
+            dome(x, 12.2, z, 2.3, 'marble', 12)
+    _sikh_gate(-96, -4, 18, 26, 16, 'e')
+    _sikh_gate(98, -6, 19, 30, 15, 'w', True)
+    _sikh_gate(-6, 93, 28, 18, 16, 'n')
+    # The causeway gate, with its gilt cap
+    block(4, 0.8, -98, 30, 11.6, 22, 'marble')
+    ledge(rect(-11, 19, -109, -87), [], 0.7, 7, 0.6, 'white')
+    ledge(rect(-11, 19, -109, -87), [], 0.7, 12, 0.6, 'white')
+    for z, q in ((-109, 'n'), (-87, 's')):
+        arch(1, 1, z, 5, 5.6, q, 'gold', 0.12)
+        arch(1, 1, z, 4, 5, q, 'shade', 0.2)
+        arches(6, -10, 18, 8, z, 2, 3, q)
+        for x in (-6, 8, 14):
+            arch(x, 1.4, z, 2.4, 4.2, q, 'shade', 0.14)
+    for x in (-8, 16):
+        for z in (-106, -90):
+            kiosk(x, 12.6, z, 2.8, 'marble', 'gold')
+    _finial(4, 12.6, -98, 2.4)
+    # Platform, rail and causeway
+    plat = [(-11, -14), (10, -14), (10, 8), (4, 14), (-5, 14), (-11, 8)]
+    walls(plat, [], -5, 1.4, 'marble')
+    ledge(plat, [], 0.25, 0.3, 0.5, 'tileblue')
+    posts(plat, 1.4, 1.1, 0.2, 2.1, 'marble', 5, (0,))
+    block(0, -5, -50, 6.4, 6.4, 74, 'marble')
+    for x in (-3, 3):
+        for i in range(12):
+            block(x, 1.4, -84 + i * 6.2, 0.4, 2, 0.4, 'marble')
+            lathe((x, 3.4, -84 + i * 6.2), (x, 4.4, -84 + i * 6.2), [(0, 0.34), (0.4, 0.42), (1, 0.05)], 'gold', 6)
+        block(x, 2.1, -50, 0.14, 0.2, 68, 'gold')
+    # The shrine: marble below, gilt copper above
+    H = [(-6.8, -10), (6.8, -10), (6.8, 6.6), (3.6, 10), (-3.6, 10), (-6.8, 6.6)]
+    walls(H, [], 1.4, 5.4, 'marble')
+    panes(H, 1.7, 2.9, 1.5, 3, 'shade')
+    walls(_grown(H, 0.15), [], 5.4, 10.2, 'gold')
+    panes(_grown(H, 0.15), 6.5, 2.1, 1.1, 2.1, 'shade', 0.1)
+    ledge(H, [], 1.0, 5.2, 0.3, 'gilt')
+    ledge(H, [], 1.5, 9.8, 0.35, 'gold')
+    ledge(H, [], 0.4, 10.1, 0.5, 'gilt')
+    walls(_grown(H, -0.1), [], 10.4, 12.9, 'gold')
+    panes(_grown(H, -0.1), 11, 1.3, 1.0, 1.5, 'gilt', 0.08)
+    ledge(H, [], 0.35, 12.7, 0.35, 'gold')
+    for a, b in ((-1, -10), (1, -10), (-1, 5.6), (1, 5.6)):
+        x, z = a * 5.7, b * 0.88
+        block(x, 12.9, z, 2.7, 0.8, 2.7, 'gold')
+        for i in (-1, 1):
+            for k in (-1, 1):
+                cyl((x + i, 13.7, z + k), (x + i, 15.3, z + k), 0.18, 'gold', 5)
+        block(x, 15.2, z, 3.1, 0.25, 3.1, 'gold')
+        _finial(x, 15.4, z, 1.2)
+    for i in range(7):
+        for x in (-6.6, 6.6):
+            lathe((x, 13, -6.6 + i * 1.7), (x, 14, -6.6 + i * 1.7), [(0, 0.3), (0.4, 0.4), (1, 0.03)], 'gold', 6)
+    for i in range(5):
+        lathe((-3.2 + i * 1.6, 13, -9.8), (-3.2 + i * 1.6, 14, -9.8), [(0, 0.3), (0.4, 0.4), (1, 0.03)], 'gold', 6)
+    block(0, 12.9, -1.6, 8.4, 2.5, 8.4, 'gold')
+    arches(4, -3.8, 3.8, 13.3, -5.8, 1.1, 1.6)
+    ledge(rect(-4.2, 4.2, -5.8, 2.6), [], 0.5, 15.2, 0.3, 'gold')
+    _finial(0, 15.5, -1.6, 4.1)
+    # The Akal Takht: five white storeys that step back to a great gilt dome
+    X, Z = 10, -134
+    block(X, -7, -138, 82, 7.8, 60, 'marble')
+    for x in (-34, 45):
+        block(x, 0.8, -138, 8, 5.4, 56, 'marble')
+        arches(12, -164, -112, 1.2, x + (4 if x < 0 else -4), 2.8, 3.8, 'e' if x < 0 else 'w')
+    front = lambda w, d, c: [(X - w / 2, Z - d / 2), (X + w / 2, Z - d / 2), (X + w / 2, Z + d / 2 - c), (X + w / 4, Z + d / 2), (X - w / 4, Z + d / 2), (X - w / 2, Z + d / 2 - c)]
+    y = 0.8
+    for w, d, h, pw, ph in ((46, 23, 5, 2.4, 2.6), (44, 22, 5, 2.8, 3.8), (41, 20, 4.6, 2.6, 3.4), (30, 17, 4, 1.5, 2)):
+        f = front(w, d, 4)
+        walls(f, [], y if y > 1 else -4, y + h, 'marble')
+        panes(f, y + 0.8, ph, pw, pw + 1.5, 'shade')
+        ledge(f, [], 1.5, y + h - 0.3, 0.45, 'white')
+        ledge(f, [], 1.3, y + h + 0.15, 0.9, 'marble')
+        y += h
+        if w in (41, 30):
+            for a in (-1, 1):
+                x = X + a * (w / 2 - 2.4)
+                cyl((x, y, Z + 3), (x, y + 3.6, Z + 3), 1.4, 'marble', 8)
+                kiosk(x, y + 3.6, Z + 3, 3, 'marble', 'gold')
+    block(X, y, Z, 11.6, 4.6, 11.6, 'marble')
+    arches(3, X - 5, X + 5, y + 0.9, Z + 5.8, 2.2, 3, 's')
+    ledge(rect(X - 5.8, X + 5.8, Z - 5.8, Z + 5.8), [], 0.8, y + 4.4, 0.5, 'gold')
+    cyl((X, y + 4.6, Z), (X, y + 6, Z), 5, 'gold', 20)
+    _finial(X, y + 6, Z, 5.5)
+    for x in (-24, -20.5):
+        cyl((x, 0, -121), (x, 42, -121), 0.42, 'saffron', 8)
+        lathe((x, 42, -121), (x, 44, -121), [(0, 0.5), (0.8, 0.9), (2, 0.05)], 'gold', 8)
+        mesh('pennant', [(x, 41.5, -121), (x, 38, -121), (x + 5, 39.4, -121), (x, 41.5, -120.9), (x, 38, -120.9), (x + 5, 39.4, -120.9)], [(0, 1, 2), (3, 5, 4), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)], 'saffron', smooth=False)
+    # The Ramgarhia Bunga east of the pool, with its two watch towers of brick
+    block(32, 0.8, 120, 50, 7.4, 26, 'terracotta')
+    block(32, 8, 120, 51, 0.7, 27, 'cream')
+    panes(rect(7, 57, 107, 133), 1.6, 3.6, 2.4, 4.4, 'shade')
+    for x in (14, 52):
+        p = [(0, 3.9), (8, 3.6), (8.2, 4.4), (9.4, 4.4), (9.6, 3.4), (22, 3.1), (22.2, 4.4), (23.4, 4.4), (23.6, 3), (32, 2.8)]
+        lathe((x, 0, 114), (x, 32, 114), p, 'terracotta', 8)
+        for h, r in ((8, 4.7), (22, 4.7), (32, 4.5)):
+            cyl((x, h, 114), (x, h + 1.3, 114), r, 'cream', 8)
+        cyl((x, 33.3, 114), (x, 38.4, 114), 2.5, 'cream', 8)
+        _ports(x, 114, 2.4, 34.2, 3, 0.9)
+        cyl((x, 38.4, 114), (x, 39, 114), 3.4, 'cream', 8)
+        dome(x, 39, 114, 2.9, 'marble', 14)
+    return opts()
+
+
+def durgiana_temple():
+    # Built in the 1920s in the likeness of the Golden Temple: a hall in a pool, its upper walls and dome gilt
+    pool = [(-77, -62), (76, -64), (76, -37), (72, -37), (74, 36), (80, 36), (81, 61), (-76, 64)]
+    outer = [(-84, -70), (83, -71), (90, 67), (-86, 68)]
+    walls(_grown(outer, 3), [pool], -7, 0.8, 'marble')
+    walls(_grown(pool, 1), [], -7, 0.3, 'pool')
+    ring = [(-83, -69), (82, -70), (89, 66), (-85, 67)]
+    inner = [(-79, -64), (78, -65.5), (83, 62), (-79, 64.5)]
+    walls(ring, [inner], 0.8, 6.4, 'marble')
+    ledge(ring, [inner], 0.5, 6.1, 0.5, 'cream')
+    panes(inner, 1.2, 3.6, 2.2, 4, 'shade', inward=True)
+    panes(ring, 1.6, 2.8, 1.6, 5, 'window')
+    plat = [(-13, -13), (13, -13), (16, -6), (16, 6), (13, 12), (-13, 12)]
+    walls(plat, [], -5, 1.4, 'marble')
+    posts(plat, 1.4, 1.1, 0.2, 2.2, 'marble', 5, (0,))
+    block(0, -5, -40, 5.6, 6.4, 54, 'marble')
+    for x in (-2.7, 2.7):
+        for i in range(11):
+            block(x, 1.4, -64 + i * 5, 0.35, 1.7, 0.35, 'gold')
+        block(x, 2.6, -40, 0.14, 0.2, 52, 'gold')
+    H = rect(-6.6, 6.6, -9, 7.6)
+    walls(H, [], 1.4, 7.2, 'marble')
+    panes(H, 1.8, 2.6, 1.3, 2.7, 'shade')
+    panes(H, 5, 1.6, 1.1, 2.7, 'shade')
+    ledge(H, [], 0.7, 4.5, 0.3, 'white')
+    walls(_grown(H, 0.1), [], 7.2, 10.4, 'gold')
+    panes(_grown(H, 0.1), 7.7, 2.2, 1.7, 2.3, 'gilt', 0.1)
+    ledge(H, [], 1.0, 10.2, 0.4, 'gold')
+    for i in range(9):
+        for x in (-7, 7):
+            lathe((x, 10.6, -8 + i * 1.9), (x, 11.6, -8 + i * 1.9), [(0, 0.3), (0.4, 0.42), (1, 0.03)], 'gold', 6)
+    for x in (-6, 6):
+        for z in (-8.4, 7):
+            kiosk(x, 10.6, z, 2, 'gold', 'gold')
+    cyl((0, 10.6, -0.7), (0, 12.4, -0.7), 3.3, 'gold', 16)
+    _finial(0, 12.4, -0.7, 3.4)
+    flag(0.2, 16.4, -0.7, 5, 'india', 0.01)
+    # The gate at the front
+    block(5, 0.8, -90, 26, 8.6, 40, 'marble')
+    ledge(rect(-8, 18, -110, -70), [], 0.6, 9, 0.6, 'cream')
+    panes(rect(-8, 18, -110, -70), 2, 2.8, 1.6, 4.4, 'window')
+    for z, q in ((-110, 'n'), (-70, 's')):
+        arch(3, 1, z, 6.6, 7.2, q, 'gold', 0.2)
+        arch(3, 1, z, 5.2, 6.2, q, 'shade', 0.3)
+    for x in (-5, 15):
+        kiosk(x, 9.6, -107, 3.6, 'marble', 'gold')
+    _finial(5, 9.6, -104, 2.4)
+    return opts()
+
+
+KHALSA = [(-10, -9), (-68, -2), (-66, 17), (-6, 9), (-5, 23), (-2, 43), (-58, 50), (-51, 98), (-37, 96), (-41, 64), (1, 59), (27, 60), (68, 51), (72, 82), (86, 80), (80, 32), (25, 39), (22, 20), (21, 6), (80, -2), (77, -20), (18, -12)]
+
+
+def khalsa_college():
+    # Indo-Saracenic, 1892: pink stone in two arcaded storeys, red domes at the ends of its wings and a clock tower under a
+    # great red dome in the middle
+    A = [(x - 5, z) for x, z in KHALSA]
+    walls(A, [], -4, 11, 'pink')
+    for y, h in ((5.3, 0.5), (10.6, 0.6)):
+        ledge(A, [], 0.5, y, h, 'cream')
+    panes(A, 0.9, 3.9, 2.0, 3.1, 'shade')
+    panes(A, 6.3, 3.4, 1.6, 2.5, 'shade')
+    ledge(A, [], 0.1, 11.1, 1.0, 'pink')
+    s = math.radians(-7)
+    at = lambda u, w: (u * math.cos(s) - w * math.sin(s), -11 + u * math.sin(s) + w * math.cos(s))
+    def tower(u, w, r, y0, y1, cap):
+        x, z = at(u, w)
+        cyl((x, y0, z), (x, y1, z), r, 'pink', 8)
+        cyl((x, y1, z), (x, y1 + 0.5, z), r * 1.3, 'cream', 8)
+        kiosk(x, y1 + 0.5, z, r * 1.8, 'pink', 'tile')
+    def cap(u, w, r, y):
+        x, z = at(u, w)
+        cyl((x, y, z), (x, y + r * 0.45, z), r * 1.02, 'pink', 16)
+        dome(x, y + r * 0.45, z, r, 'tile', 18, 1.04, 'gilt', 0.95)
+    # Pavilions along the front: gables with a balcony, then the ends with a dome
+    def slab(u, w, wide, deep, y0, y1, mat):
+        c = [at(u + a * wide / 2, w + b * deep / 2) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        walls(c, [], y0, y1, mat)
+        return c
+    for q in (-1, 1):
+        c = slab(q * 38, 4, 13, 16, -4, 14, 'pink')
+        ledge(c, [], 0.5, 13.6, 0.6, 'cream')
+        panes(c, 1, 4, 3.4, 4.6, 'shade'); panes(c, 6.4, 5, 3.4, 4.6, 'shade')
+        slab(q * 38, -4.8, 6, 2, 5.6, 6.8, 'tile')
+        for u in (-5.6, 5.6):
+            for w in (-3, 11):
+                tower(q * 38 + u, w, 1.0, 13, 16, True)
+        c = slab(q * 66, 5, 17, 21, -4, 13, 'pink')
+        ledge(c, [], 0.5, 12.6, 0.6, 'cream')
+        panes(c, 1, 4, 2.2, 3.4, 'shade'); panes(c, 6.4, 4.4, 2.2, 3.4, 'shade')
+        cap(q * 66, 5, 6.2, 13)
+        for u in (-7.6, 7.6):
+            for w in (-4.6, 14.6):
+                tower(q * 66 + u, w, 1.2, 12, 15.4, True)
+    # The clock tower
+    c = slab(0, 4, 26, 20, -4, 15.4, 'pink')
+    for y in (5.3, 10.6, 15):
+        ledge(c, [], 0.6, y, 0.6, 'cream')
+    panes(c, 0.9, 4, 2.6, 4, 'shade'); panes(c, 6.4, 3.8, 2.2, 3.4, 'shade'); panes(c, 11.6, 2.8, 1.8, 3, 'shade')
+    slab(0, -8.5, 15, 6, -4, 6, 'pink')
+    c = slab(0, -8.5, 15.6, 6.6, 6, 6.9, 'cream')
+    panes([at(-7.5, -11.5), at(7.5, -11.5), at(7.5, -5.5), at(-7.5, -5.5)], 0.8, 4.2, 3.4, 4.6, 'shade')
+    for u in (-11.4, 11.4):
+        for w in (-4.4, 12.4):
+            tower(u, w, 1.6, 12, 20, True)
+    c = slab(0, 4, 15, 14, 15.4, 23, 'pink')
+    ledge(c, [], 0.6, 22.6, 0.7, 'cream')
+    panes(c, 16.6, 4.4, 2.2, 3.4, 'shade')
+    for u in (-6.4, 6.4):
+        for w in (-2, 10):
+            tower(u, w, 0.8, 22, 24.6, True)
+    cap(0, 4, 6.4, 23)
+    for w, o in ((-2.7, -1), (10.7, 1)):
+        x, z = at(0, w)
+        block(x, 23, z, 4.6, 5.2, 1.4, 'pink')
+        cyl((x, 25.8, z + o * 0.7), (x, 25.8, z + o * 0.85), 1.7, 'white', 18)
+        block(x, 25.8, z + o * 0.95, 0.14, 1.3, 0.08, 'black')
+        block(x + 0.4, 25.75, z + o * 0.95, 0.9, 0.14, 0.08, 'black')
+    # Lower domes over the rear ranges
+    for x, z, r in ((-6, 33, 4), (8, 50, 4.6), (-52, 60, 4), (70, 44, 4)):
+        cyl((x, 10.5, z), (x, 13, z), r * 1.05, 'pink', 12)
+        dome(x, 13, z, r, 'tile', 14, 1.04, 'gilt', 0.95)
+    return opts()
+
+
+def jallianwala_bagh():
+    # The Flame of Liberty: a tapering pylon of red stone blocks behind a round basin, with stone lanterns, in a walled garden
+    G = [(-104, -72), (-67, 7), (-25, 79), (-6, 71), (3, 90), (103, 59), (23, -82), (4, -76), (-5, -86)]
+    walls(G, [], -6, 0.5, 'lawn')
+    walls(_grown(G, 0.6), [_grown(G, -0.6)], -6, 3, 'brick')
+    cx, cz = 38, 18
+    for p, q in (((-60, -60), (cx, cz)), ((4, -70), (cx, cz)), ((cx, cz), (10, 78)), ((-60, -60), (-10, 60))):
+        l = math.hypot(q[0] - p[0], q[1] - p[1])
+        ux, uz = (q[0] - p[0]) / l * 1.8, (q[1] - p[1]) / l * 1.8
+        walls([(p[0] - uz, p[1] + ux), (p[0] + uz, p[1] - ux), (q[0] + uz, q[1] - ux), (q[0] - uz, q[1] + ux)], [], 0, 0.62, 'courtstone')
+    cyl((cx, -4, cz), (cx, 0.9, cz), 17, 'courtstone', 28)
+    cyl((cx, 0.9, cz - 5), (cx, 1.5, cz - 5), 9.6, 'terracotta', 24)
+    cyl((cx, 1.5, cz - 5), (cx, 1.6, cz - 5), 8.8, 'pool', 24)
+    prof = ((0.9, 4.6, 2.3), (1.8, 4.6, 2.3), (1.9, 3.5, 1.7), (5, 3.7, 1.75), (9, 3.3, 1.55), (12, 2.4, 1.2), (14, 1.3, 0.8), (15, 0.4, 0.4))
+    z = cz + 7
+    eye = lambda y, w, d, k=1: [(cx + a * w / 2 * k, y, z + b * d / 2 * k) for a, b in ((-1, 0), (-0.8, -0.6), (-0.35, -0.95), (0.35, -0.95), (0.8, -0.6), (1, 0), (0.8, 0.6), (0.35, 0.95), (-0.35, 0.95), (-0.8, 0.6))]
+    loft([eye(y, w * 1.35, d * 1.5) for y, w, d in prof], 'terracotta')
+    for i in range(12):
+        y = 2.6 + i
+        w, d = [(lerp(a[1], b[1], (y - a[0]) / (b[0] - a[0])), lerp(a[2], b[2], (y - a[0]) / (b[0] - a[0]))) for a, b in zip(prof, prof[1:]) if a[0] <= y <= b[0]][0]
+        loft([eye(y, w * 1.35, d * 1.5, 1.03), eye(y + 0.18, w * 1.35, d * 1.5, 1.03)], 'maroon')
     for x in (-1, 1):
-        for z in (-1, 1):
-            kiosk(x * 5.8, 12.5, z * 5.8, 2.6, 'gold', 'gold', 10)
-        for i in range(5):
-            dome(x * 6.8, 12.5, -3.4 + i * 1.7, 0.5, 'gold', 6, tip=None)
-            dome(-3.4 + i * 1.7, 12.5, x * 6.8, 0.5, 'gold', 6, tip=None)
-    block(0, 12.5, 0, 6.6, 3, 6.6, 'gold')
-    dome(0, 15.4, 0, 3.5, 'gold', 18, 1.12, 'gold', 0.95)
-    block(0, 0.9, -34, 6.4, 1.1, 48, 'marble')
-    for x in (-1, 1):
-        for i in range(8):
-            block(x * 2.9, 2, -56 + i * 6, 0.3, 2.8, 0.3, 'gold')
-    block(0, 0.8, -61, 13, 9, 7, 'marble')
-    arch(0, 1, -64.5, 4, 6.4)
-    arch(0, 1, -57.5, 4, 6.4, 's')
-    dome(0, 9.8, -61, 2.4, 'gold', 12)
-    # The Akal Takht opposite the gate
-    block(0, 0, -132, 30, 15, 20, 'marble')
-    for f in range(3):
-        arches(6, -14, 14, 1.4 + f * 4.6, -122, 3, 3.6, 's')
-    block(0, 15, -132, 14, 4, 12, 'marble')
-    dome(0, 19, -132, 5, 'gold', 16)
-    for x in (-1, 1):
-        kiosk(x * 11, 15, -125, 4, 'marble', 'gold')
-        # The two saffron standards
-        cyl((x * 22, 0, -120), (x * 22, 34, -120), 0.35, 'saffron', 6)
-        block(x * 22 + 2.4, 30, -120, 4.4, 2.6, 0.15, 'saffron')
-    ground(50, 66, 0.8, 'marble', z=-112)
-    # Two watch towers on the east side
-    for x in (0, 24):
-        minaret(66 + x * 0.6, 96, 40, 3.4, 'brick', 0, (0.4, 0.75), 'brick')
+        for q in (-13, 5):
+            X, Z = cx + x * 13, cz + q
+            block(X, 0.9, Z, 3, 1.4, 3, 'terracotta')
+            for k, w in enumerate((7, 6, 5, 3.6)):
+                block(X, 2.3 + k * 0.55, Z, w, 0.5, w, 'pinkstone' if k % 2 else 'terracotta')
+    # The entrance, the gallery and the well
+    block(-52, 0, -52, 16, 5.6, 9, 'brick')
+    block(-52, 5.6, -52, 17, 0.6, 10, 'cream')
+    panes(rect(-60, -44, -56.5, -47.5), 1, 3.4, 2.4, 4, 'shade')
+    block(-8, 0, 40, 7, 3.6, 7, 'terracotta')
+    _gable(-12, 4 - 8, 36, 44, 3.6, 2.4, 'tile')
     return opts()
 
 
@@ -2983,6 +3318,6 @@ def koteshwar_temple():
 
 NAMES = ['faisal_mosque', 'pakistan_monument', 'parliament_islamabad', 'centaurus', 'supreme_court_islamabad', 'aiwan_e_sadr', 'badshahi_mosque', 'minar_e_pakistan', 'lahore_fort', 'wazir_khan_mosque', 'jahangir_tomb', 'wagah_gate',
          'mazar_e_quaid', 'habib_bank_plaza', 'teen_talwar', 'mohatta_palace', 'frere_hall', 'empress_market', 'masjid_e_tooba', 'kmc_building', 'port_trust_karachi', 'st_patricks_cathedral', 'bahria_icon', 'clock_tower_sialkot', 'sialkot_cathedral', 'teja_singh_temple', 'mangla_fort', 'india_gate', 'red_fort', 'qutub_minar', 'lotus_temple',
-         'rashtrapati_bhavan', 'south_block', 'north_block', 'old_parliament', 'new_parliament', 'jama_masjid_delhi', 'humayuns_tomb', 'akshardham', 'golden_temple', 'gateway_of_india', 'taj_hotel', 'sea_link', 'csmt',
+         'rashtrapati_bhavan', 'south_block', 'north_block', 'old_parliament', 'new_parliament', 'jama_masjid_delhi', 'humayuns_tomb', 'akshardham', 'golden_temple', 'durgiana_temple', 'khalsa_college', 'jallianwala_bagh', 'gateway_of_india', 'taj_hotel', 'sea_link', 'csmt',
          'bombay_high_court', 'rajabai_tower', 'haji_ali', 'mumbai_city_hall', 'prince_of_wales_museum', 'antilia',
          'bahu_fort', 'poonch_fort', 'raghunath_temple', 'clock_tower_srinagar', 'charar_e_sharif', 'kargil_memorial', 'longewala_memorial', 'koteshwar_temple']

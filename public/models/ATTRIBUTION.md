@@ -430,7 +430,7 @@ each outline is reduced to a box with a heading and a number of storeys.
 The India v Pakistan fronts come from the [Overture Maps Foundation](https://overturemaps.org), release 2026-12-16.0, under the same
 licence. Its buildings combine OpenStreetMap with outlines by Google and Microsoft. Packed by `tools/bake/bake_towns_overture.py`.
 
-Islamabad with Rawalpindi, Lahore, Delhi, Mumbai, Karachi, Sialkot and Jammu have ground plans of their own, `public/towns/*.plan`, with every mapped street, building, stream and
+Islamabad with Rawalpindi, Lahore, Amritsar, Delhi, Mumbai, Karachi, Sialkot and Jammu have ground plans of their own, `public/towns/*.plan`, with every mapped street, building, stream and
 park, packed by `tools/bake/bake_city_plan.py` (buildings and lanes on military ground are left out). Besides Overture Maps it uses:
 
 - Heights of buildings, and blocks of houses where no outline is mapped: [Open Buildings 2.5D Temporal](https://sites.research.google/gr/open-buildings/temporal/), Google, 2023, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
@@ -461,7 +461,7 @@ The second word in an aircraft's file name tells the game that it flies. `ababee
 
 ## Monuments
 
-The 58 models in `public/models/monuments/` are our own work too, made by `tools/models/monuments.py` after public photographs (Wikimedia Commons, looked at and not copied), mapped outlines and published dimensions, and simplified. Their places and directions come from the Overture Maps release named below (OpenStreetMap contributors, ODbL) and are written to `src/data/monuments.ts` by `tools/bake/bake_monuments.py`.
+The 61 models in `public/models/monuments/` are our own work too, made by `tools/models/monuments.py` after public photographs (Wikimedia Commons, looked at and not copied), mapped outlines and published dimensions, and simplified. Their places and directions come from the Overture Maps release named below (OpenStreetMap contributors, ODbL) and are written to `src/data/monuments.ts` by `tools/bake/bake_monuments.py`.
 
 ## Units
 

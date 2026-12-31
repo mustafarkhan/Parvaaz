@@ -37,8 +37,11 @@ export const MONUMENTS: Partial<Record<TheaterId, Monument[]>> = {
     { model: 'wazir_khan_mosque', name: "WAZIR KHAN MOSQUE", side: 'pakistan', x: -26206, z: 1866, facesDeg: 90, plot: [-26, 26, -45, 42], topM: 35 },
     { model: 'jahangir_tomb', name: "JAHANGIR'S TOMB", side: 'pakistan', x: -28146, z: -2509, facesDeg: 270, plot: [-50, 50, -50, 50], topM: 34 },
     { model: 'lahore_fort', name: "LAHORE FORT", side: 'pakistan', x: -27248, z: 1275, facesDeg: 259, plot: [-341, 201, -52, 478], topM: 32, bare: [-32, 32, -16, 26] },
-    { model: 'wagah_gate', name: "WAGAH-ATTARI GATE", side: 'both', x: -2551, z: -515, facesDeg: 83, plot: [-55, 78, -108, 108], topM: 110 },
-    { model: 'golden_temple', name: "GOLDEN TEMPLE", side: 'india', x: 26220, z: -2219, facesDeg: 306, plot: [-83, 85, -145, 100], topM: 47 },
+    { model: 'wagah_gate', name: "WAGAH-ATTARI GATE", side: 'both', x: -2551, z: -515, facesDeg: 83, plot: [-52, 81, -123, 123], topM: 125 },
+    { model: 'golden_temple', name: "GOLDEN TEMPLE", side: 'india', x: 26220, z: -2219, facesDeg: 302.5, plot: [-110, 111, -168, 134], topM: 44 },
+    { model: 'durgiana_temple', name: "DURGIANA TEMPLE", side: 'india', x: 25355, z: -3025, facesDeg: 315, plot: [-89, 93, -111, 71], topM: 21 },
+    { model: 'khalsa_college', name: "KHALSA COLLEGE", side: 'india', x: 22339, z: -3765, facesDeg: 181, plot: [-75, 82, -26, 99], topM: 36 },
+    { model: 'jallianwala_bagh', name: "JALLIANWALA BAGH", side: 'india', x: 26578, z: -2284, facesDeg: 0, plot: [-105, 104, -87, 91], topM: 15 },
   ],
   karachi: [
     { model: 'mazar_e_quaid', name: "MAZAR-E-QUAID", side: 'pakistan', x: -5985, z: -8375, facesDeg: 262, plot: [-86, 86, -237, 74], topM: 47 },
