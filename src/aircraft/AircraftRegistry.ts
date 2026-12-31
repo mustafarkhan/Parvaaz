@@ -1736,7 +1736,7 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     radarName: 'KLJ-7A AESA',
     ewSuiteName: 'INTEGRATED EW SUITE',
     ewPowerRating: 1.18,
-    roleTag: '5TH-GEN LIGHT STEALTH FIGHTER (CONCEPT)',
+    roleTag: 'LIGHT STEALTH FIGHTER (CONCEPT)',
     description:
       'A possible future jet for the Pakistan Air Force. AVIC showed the Light Dual-Mode Fighter as scale models at Zhuhai in 2026, as the stealth successor to the JF-17; no buyer has been announced. Small, single-engined and hard to see, with four missiles inside the body. Its radar, engine and weapons here are a guess.',
     glbUrl: '/models/ldmf.glb?v=1',
