@@ -24,7 +24,7 @@ const bare = codes.filter((c) => realWeapon(c).km === null && !realWeapon(c).not
 check(!bare.length, 'Every weapon has a real range or says why not', bare.join(', ') || codes.length);
 const short = codes.filter((c) => (realWeapon(c).km ?? Infinity) < MUNITION_REGISTRY[c].maxRangeKm);
 check(!short.length, 'No weapon flies further here than in reality', short.join(', ') || 'none');
-check(realWeapon('PL-15', 'pakistan').name === 'PL-15E' && realRange(realWeapon('PL-15', 'pakistan')) === '145 km', 'Pakistan flies the export PL-15', weaponFacts('PL-15', 'pakistan'));
+check(!realWeapon('PL-15', 'pakistan').name.includes('PL-15E') && realRange(realWeapon('PL-15', 'pakistan')) === '200 km', 'Pakistan flies the PL-15', weaponFacts('PL-15', 'pakistan'));
 check(realWeapon('PL-15', 'china').km === 200, 'China flies its own', realRange(realWeapon('PL-15', 'china')));
 
 const slots = ['slot1', 'slot2', 'slot3', 'slot4'] as const;
@@ -39,6 +39,12 @@ const mki = armsIn(PLAYABLE_AIRCRAFT.su30, 'india');
 check(mki.defaultWeapons.slot1 === 'ASTRA' && mki.defaultWeapons.slot4 === 'RUDRAM-1', 'The Su-30MKI carries Astra and Rudram', Object.values(mki.defaultWeapons).join(', '));
 check(!armsIn(PLAYABLE_AIRCRAFT.su30, 'russia').compatibleWeapons.slot1.includes('ASTRA'), 'The Russian Su-30 does not', 'R-77M');
 check(pickArms(mki, { slot1: 'R-37M', slot3: 'BRAHMOS-A' }).slot1 === 'ASTRA' && pickArms(mki, { slot3: 'BRAHMOS-A' }).slot3 === 'BRAHMOS-A', 'A weapon that this country lacks gives way to its own', 'ASTRA');
+
+for (const id of ['j35', 'ldmf'] as const) {
+  const j = armsIn(PLAYABLE_AIRCRAFT[id], 'pakistan');
+  check(j.defaultWeapons.slot1 === 'PL-15' && pickArms(j, { slot1: 'PL-17' }).slot1 === 'PL-17', `Pakistan's ${j.shortName} can take the PL-17 against radar planes`, j.compatibleWeapons.slot1.join(', '));
+}
+check(/possible future fit/i.test(weaponFacts('PL-17', 'pakistan')) && !/future/.test(weaponFacts('PL-17', 'china')), 'The game says that this fit is not confirmed', weaponFacts('PL-17', 'pakistan'));
 
 console.log('Radars');
 const env = (more: Partial<RadarEnvironment> = {}): RadarEnvironment =>

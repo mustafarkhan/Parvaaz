@@ -465,7 +465,8 @@ What is in service, on trials or only on order follows, as of December 2026: Wik
 
 `src/data/realWeapons.ts` and `src/data/radars.ts` hold published figures, shown next to the game's own shorter ranges. Most are claims by makers or estimates, and none has been tested independently.
 
-- Weapons: Wikipedia (PL-15, Astra, AIM-120, AIM-54, AIM-9, AASM, BrahMos, List of missiles of Pakistan and the articles on the other missiles), Quwa (CM-400AKG), globalmilitary.net (PL-10), Safran (AASM).
+- Weapons: Wikipedia (PL-15, Astra, AIM-120, AIM-54, AIM-9, AASM, BrahMos, List of missiles of Pakistan and the articles on the other missiles), Quwa (CM-400AKG), globalmilitary.net (PL-10), Safran (AASM), The War Zone and globalsecurity.org (PL-17).
+- Pakistan's PL-15 is shown as the version China flies. Most published sources name the export PL-15E, 145 km. The PL-17 on Pakistan's J-35AE and LDMF is a possible future fit: it has only been seen on the Chinese J-16, it is too long for the bays of a J-35, so it is meant to hang under the wings, and no sale to Pakistan has been announced.
 - Which country hangs what on which jet (`src/data/nationalArms.ts`): Wikipedia (HAL Tejas, Rudram, H-4 SOW, PAC JF-17, Mirage 5, List of missiles of Pakistan). SAAW, AIM-9M, and the MiG-29 and MiG-21 lists were not checked against a source. Stand-ins are named at the top of that file.
 - Aircraft radars: Quwa and GlobalSecurity.org (KLJ-7A), Wikipedia (Bars, Irbis-E, HAL Tejas), Defense Industry Daily (AN/APG-68(V)9 for Pakistan).
 - Ground radars and links: GlobalSecurity.org (YLC-8E, 91N6E), Wikipedia (HQ-9, Link-17, List of Indian military radars, Air Force Network). That Pakistan has the YLC-8E is reported, not confirmed.

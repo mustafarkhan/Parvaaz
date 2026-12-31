@@ -255,6 +255,7 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
       { name: 'STEALTH MULTI', selection: { slot1: 'PL-15', slot2: 'PL-10', slot3: 'LS-6', slot4: 'LD-10' } },
       { name: 'MARITIME/IADS', selection: { slot1: 'PL-15', slot2: 'PL-10', slot3: 'CM-400AKG', slot4: 'YJ-91' } },
       { name: 'MARITIME STRIKE', selection: { slot1: 'PL-15', slot2: 'PL-10', slot3: 'YJ-83K', slot4: 'LD-10' } },
+      { name: 'AWACS HUNTER', selection: { slot1: 'PL-17', slot2: 'PL-10', slot3: 'LS-6', slot4: 'LD-10' } },
     ],
     stats: { speed: 91, mobility: 91, stealth: 97, airToAir: 94, airToGnd: 92, ew: 95 },
     hudPlanform: [
@@ -1773,6 +1774,7 @@ export const PLAYABLE_AIRCRAFT: Record<AircraftId, PlayableAircraftSpec> = {
     presets: [
       { name: 'STEALTH MULTI', selection: { slot1: 'PL-15', slot2: 'PL-10', slot3: 'LS-6', slot4: 'LD-10' } },
       { name: 'MARITIME STRIKE', selection: { slot1: 'PL-15', slot2: 'PL-10', slot3: 'C-802AK', slot4: 'LD-10' } },
+      { name: 'AWACS HUNTER', selection: { slot1: 'PL-17', slot2: 'PL-10', slot3: 'LS-6', slot4: 'LD-10' } },
     ],
     stats: { speed: 84, mobility: 90, stealth: 90, airToAir: 89, airToGnd: 82, ew: 90 },
     hudPlanform: [
