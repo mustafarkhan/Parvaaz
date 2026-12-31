@@ -428,6 +428,32 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           p = mod(p, 4096.0);
           return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453);
         }
+        /**
+         * How bright a dense quarter is where this line of sight meets it: 1 is a roof in the sun. Houses of 5 to 13 m fill
+         * squares of 15 m. The line comes down over them towards 'p', 'fall' metres for each metre.
+         */
+        vec3 farHouses(vec2 p, vec2 along, float fall) {
+          const mat2 turn = mat2(0.94, 0.342, -0.342, 0.94);
+          vec2 d = turn * normalize(along), to = turn * p / 15.0, sun = turn * normalize(uSunDir).xz;
+          d += vec2(lessThan(abs(d), vec2(1e-3))) * 2e-3;
+          float left = min(13.0 / (15.0 * fall), 13.0), last = 0.0;
+          vec2 at = to - d * left, id = floor(at), way = sign(d), each = abs(1.0 / d);
+          vec2 next = mix((at - id) * each, (id + 1.0 - at) * each, step(0.0, d));
+          vec2 face = vec2(0.0);
+          for (int i = 0; i < 20; i++) {
+            vec2 h = crownHash(id);
+            // Some squares are yards and lanes.
+            float top = h.x < 0.2 ? 0.0 : 5.0 + 8.0 * h.y * h.y, leave = min(next.x, next.y);
+            float shade = 0.78 + 0.4 * fract(h.x * 7.3);
+            if (last > 0.0 && (left - last) * 15.0 * fall < top) return vec3(1.08, 1.0, 0.86) * shade * (0.42 + 0.75 * max(0.0, dot(face, sun)));
+            if ((left - min(leave, left)) * 15.0 * fall < top) return vec3(shade);
+            if (leave >= left) break;
+            last = leave;
+            if (next.x < next.y) { id.x += way.x; next.x += each.x; face = vec2(-way.x, 0.0); }
+            else { id.y += way.y; next.y += each.y; face = vec2(0.0, -way.y); }
+          }
+          return vec3(0.45);
+        }
         /** Height (x) and slope (yz) of gullies running straight down the hill; 'across' points along the contour. */
         vec3 gullies(vec2 p, vec2 across) {
           vec2 id = floor(p), f = fract(p);
@@ -865,7 +891,16 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
             roofs = mix(roofs, 1.0 - pow(1.0 - min(roofs, 0.98), 1.0 + 0.3 / low), flatHere);
             float block = mix(0.5, crownHash(floor(tXZ / 52.0)).y, 1.0 - smoothstep(16.0, 60.0, px1));
             land *= 1.0 - 0.3 * flatHere * plan.y * open;
-            land = mix(land, mix(vec3(0.178, 0.166, 0.15), vec3(0.17, 0.11, 0.085), step(0.88, each)) * (0.46 + 0.6 * each + 0.48 * block) * clamp(0.55 + light * 2.6, 0.7, 1.3), roofs * open);
+            // And they get walls, sunlit or in shade, or from low down a quarter far away would be one smooth sheet.
+            vec3 farTone = vec3(1.0);
+            float across = length(fwidth(normalize(cameraPosition - vTerrainWorldPos))) * tDist;
+            if (flatHere * roofs * open > 0.02) {
+              float drawn = 1.0 - smoothstep(3.0, 9.0, across);
+              farTone = vec3(0.74, 0.72, 0.69);
+              if (drawn > 0.0) farTone = mix(farTone, farHouses(tXZ, tXZ - cameraPosition.xz, low), drawn);
+              farTone = mix(vec3(1.0), farTone, flatHere);
+            }
+            land = mix(land, mix(vec3(0.178, 0.166, 0.15), vec3(0.17, 0.11, 0.085), step(0.88, each)) * (0.46 + 0.6 * each + 0.48 * block) * clamp(0.55 + light * 2.6, 0.7, 1.3) * farTone, roofs * open);
             land = mix(land, vec3(0.085, 0.083, 0.08) * (0.85 + 0.3 * rockCol.r) * (1.0 - 0.3 * uWet), plan.x * 0.92 * city * (1.0 - 0.5 * fresh) * (1.0 - mown) * (1.0 - 0.8 * flatHere * smoothstep(0.35, 0.08, low)));
             // Streams, canals and rivers carry mud, lakes are clear
             land = mix(land, mix(vec3(0.045, 0.05, 0.03), vec3(0.03, 0.045, 0.038), smoothstep(0.9, 0.98, plan.w)), waterHere * (1.0 - fresh));
