@@ -31,6 +31,7 @@ import { BASE_PLAN, BASE_VEHICLES, isSceneryAtEnemyBase } from './BasePlan';
 import { createBaseGrounds, createStructure } from './StructureKit';
 import { BaseSite } from './BaseSite';
 import { daylight, floodlight, land, setDaylight, setLand, sunPosition, TIMES, weatherFor, WeatherProfile } from './Conditions';
+import { PLANNED } from './CityPlan';
 import { getTowns, loadTowns, Towns } from './Towns';
 import { createBolt, layBolt } from './Lightning';
 import { drawAfterSky } from '../shaders/GlowPass';
@@ -1328,7 +1329,7 @@ export class TheaterWorld {
       thing.rotation.y = -THREE.MathUtils.degToRad(m.facesDeg);
       this.landmarksGroup.add(thing);
     }
-    this.forest.keepClear(all.map((m) => {
+    this.forest.keepClear((PLANNED.includes(id) ? [] : all).map((m) => {
       const [x0, x1, z0, z1] = m.plot;
       const a = THREE.MathUtils.degToRad(m.facesDeg);
       const px = (x0 + x1) / 2;

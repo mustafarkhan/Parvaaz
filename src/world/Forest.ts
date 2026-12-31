@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FOREST_MASK_GLSL, GLSL_TERRAIN_HEIGHT_LIB, MAX_BASES, MAX_CLEARINGS, SHADE_FILL_GLSL, TerrainUniforms } from '../shaders/SimShaders';
+import { PLAN_GLSL, planUniforms } from './CityPlan';
 import { daylight, land, LAND_GLSL } from './Conditions';
 import { FIELDS_GLSL } from './FieldShader';
 import { ROADS_GLSL } from './RoadShader';
@@ -305,7 +306,7 @@ export class Forest {
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
     mat.customProgramCacheKey = () => `trees-${kind}`;
     mat.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, land, {
+      Object.assign(shader.uniforms, land, planUniforms, {
         uForestCenter: scrub ? this.scrubCenter : near ? this.nearCenter : this.center,
         uGround: terrain.uGround,
         tRoads: terrain.tRoads ?? { value: null },
@@ -345,6 +346,7 @@ export class Forest {
           ${GLSL_TERRAIN_HEIGHT_LIB}
           ${FOREST_MASK_GLSL}
           ${LAND_GLSL}
+          ${PLAN_GLSL}
           ${scrub ? `uniform int uGround;\n${FIELDS_GLSL}\n${ROADS_GLSL}` : ''}
           `
         )
@@ -359,6 +361,12 @@ export class Forest {
           vec4 ln = textureLod(tLandNormal, landUv, 0.0);
           float reach = length(cell - uForestCenter) / ${cells / 2}.0;
           float woods = forestMask(land, uBiome == 2 ? 0.095 : 0.05);
+          vec2 cityUv = planUv(at);
+          if (cityShare(cityUv) > 0.5) {
+            vec4 plan = textureLod(tPlan, cityUv, 0.0);
+            // Trees where the map of the canopy has them, never on a street, a roof or water.
+            woods = ${scrub ? '1.0' : 'plan.x + plan.y > 0.45 || plan.w > 0.7 || plan.z < 0.06 ? 0.0 : clamp(plan.z * 1.15, 0.125, 1.0)'};
+          }
           float grow = ${scrub ? SCRUB_GROW : `step(0.12, woods) * step(r3, woods * 0.95) * ${near ? 'step(reach, 0.98)' : '(1.0 - smoothstep(0.72, 1.0, reach + r1 * 0.12)) * step(' + ((NEAR_CELLS / 2) * 0.98).toFixed(2) + ', length(cell - uNearCenter))'}`};
           for (int i = 0; i < ${MAX_CLEARINGS}; i++) if (distance(at, uClear[i].xy) < uClear[i].z) grow = 0.0;
           for (int i = 0; i < ${MOST_PARKS}; i++) if (distance(at, uPark[i].xy) < uPark[i].z) grow = 0.0;

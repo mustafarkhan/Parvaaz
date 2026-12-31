@@ -1,0 +1,211 @@
+"""Draws the ground plan of a real city and packs all of its houses: public/towns/<theatre>.plan and .bin.
+
+Usage: python3 tools/bake/bake_city_plan.py <theatre>      (after city_sources.py; needs numpy, shapely, pyarrow, opencv)
+
+The plan is a square of 4096 x 4096 texels of 4 m with four values each: street, roof, tree crowns, and ground (0 bare, half
+grass, full water), 4 bits a value, in a gzip file behind a header of four numbers (middle x, middle z, span in metres, texels).
+Inside the plan every house goes into the list, with its measured height, and one with wings is cut into rectangles. Outside it
+the largest ones do, as in bake_towns_overture.py, whose file format this shares. Within each half kilometre the bulkiest houses
+come first, so that the game can leave out the small ones far away, where the plan still shows their roofs.
+Data: see public/models/ATTRIBUTION.md.
+"""
+import gzip, math, os, re, struct, sys
+import cv2
+import numpy as np
+import pyarrow.parquet as pq
+import shapely
+
+from city_sources import CITIES, SOURCES, THEATRES
+
+name = sys.argv[1]
+CX, CZ = CITIES[name]
+SPAN, N, HALF = 16384.0, 4096, 32000.0
+FINE = N * 2  # drawn at 2 m, then averaged
+OUTSIDE = 90000
+la0, lo0 = THEATRES[name][:2]
+KX, KZ = 111320 * math.cos(math.radians(la0)), 111132
+STREET = {"motorway": 12, "trunk": 10, "primary": 8, "secondary": 6.5, "tertiary": 5, "unclassified": 3.6, "residential": 3.4, "living_street": 2.6, "service": 2.6, "pedestrian": 3, "standard_gauge": 2.4, "footway": 1.2}
+ROADS = {"motorway": 11, "trunk": 8, "primary": 5.5, "secondary": 4.8, "tertiary": 4.2, "unclassified": 3.2, "residential": 3.2, "standard_gauge": 2.4, "narrow_gauge": 2.0, "broad_gauge": 2.6}
+GRASS = {"park", "grass", "pitch", "golf_course", "garden", "cemetery", "grave_yard", "recreation_ground", "playground", "fairway", "green", "tee", "meadow", "farmland", "greenfield", "zoo", "stadium", "track", "nature_reserve", "plant_nursery"}
+
+
+def layer(k):
+    t = pq.read_table(f"{SOURCES}/{name}/{k}.parquet")
+    g = shapely.transform(shapely.from_wkb(t["geometry"].to_numpy(zero_copy_only=False)), lambda p: (p - (lo0, la0)) * (KX, -KZ))
+    return g, t
+
+
+def inside(g, more=0):
+    b = shapely.bounds(g)
+    h = SPAN / 2 + more
+    return (b[:, 2] > CX - h) & (b[:, 0] < CX + h) & (b[:, 3] > CZ - h) & (b[:, 1] < CZ + h)
+
+
+def fill(img, geometries, value=255):
+    """Polygons, to a sixteenth of a texel."""
+    for g in geometries:
+        for q in shapely.get_parts(g):
+            if q.geom_type != "Polygon" or q.is_empty:
+                continue
+            rings = [np.round((np.asarray(r.coords) - (CX - SPAN / 2, CZ - SPAN / 2)) / SPAN * FINE * 16).astype(np.int32) for r in (q.exterior, *q.interiors)]
+            cv2.fillPoly(img, rings, value, cv2.LINE_AA, 4)
+
+
+half = lambda a: cv2.resize(a, (N, N), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+blank = lambda: np.zeros((FINE, FINE), np.uint8)
+
+# Nothing is drawn of what lies on military ground: the game's bases and sites are made up, and stay that way.
+g, u = layer("u")
+closed = shapely.union_all([g[i] for i in np.nonzero(inside(g, 2000))[0] if u["subtype"][int(i)].as_py() == "military" and shapely.area(g[i]) > 0])
+houses, t = layer("b")
+shapely.prepare(closed)
+open_ground = ~shapely.intersects(closed, houses)
+t = t.filter(open_ground)
+houses = houses[open_ground]
+area = shapely.area(houses)
+floors, high = t["num_floors"].to_pylist(), t["height"].to_pylist()
+near = inside(houses)
+roof = blank()
+fill(roof, houses[near & (area > 14)])
+roof = half(roof)
+
+lines, r = layer("r")
+kinds, subs = r["class"].to_pylist(), r["subtype"].to_pylist()
+street = blank()
+for i in np.nonzero(inside(lines))[0]:
+    w = STREET.get(kinds[i], 0)
+    if w:
+        # Through roads may cross such ground, its own lanes are left out
+        way = lines[i].buffer(w, quad_segs=2, cap_style="flat")
+        fill(street, [way if w >= 5 else way.difference(closed)] if closed.intersects(way) else [way])
+street = half(street) * (1 - roof)
+
+water = blank()
+g, w = layer("w")
+for i in np.nonzero(inside(g))[0]:
+    kind = w["class"][int(i)].as_py()
+    fill(water, [g[i] if g[i].geom_type in ("Polygon", "MultiPolygon") else g[i].buffer({"river": 9, "canal": 5, "stream": 3}.get(kind, 1.5))])
+water = half(water) * (1 - street)
+
+grass = blank()
+for k in "ul":
+    g, u = layer(k)
+    sub = u["class"].to_pylist()
+    fill(grass, [g[i] for i in np.nonzero(inside(g))[0] if sub[i] in GRASS])
+grass = half(grass)
+# Lawns and verges that nobody mapped: where the satellite photo is green
+photo = cv2.imread(f"public/terrain/{name}.jpg")[:, :, ::-1].astype(np.float32)
+s = photo.shape[0] / (2 * HALF)
+x0, z0 = (CX - SPAN / 2 + HALF) * s, (CZ - SPAN / 2 + HALF) * s
+photo = cv2.warpAffine(photo, np.float32([[N / (SPAN * s), 0, -x0 * N / (SPAN * s)], [0, N / (SPAN * s), -z0 * N / (SPAN * s)]]), (N, N), flags=cv2.INTER_CUBIC)
+leafy = np.clip((photo[..., 1] - photo[..., 0]) / 22 + 0.35, 0, 1)
+grass = np.maximum(grass * 0.9, leafy * 0.8)
+
+# Tree crowns, from the canopy height map: a texel that is half trees has half their height
+tall = np.load(f"{SOURCES}/{name}/canopy.npy").astype(np.float32)
+crowns = np.clip((cv2.resize(tall, (N, N), interpolation=cv2.INTER_LINEAR) - 0.1) / 1.7, 0, 1) * (1 - roof) * (1 - 0.75 * street) * (1 - water)
+
+ground = np.where(water > 0.5, 1.0, np.maximum(0.5 * grass, water * 0.99))
+four = [np.round(np.clip(a, 0, 1) * 15).astype(np.uint16) for a in (street, roof, crowns, ground)]
+texels = four[0] << 12 | four[1] << 8 | four[2] << 4 | four[3]
+os.makedirs("public/towns", exist_ok=True)
+with open(f"public/towns/{name}.plan", "wb") as f:
+    f.write(gzip.compress(struct.pack("<4i", int(CX), int(CZ), int(SPAN), N) + texels.astype("<u2").tobytes(), 9, mtime=0))
+print("plan", os.path.getsize(f"public/towns/{name}.plan") // 1024, "KB; streets, roofs, crowns:", *(round(float(a.mean()), 3) for a in (street, roof, crowns)))
+
+# ---- the houses
+heights = np.load(f"{SOURCES}/{name}/h.npy").astype(np.float32)
+HN = heights.shape[0]
+
+
+def measured(q):
+    """How tall the building stands, from the upper part of what the height map shows over its outline."""
+    x0, z0, x1, z1 = q.bounds
+    i0, i1 = [int((v - CX + SPAN / 2) / SPAN * HN) for v in (x0, x1)]
+    k0, k1 = [int((v - CZ + SPAN / 2) / SPAN * HN) for v in (z0, z1)]
+    a = heights[max(0, k0):k1 + 1, max(0, i0):i1 + 1]
+    a = a[a > 1.5]
+    return float(np.percentile(a, 80)) if a.size else 0.0
+
+
+def boxes(q, depth=0):
+    """Rectangles that together cover a building: one, or more if it has wings or a court."""
+    r = q.minimum_rotated_rectangle
+    if r.geom_type != "Polygon" or r.area < 1:
+        return []
+    share = q.area / r.area
+    if share > 0.82 or q.area < 260 or depth > 3:
+        return [(r, share)]
+    c = np.asarray(r.exterior.coords)
+    best = None
+    for a, b in ((0, 1), (1, 2)):
+        side, up = c[b] - c[a], c[(b + 1) % 4] - c[b]
+        for t in (0.25, 0.35, 0.5, 0.65, 0.75):
+            m = c[a] + side * t
+            parts = [shapely.Polygon([c[a], m, m + up, c[a] + up]).intersection(q), shapely.Polygon([m, c[b], c[b] + up, m + up]).intersection(q)]
+            pieces = [p for g in parts for p in shapely.get_parts(g) if p.geom_type == "Polygon" and p.area > 20]
+            waste = sum(p.minimum_rotated_rectangle.area for p in pieces)
+            if pieces and (best is None or waste < best[0]):
+                best = (waste, pieces)
+    if not best or best[0] > r.area * 0.93:
+        return [(r, share)]
+    return [b for p in best[1] for b in boxes(p, depth + 1)]
+
+
+word = lambda v: max(0, min(65535, round((v + HALF) / (2 * HALF) * 65535)))
+out = []
+
+
+def put(r, share, storeys):
+    (ax, az), (bx, bz), (cx, cz) = list(r.exterior.coords)[:3]
+    w, l = math.hypot(bx - ax, bz - az), math.hypot(cx - bx, cz - bz)
+    a = math.atan2(bz - az, bx - ax)
+    x, z = (ax + cx) / 2, (az + cz) / 2
+    if min(w, l) < 2.5 or abs(x) > HALF or abs(z) > HALF:
+        return
+    k = max(0.8, math.sqrt(share))
+    if l < w:
+        w, l, a = l, w, a + math.pi / 2
+    out.append((word(x), word(z), min(255, round(w * k * 2)), min(255, round(l * k * 2)), round((a % math.pi) / math.pi * 256) % 256, max(1, min(60, int(storeys)))))
+
+
+city = np.nonzero(near & (area > 18))[0]
+for i in city:
+    h = high[i] or measured(houses[i])
+    storeys = floors[i] or max(1, round(h / 3.3)) if h else 2
+    for q in shapely.get_parts(houses[i]):
+        for r, share in boxes(q):
+            put(r, share, storeys)
+inner = len(out)
+rest = np.nonzero(~near & (area > 30))[0]
+for i in rest[(-area[rest]).argsort()[:OUTSIDE]]:
+    r = houses[i].minimum_rotated_rectangle
+    if r.geom_type == "Polygon":
+        put(r, area[i] / r.area, floors[i] or (round(high[i] / 3.2) if high[i] else 3 if area[i] > 900 else 2 if area[i] > 110 else 1))
+cell = lambda v: int((v / 65535 * 2 * HALF) // 500)
+out.sort(key=lambda b: (cell(b[0]), cell(b[1]), -b[2] * b[3] * b[5]))
+
+CITY = 256
+roofs = np.zeros((CITY, CITY))
+mid = shapely.get_coordinates(shapely.centroid(houses))
+at = np.floor((mid + HALF) / (2 * HALF) * CITY).astype(int)
+ok = ((at >= 0) & (at < CITY)).all(axis=1)
+np.add.at(roofs, (at[ok, 1], at[ok, 0]), area[ok])
+roofs = np.minimum(255, roofs / (2 * HALF / CITY) ** 2 / 0.16 * 255).astype(np.uint8)
+
+words = []
+simple = shapely.simplify(lines, 3.0)
+for line, sub, kind in zip(simple, subs, kinds):
+    h = ROADS.get(kind, 2.4 if sub == "rail" else 0)
+    if not h or line.geom_type != "LineString" or (kind == "residential" and line.length < 700):
+        continue
+    pts = [p for p in line.coords if abs(p[0]) < HALF and abs(p[1]) < HALF]
+    if len(pts) > 1:
+        words += [round(h * 10), len(pts)] + [word(v) for p in pts for v in p]
+with open(f"public/towns/{name}.bin", "wb") as f:
+    f.write(struct.pack("<II", len(out), len(words)))
+    for b in out:
+        f.write(struct.pack("<HHBBBB", *b))
+    f.write(struct.pack(f"<{len(words)}H", *words))
+    f.write(roofs.tobytes())
+print(name, len(houses), "found,", inner, "boxes in the city and", len(out) - inner, "around it,", os.path.getsize(f"public/towns/{name}.bin") // 1024, "KB")

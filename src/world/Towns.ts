@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { SHADE_FILL_GLSL } from '../shaders/SimShaders';
 import { TheaterId } from '../types/sim';
 import { BASE_PAD, BattleLayout } from './BattleLayout';
+import { CityPlan, loadPlan, PLAN_GLSL, planUniforms, showPlan } from './CityPlan';
 import { daylight, land, LAND_GLSL } from './Conditions';
 import { ROAD_CELL_M, ROAD_CELLS } from './RoadShader';
 import { REAL_TERRAIN_SIZE_M } from './TerrainGrid';
@@ -15,6 +16,8 @@ export interface TownMap {
   roads: Array<{ halfM: number; pts: Float32Array }>;
   /** For the maps with a city: how much of each 250 m square lies under roofs, row by row from the north-west. */
   roofs?: Uint8Array;
+  /** With it, the list holds every house of the city, in each cell the bulkiest first. */
+  plan?: CityPlan;
 }
 
 const F = 6;
@@ -22,8 +25,11 @@ const ROOF_CELLS = 256;
 const HALF = REAL_TERRAIN_SIZE_M / 2;
 /** Houses are drawn this far, and never more than this many at once. */
 const REACH_M = 8500;
-const MOST = 24000;
-const CELL_M = 1000;
+const MOST = 30000;
+const CELL_M = 500;
+const CELLS = REAL_TERRAIN_SIZE_M / CELL_M;
+/** In a city with a plan every house is drawn this near. Farther away only the bulkier ones, and the plan shows the other roofs. */
+const ALL_HOUSES_M = 1300;
 /** Chimneys, water tanks and stair rooms are only drawn on this many houses, the nearest ones. */
 const MOST_EXTRAS = 4000;
 /** The shadows of the houses are drawn over this much ground around the camera. */
@@ -62,7 +68,8 @@ export async function loadTowns(id: TheaterId): Promise<void> {
   if (maps.has(id)) return;
   const res = await fetch(`/towns/${id}.bin`);
   if (!res.ok) throw new Error(`/towns/${id}.bin: HTTP ${res.status}`);
-  maps.set(id, decodeTowns(await res.arrayBuffer()));
+  const [map, plan] = await Promise.all([res.arrayBuffer().then(decodeTowns), loadPlan(id)]);
+  maps.set(id, { ...map, plan });
 }
 
 
@@ -302,7 +309,7 @@ export class Towns {
   private readonly biome: { value: number };
   private readonly eye = { value: new THREE.Vector2() };
 
-  constructor(shared: { uBiome: { value: number }; tLandNormal: { value: THREE.Texture | null } }) {
+  constructor(shared: { uBiome: { value: number }; tLand: { value: THREE.Texture | null }; tLandNormal: { value: THREE.Texture | null } }) {
     this.biome = shared.uBiome;
     const g = houseGeometry();
     const more = extrasGeometry();
@@ -320,7 +327,7 @@ export class Towns {
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, flatShading: true, side: THREE.DoubleSide, envMapIntensity: 0.6 });
     mat.customProgramCacheKey = () => 'town-houses';
     mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, land, { uDaylight: daylight, uBiome: shared.uBiome, tLandNormal: shared.tLandNormal, uEyeXZ: this.eye });
+      Object.assign(sh.uniforms, land, planUniforms, { uDaylight: daylight, uBiome: shared.uBiome, tLandNormal: shared.tLandNormal, tLand: shared.tLand, uEyeXZ: this.eye });
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', /* glsl */ `
           #include <common>
@@ -333,6 +340,9 @@ export class Towns {
           varying vec3 vKind;
           varying float vSun;
           varying vec3 vHigh;
+          varying vec4 vTone;
+          uniform sampler2D tLand;
+          ${PLAN_GLSL}
         `)
         .replace('#include <begin_vertex>', /* glsl */ `
           float seen = 1.0 - smoothstep(${(REACH_M * 0.86).toFixed(1)}, ${REACH_M.toFixed(1)}, distance(aPlace.xz, uEyeXZ));
@@ -369,6 +379,7 @@ export class Towns {
           vWall = vec4(q, aPart.y);
           vKind = vec3(aPart.x, aSize.w, flatTop ? 1.0 : 0.0);
           vHigh = vec3(wallH, aSize.xy * 0.5);
+          vTone = vec4(textureLod(tLand, aPlace.xz / ${REAL_TERRAIN_SIZE_M}.0 + 0.5, 0.0).rgb, cityShare(planUv(aPlace.xz)));
           vSun = textureLod(tLandNormal, aPlace.xz / ${REAL_TERRAIN_SIZE_M}.0 + 0.5, 0.0).a;
         `)
         .replace('uniform vec2 uEyeXZ;', `uniform vec2 uEyeXZ;\nuniform int uBiome;\n${HOUSE_SHAPE_GLSL}`);
@@ -379,6 +390,7 @@ export class Towns {
           varying vec3 vKind;
           varying float vSun;
           varying vec3 vHigh;
+          varying vec4 vTone;
           uniform int uBiome;
           uniform float uLamps;
           ${LAND_GLSL}
@@ -404,7 +416,10 @@ export class Towns {
           if (vKind.x > 0.5 && vKind.x < 1.5) {
             if (flatTop) {
               // Bare or whitewashed concrete, with puddle stains and the shade of the parapet.
-              paint = s < 0.25 && uBiome == 2 ? vec3(0.2, 0.085, 0.055) : mix(vec3(0.2, 0.185, 0.165), vec3(0.34, 0.33, 0.31), fract(s * 5.3));
+              paint = s < mix(0.25, 0.05, vTone.w) && uBiome == 2 ? vec3(0.2, 0.085, 0.055) : mix(vec3(0.2, 0.185, 0.165), vec3(0.34, 0.33, 0.31), fract(s * 5.3));
+              // In a mapped city the satellite photo says how light the roofs of the quarter are.
+              float seenLight = dot(vTone.rgb, vec3(0.3, 0.6, 0.1));
+              paint = mix(paint, paint * mix(vec3(1.0), vTone.rgb / max(seenLight, 0.01), 0.25) * clamp(0.55 + seenLight * 2.6, 0.7, 1.35), vTone.w);
               paint *= (0.72 + 0.5 * blotch) * (0.82 + 0.36 * fine);
               vec2 edge = vHigh.yz * 0.98 - abs(vWall.xz);
               paint *= mix(0.55, 1.0, smoothstep(0.0, 1.1, min(edge.x, edge.y)));
@@ -428,6 +443,8 @@ export class Towns {
             if (uBiome == 0) paint = s > 0.62 ? vec3(0.17, 0.088, 0.056) : c < 0.5 ? vec3(0.37, 0.35, 0.3) : c < 0.72 ? vec3(0.34, 0.26, 0.15) : c < 0.86 ? vec3(0.23, 0.12, 0.09) : vec3(0.24, 0.27, 0.27);
             else if (uBiome == 1) paint = c < 0.5 ? vec3(0.29, 0.2, 0.135) : c < 0.8 ? vec3(0.34, 0.3, 0.25) : vec3(0.36, 0.34, 0.31);
             else paint = c < 0.3 ? vec3(0.38, 0.365, 0.33) : c < 0.48 ? vec3(0.2, 0.095, 0.06) : c < 0.63 ? vec3(0.36, 0.29, 0.18) : c < 0.75 ? vec3(0.34, 0.22, 0.18) : c < 0.87 ? vec3(0.22, 0.29, 0.31) : vec3(0.25, 0.3, 0.22);
+            // Plaster and whitewash, with only a few walls of bare brick or bright paint
+            if (vTone.w > 0.5 && c > 0.34 && fract(s * 71.0) > 0.22) paint = mix(vec3(0.42, 0.41, 0.385), vec3(0.36, 0.33, 0.28), fract(s * 17.0));
             paint *= (0.78 + 0.3 * fract(s * 13.1)) * (0.84 + 0.32 * blotch);
             bool front = vWall.w > 0.5;
             vec2 w = vec2(front ? vWall.z : vWall.x, vWall.y);
@@ -453,6 +470,9 @@ export class Towns {
               bool ground = id.y < 0.5;
               bool door = ground && side > 0.0 && abs(w.x - 1.45) < pitch * 0.5 && vHigh.x > 2.5;
               bool shop = ground && front && uBiome != 0 && fract(s * 53.0) > 0.66;
+              // Office towers: bands of glass between pale parapets
+              bool tower = vTone.w > 0.5 && vHigh.x > 27.0;
+              if (tower && !ground) { q = vec2(q.x, q.y); wide = vec2(pitch * 0.47, fract(s * 47.0) > 0.5 ? 1.2 : 0.8); }
               if (door) { q = vec2(w.x - 1.45, w.y - 1.05); wide = vec2(0.6, 1.08); }
               if (shop) { q = vec2(q.x, w.y - 1.25); wide = vec2(pitch * 0.4, 1.25); }
               vec2 e = abs(q) - wide;
@@ -474,6 +494,10 @@ export class Towns {
               if (door) glass = mix(vec3(0.09, 0.05, 0.03), vec3(0.05, 0.085, 0.075), step(0.5, fract(s * 67.0)));
               if (shop) glass = mix(vec3(0.2, 0.2, 0.19), fract(each * 5.0) < 0.4 ? vec3(0.05, 0.12, 0.17) : vec3(0.13, 0.06, 0.04), 0.7) * mix(1.0, 0.7 + 0.6 * fract(w.y / 0.16), 1.0 - smoothstep(0.03, 0.1, px));
               pane = mix((ground ? 0.2 : 0.17) * inWall, pane, drawn);
+              if (tower && !ground) {
+                glass = mix(glass, mix(vec3(0.035, 0.06, 0.085), vec3(0.05, 0.075, 0.075), step(0.5, fract(s * 83.0))) * (0.8 + 0.5 * fract(each * 7.0)), 0.8);
+                pane = mix(0.5 * inWall, pane, drawn);
+              }
               paint = mix(paint, glass, pane * 0.95);
               float home = door || shop ? 0.0 : mix(0.4, step(0.6, houseHash(vec3(id, floor(s * 977.0) + vWall.w))), drawn);
               houseGlow = mix(vec3(0.115, 0.066, 0.024), vec3(0.09, 0.085, 0.066), step(0.75, fract(s * 31.0))) * pane * home * uLamps;
@@ -507,10 +531,11 @@ export class Towns {
     this.shade.uniforms.uTownShade.value.z = 0;
     this.roads.tRoads.value?.dispose();
     this.roads.tRoads.value = null;
+    showPlan(map?.plan);
     if (!map) return;
     const grid = roadGrid(map);
-    // Lawns and not ploughed fields around the monuments.
-    for (const m of MONUMENTS[layout.theater] ?? []) {
+    // Lawns and not ploughed fields around the monuments. A city with a plan has its own.
+    for (const m of map.plan ? [] : MONUMENTS[layout.theater] ?? []) {
       const [i, j, k] = [Math.round((m.x + HALF) / ROAD_CELL_M), Math.round((m.z + HALF) / ROAD_CELL_M), Math.round(700 / ROAD_CELL_M)];
       for (let z = Math.max(0, j - k); z < Math.min(ROAD_CELLS, j + k); z++) for (let x = Math.max(0, i - k); x < Math.min(ROAD_CELLS, i + k); x++) {
         const at = (z * ROAD_CELLS + x) * 4 + 3;
@@ -535,7 +560,7 @@ export class Towns {
       const x = map.houses[i * F];
       const z = map.houses[i * F + 1];
       if (taken(x, z)) continue;
-      const key = Math.floor((x + HALF) / CELL_M) * 100 + Math.floor((z + HALF) / CELL_M);
+      const key = Math.floor((x + HALF) / CELL_M) * CELLS + Math.floor((z + HALF) / CELL_M);
       const list = groups.get(key);
       if (list) list.push(i);
       else groups.set(key, [i]);
@@ -554,7 +579,7 @@ export class Towns {
         this.size.set([w, l, storeys * 2.9 + 0.4, 0.001 + ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1 * 0.998], n * 4);
         n++;
       }
-      this.cells.push({ x: (Math.floor(key / 100) + 0.5) * CELL_M - HALF, z: ((key % 100) + 0.5) * CELL_M - HALF, from, to: n });
+      this.cells.push({ x: (Math.floor(key / CELLS) + 0.5) * CELL_M - HALF, z: ((key % CELLS) + 0.5) * CELL_M - HALF, from, to: n });
     }
     this.whole = this.size.slice();
   }
@@ -590,10 +615,22 @@ export class Towns {
     this.shadeSun.copy(sun);
     this.last.copy(this.eye.value);
     const far = (c: { x: number; z: number }): number => Math.hypot(c.x - eye.x, c.z - eye.z);
+    /** How bulky a house has to be, in cubic metres, to be drawn at this distance. */
+    const least = (m: number): number => (this.from?.plan && m > ALL_HOUSES_M ? 200 * ((m / ALL_HOUSES_M) ** 2 - 1) : 0);
     let n = 0;
     this.near = [];
     for (const c of this.cells.filter((q) => far(q) < REACH_M + CELL_M * 0.7).sort((a, b) => far(a) - far(b))) {
-      const k = Math.min(MOST - n, c.to - c.from);
+      const small = least(far(c));
+      let k = Math.min(MOST - n, c.to - c.from);
+      if (small > 0) {
+        let low = 0;
+        while (low < k) {
+          const at = (low + k) >> 1;
+          const i = (c.from + at) * 4;
+          if (this.whole[i] * this.whole[i + 1] * this.whole[i + 2] >= small) low = at + 1;
+          else k = at;
+        }
+      }
       (this.nearPlace.array as Float32Array).set(this.place.subarray(c.from * 4, (c.from + k) * 4), n * 4);
       (this.nearSize.array as Float32Array).set(this.size.subarray(c.from * 4, (c.from + k) * 4), n * 4);
       let low = Infinity;

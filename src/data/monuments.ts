@@ -22,10 +22,12 @@ export interface Monument {
 
 export const MONUMENTS: Partial<Record<TheaterId, Monument[]>> = {
   islamabad: [
-    { model: 'faisal_mosque', name: "FAISAL MOSQUE", side: 'pakistan', x: -13210, z: -5529, facesDeg: 75, plot: [-75, 75, -180, 53], topM: 91 },
-    { model: 'pakistan_monument', name: "PAKISTAN MONUMENT", side: 'pakistan', x: -10322, z: -1468, facesDeg: 130, plot: [-46, 46, -46, 46], topM: 22 },
-    { model: 'parliament_islamabad', name: "PARLIAMENT HOUSE", side: 'pakistan', x: -7691, z: -5573, facesDeg: 247, plot: [-75, 75, -65, 65], topM: 49 },
-    { model: 'centaurus', name: "THE CENTAURUS", side: 'pakistan', x: -12055, z: -3099, facesDeg: 148, plot: [-100, 100, -45, 45], topM: 118 },
+    { model: 'faisal_mosque', name: "FAISAL MOSQUE", side: 'pakistan', x: -13210, z: -5529, facesDeg: 75, plot: [-79, 114, -205, 80], topM: 90 },
+    { model: 'pakistan_monument', name: "PAKISTAN MONUMENT", side: 'pakistan', x: -10343, z: -1487, facesDeg: 130, plot: [-62, 62, -150, 77], topM: 28 },
+    { model: 'parliament_islamabad', name: "PARLIAMENT HOUSE", side: 'pakistan', x: -7691, z: -5573, facesDeg: 238, plot: [-61, 61, -75, 60], topM: 49 },
+    { model: 'supreme_court_islamabad', name: "SUPREME COURT", side: 'pakistan', x: -7554, z: -5314, facesDeg: 238, plot: [-68, 65, -90, 95], topM: 50 },
+    { model: 'aiwan_e_sadr', name: "AIWAN-E-SADR", side: 'pakistan', x: -7571, z: -5783, facesDeg: 238, plot: [-96, 96, -52, 52], topM: 61 },
+    { model: 'centaurus', name: "THE CENTAURUS", side: 'pakistan', x: -12055, z: -3099, facesDeg: 148, plot: [-92, 92, -42, 42], topM: 110 },
   ],
   lahore: [
     { model: 'badshahi_mosque', name: "BADSHAHI MOSQUE", side: 'pakistan', x: -27501, z: 1324, facesDeg: 79, plot: [-93, 93, -114, 85], topM: 64 },

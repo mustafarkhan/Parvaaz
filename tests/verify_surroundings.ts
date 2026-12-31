@@ -12,6 +12,8 @@ import { F22FlightModel } from '../src/physics/F22FlightModel';
 import { SEASONS, sunPosition, TIMES, weatherFor } from '../src/world/Conditions';
 import { prepareHeights, sampleHeights } from '../src/world/RealTerrain';
 import { THEATERS } from '../src/world/TheaterWorld';
+import { MONUMENTS } from '../src/data/monuments';
+import { decodePlan, PLANNED } from '../src/world/CityPlan';
 import { decodeTowns, roadGrid } from '../src/world/Towns';
 import { ROAD_CELLS } from '../src/world/RoadShader';
 
@@ -90,7 +92,7 @@ for (const [id] of LANDS) {
   let bad = 0;
   for (let i = 0; i < map.count; i++) {
     const [x, z, w, l, , storeys] = map.houses.subarray(i * 6, i * 6 + 6);
-    if (Math.abs(x) > 32000 || Math.abs(z) > 32000 || w < 1.5 || l < w - 1 || storeys < 1 || storeys > 15) bad++;
+    if (Math.abs(x) > 32000 || Math.abs(z) > 32000 || w < 1.5 || l < w - 1 || storeys < 1 || storeys > (PLANNED.includes(id) ? 60 : 15)) bad++;
   }
   check(map.count > 13000 && bad === 0, `${id}: every building lies on the map with a sensible size`, map.count);
   const grid = roadGrid(map);
@@ -110,6 +112,28 @@ for (const [id] of LANDS) {
     if (grid[i + 2] && Math.abs((x - mx) * -Math.sin(a) + (z - mz) * Math.cos(a) - (grid[i + 1] / 255 - 0.5) * 96) < halfM + 4) near++;
   }
   check(near / asked > 0.85, `${id}: roads are drawn where they really run`, `${((near / asked) * 100).toFixed(0)} % of ${asked}`);
+}
+
+console.log('City plans');
+for (const id of PLANNED) {
+  const file = gunzipSync(readFileSync(`public/towns/${id}.plan`));
+  const plan = decodePlan(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
+  const half = plan.spanM / 2;
+  check(Math.max(Math.abs(plan.x), Math.abs(plan.z)) + half <= 32000, `${id}: the plan lies on the map`, `${plan.spanM / 1000} km across, ${plan.texels} texels`);
+  const at = (x: number, z: number) => plan.data[Math.floor(((z - plan.z) / plan.spanM + 0.5) * plan.texels) * plan.texels + Math.floor(((x - plan.x) / plan.spanM + 0.5) * plan.texels)];
+  const raw = readFileSync(`public/towns/${id}.bin`);
+  const { houses, count } = decodeTowns(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer);
+  let inside = 0;
+  let roofed = 0;
+  for (let i = 0; i < count; i++) {
+    const [x, z, w] = houses.subarray(i * 6, i * 6 + 3);
+    if (w < 8 || Math.max(Math.abs(x - plan.x), Math.abs(z - plan.z)) > half - 10) continue;
+    inside++;
+    if (((at(x, z) >> 8) & 15) > 5) roofed++;
+  }
+  check(inside > 50000 && roofed / inside > 0.9, `${id}: houses stand where the plan shows a roof`, `${((roofed / inside) * 100).toFixed(1)} % of ${inside}`);
+  const sights = (MONUMENTS[id] ?? []).filter((m) => Math.max(Math.abs(m.x - plan.x), Math.abs(m.z - plan.z)) < half);
+  check(sights.length > 3 && sights.every((m) => (at(m.x, m.z) & 15) !== 15), `${id}: its sights are in the plan, none in the water`, sights.map((m) => m.name).join(', '));
 }
 {
   let threw = false;

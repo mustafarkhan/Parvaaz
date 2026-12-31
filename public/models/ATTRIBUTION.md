@@ -429,6 +429,14 @@ each outline is reduced to a box with a heading and a number of storeys.
 
 The India v Pakistan fronts come from the [Overture Maps Foundation](https://overturemaps.org), release 2026-12-16.0, under the same
 licence. Its buildings combine OpenStreetMap with outlines by Google and Microsoft. Packed by `tools/bake/bake_towns_overture.py`.
+
+Islamabad and Rawalpindi have a ground plan of their own, `public/towns/islamabad.plan`, with every mapped street, building, stream and
+park, packed by `tools/bake/bake_city_plan.py` (buildings and lanes on military ground are left out). Besides Overture Maps it uses:
+
+- Heights of buildings: [Open Buildings 2.5D Temporal](https://sites.research.google/gr/open-buildings/temporal/), Google, 2023, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- Trees: [Global Canopy Height](https://registry.opendata.aws/dataforgood-fb-forests/), Meta and World Resources Institute, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- Lawns: the ESA WorldCover photo named above
+
 Town names in `src/data/warTowns.ts` come from the same release and are made by `tools/bake/bake_place_names.py`. The border and the Line of Control on each front, in `src/data/frontLine.ts`, are made from it
 by `tools/bake/bake_front_line.py`. They show who runs a place today and take no position on any claim. Airport codes: [OurAirports](https://ourairports.com/data/), public domain.
 
@@ -453,7 +461,7 @@ The second word in an aircraft's file name tells the game that it flies. `ababee
 
 ## Monuments
 
-The 34 models in `public/models/monuments/` are our own work too, made by `tools/models/monuments.py` after public photographs and published dimensions, and simplified. Their places and directions come from the Overture Maps release named below (OpenStreetMap contributors, ODbL) and are written to `src/data/monuments.ts` by `tools/bake/bake_monuments.py`.
+The 36 models in `public/models/monuments/` are our own work too, made by `tools/models/monuments.py` after public photographs (Wikimedia Commons, looked at and not copied), mapped outlines and published dimensions, and simplified. Their places and directions come from the Overture Maps release named below (OpenStreetMap contributors, ODbL) and are written to `src/data/monuments.ts` by `tools/bake/bake_monuments.py`.
 
 ## Units
 

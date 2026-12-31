@@ -10,8 +10,10 @@ from south_asia_theatres import THEATRES
 # model: (theatre, name on the map, who runs the place, latitude, longitude, the way its front looks)
 PLACES = {
     'faisal_mosque': ('islamabad', 'FAISAL MOSQUE', 'pakistan', 33.72975, 73.0374, 75),
-    'pakistan_monument': ('islamabad', 'PAKISTAN MONUMENT', 'pakistan', 33.69321, 73.06857, 130),
-    'parliament_islamabad': ('islamabad', 'PARLIAMENT HOUSE', 'pakistan', 33.73015, 73.09697, 247),
+    'pakistan_monument': ('islamabad', 'PAKISTAN MONUMENT', 'pakistan', 33.69338, 73.06835, 130),
+    'parliament_islamabad': ('islamabad', 'PARLIAMENT HOUSE', 'pakistan', 33.73015, 73.09697, 238),
+    'supreme_court_islamabad': ('islamabad', 'SUPREME COURT', 'pakistan', 33.72782, 73.09845, 238),
+    'aiwan_e_sadr': ('islamabad', 'AIWAN-E-SADR', 'pakistan', 33.73204, 73.09827, 238),
     'centaurus': ('islamabad', 'THE CENTAURUS', 'pakistan', 33.70789, 73.04987, 148),
     'badshahi_mosque': ('lahore', 'BADSHAHI MOSQUE', 'pakistan', 31.58809, 74.30995, 79),
     'minar_e_pakistan': ('lahore', 'MINAR-E-PAKISTAN', 'pakistan', 31.5925, 74.3095, 170),
