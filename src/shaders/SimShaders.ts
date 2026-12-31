@@ -431,8 +431,9 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
         /**
          * How bright a dense quarter is where this line of sight meets it: 1 is a roof in the sun. Houses of 5 to 13 m fill
          * squares of 15 m. The line comes down over them towards 'p', 'fall' metres for each metre.
+         * Edges run over the width of a pixel, and roofs thinner than one take on the tone of the walls, or they would shimmer.
          */
-        vec3 farHouses(vec2 p, vec2 along, float fall) {
+        vec3 farHouses(vec2 p, vec2 along, float fall, float pixelM) {
           const mat2 turn = mat2(0.94, 0.342, -0.342, 0.94);
           vec2 d = turn * normalize(along), to = turn * p / 15.0, sun = turn * normalize(uSunDir).xz;
           d += vec2(lessThan(abs(d), vec2(1e-3))) * 2e-3;
@@ -440,13 +441,16 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           vec2 at = to - d * left, id = floor(at), way = sign(d), each = abs(1.0 / d);
           vec2 next = mix((at - id) * each, (id + 1.0 - at) * each, step(0.0, d));
           vec2 face = vec2(0.0);
+          float roofSeen = clamp(15.0 * fall / pixelM, 0.0, 1.0);
           for (int i = 0; i < 20; i++) {
             vec2 h = crownHash(id);
             // Some squares are yards and lanes.
             float top = h.x < 0.2 ? 0.0 : 5.0 + 8.0 * h.y * h.y, leave = min(next.x, next.y);
             float shade = 0.78 + 0.4 * fract(h.x * 7.3);
-            if (last > 0.0 && (left - last) * 15.0 * fall < top) return vec3(1.08, 1.0, 0.86) * shade * (0.42 + 0.75 * max(0.0, dot(face, sun)));
-            if ((left - min(leave, left)) * 15.0 * fall < top) return vec3(shade);
+            vec3 roof = shade * mix(vec3(0.74, 0.72, 0.69), vec3(1.0), roofSeen);
+            float under = top - (left - last) * 15.0 * fall;
+            if (last > 0.0 && under > 0.0) return mix(roof, vec3(1.08, 1.0, 0.86) * shade * (0.42 + 0.75 * max(0.0, dot(face, sun))), min(1.0, under / pixelM));
+            if ((left - min(leave, left)) * 15.0 * fall < top) return roof;
             if (leave >= left) break;
             last = leave;
             if (next.x < next.y) { id.x += way.x; next.x += each.x; face = vec2(-way.x, 0.0); }
@@ -897,7 +901,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
             if (flatHere * roofs * open > 0.02) {
               float drawn = 1.0 - smoothstep(3.0, 9.0, across);
               farTone = vec3(0.74, 0.72, 0.69);
-              if (drawn > 0.0) farTone = mix(farTone, farHouses(tXZ, tXZ - cameraPosition.xz, low), drawn);
+              if (drawn > 0.0) farTone = mix(farTone, farHouses(tXZ, tXZ - cameraPosition.xz, low, across), drawn);
               farTone = mix(vec3(1.0), farTone, flatHere);
             }
             land = mix(land, mix(vec3(0.178, 0.166, 0.15), vec3(0.17, 0.11, 0.085), step(0.88, each)) * (0.46 + 0.6 * each + 0.48 * block) * clamp(0.55 + light * 2.6, 0.7, 1.3) * farTone, roofs * open);
