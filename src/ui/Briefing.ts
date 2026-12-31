@@ -100,7 +100,7 @@ export function showBriefing(m: MissionScenario, layout: BattleLayout, combat: T
   const km = Math.round(layout.distanceM / 1000);
   // Both sides fly at each other at about 250 m/s.
   const min = Math.round((layout.distanceM / 500 / 60) * 2) / 2;
-  el('brief-route').textContent = `${layout.carrier ? 'Carrier' : Math.hypot(layout.home.x - layout.homeBase.x, layout.home.z - layout.homeBase.z) > 5000 ? 'Your fleet' : layout.homeName} to ${layout.enemyName}: ${km} km. First contact in about ${min} minutes.`;
+  el('brief-route').textContent = `${layout.carrier ? 'Carrier' : layout.homeAfar ? `From ${layout.homeName}, beyond the map,` : Math.hypot(layout.home.x - layout.homeBase.x, layout.home.z - layout.homeBase.z) > 5000 ? 'Your fleet' : layout.homeName} to ${layout.enemyName}: ${km} km. First contact in about ${min} minutes.`;
   const strikes = STRIKE_IDS.filter((k) => combat.strikes.stock[k] > 0).map((k) => {
     const row = document.createElement('span');
     row.className = STRIKES[k].nuclear ? 'strike-chip nuclear' : 'strike-chip';

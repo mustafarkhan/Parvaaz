@@ -453,6 +453,8 @@ export interface MissionBriefing {
 }
 
 export interface MissionScenario {
+  /** What differs when that country flies it. A capital is only ever attacked by the other side. */
+  forSide?: Partial<Record<WarSide, Partial<Omit<MissionScenario, 'id' | 'forSide'>>>>;
   id: string;
   title: string;
   tag: string;

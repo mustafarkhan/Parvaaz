@@ -1304,7 +1304,10 @@ export class TheaterWorld {
       uClearBase.value[i].set(s?.x ?? 0, s?.z ?? 0, s ? 140 : -100, s ? 140 : -100);
       uClearDir.value[i].set(1, 0);
     }
-    this.landmarksGroup.add(this.createAirBase(homeBase, homeName, true, 0), this.createAirBase(enemyBase, enemyName, false, 1));
+    for (const [slot, base, name, afar] of [[0, homeBase, homeName, this.layout.homeAfar], [1, enemyBase, enemyName, this.layout.enemyAfar]] as const) {
+      if (afar) uClearBase.value[slot].set(0, 0, -100, -100);
+      else this.landmarksGroup.add(this.createAirBase(base, name, slot === 0, slot));
+    }
   }
 
   /** An oil rig and two merchant ships on the open sea around the fleet, well clear of land. */

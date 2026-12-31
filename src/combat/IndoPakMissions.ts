@@ -937,6 +937,24 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
       threats: 'Their ships fire at yours until the last of them is gone.',
       support: 'Four salvos of anti-ship missiles, three of torpedoes and three of submarine cruise missiles.',
     },
+    forSide: {
+      pakistan: {
+        goal: {
+          text: 'Sink the warships off the harbour',
+          targets: ['ship'],
+          stages: [
+            { text: 'Find and sink the submarine', targets: ['submarine'], initialHostileFighters: 1, forces: { attackSubs: 1, underwaterDrones: 1 } },
+            { text: 'Sink the second wave of missile boats', targets: ['missile_boat'], initialHostileFighters: 1, forces: { missileBoats: 3 } },
+          ],
+        },
+        briefing: {
+          situation: 'No moon, no lights, and an enemy fleet off your harbour that shows only on radar.',
+          steps: ['Order anti-ship missiles and torpedoes on the warships', 'Drop sonobuoys [6] and listen for the submarine, then use a torpedo [7]', 'Sink the missile boats that follow, before they come within range of the port'],
+          threats: 'Their ships fire at yours until the last of them is gone.',
+          support: 'Four salvos of anti-ship missiles, three of torpedoes and three of submarine cruise missiles.',
+        },
+      },
+    },
   },
   {
     id: 'ip_margalla',
@@ -948,7 +966,7 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     time: 'day',
     title: 'MARGALLA // THE SKY OVER ISLAMABAD',
     tag: 'AIR // CAPITAL AIR DEFENCE',
-    description: 'The batteries on the hills round Islamabad guard the most important air base in the country. One side has to open them, the other has to hold.',
+    description: 'The batteries round Islamabad guard the most important air base in the country. You come over the hills from the east to open the way.',
     initialHostileFighters: 3,
     initialDrones: 0,
     hasIadsC2: false,
@@ -961,7 +979,6 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     goal: {
       text: 'Win the sky over the hills',
       targets: ['fighter'],
-      protect: 'friendly_sam',
       stages: [
         { text: 'Destroy the command radar and the jammer', targets: ['c2_radar', 'ew_jammer'], hasIadsC2: true, hasEwJammer: true, initialSamSites: 2, initialHostileFighters: 1 },
         { text: 'Destroy the missile batteries', targets: ['sam'], initialHostileFighters: 1 },
@@ -970,8 +987,21 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     briefing: {
       situation: 'Only military targets count here: radars, batteries and jets. The city itself is not one, and both sides know the world is watching.',
       steps: ['Use the hills. Radar does not see behind them', 'Shoot down the fighters, and keep interceptors for the cruise missiles', 'Let the cyber cell cut the command network, then go for the radar and the jammer', 'Finish the batteries one by one'],
-      threats: 'If the battery you protect is lost, the mission is lost.',
+      threats: 'You are far from home. Rearm at the point where you came onto the map.',
       support: 'Four salvos of interceptors, three of cruise missiles and one ballistic missile.',
+    },
+    forSide: {
+      pakistan: {
+        theater: 'delhi',
+        title: 'YAMUNA // THE SKY OVER DELHI',
+        description: 'The batteries round Delhi guard the most important air base in the country. You come over the plain from the west to open the way.',
+        briefing: {
+          situation: 'Only military targets count here: radars, batteries and jets. The city itself is not one, and both sides know the world is watching.',
+          steps: ['Stay low over the plain. Radar sees less down there', 'Shoot down the fighters, and keep interceptors for the cruise missiles', 'Let the cyber cell cut the command network, then go for the radar and the jammer', 'Finish the batteries one by one'],
+          threats: 'You are far from home. Rearm at the point where you came onto the map.',
+          support: 'Four salvos of interceptors, three of cruise missiles and one ballistic missile.',
+        },
+      },
     },
   },
   {
@@ -979,11 +1009,11 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     war: 'indopak',
     campaign: 'capitals',
     domain: 'army',
-    theater: 'islamabad',
+    theater: 'jhelum',
     season: 'autumn',
     time: 'golden',
     frontKm: 24,
-    title: 'HIDDEN LAUNCHERS // HILLS OF THE POTOHAR',
+    title: 'HIDDEN LAUNCHERS // HILLS ALONG THE JHELUM',
     tag: 'ARMY // ROCKET FORCES',
     description: 'Mobile missile launchers hide in the folds of the hills, fire, and move on. Find them between two salvos.',
     initialHostileFighters: 2,
@@ -1026,6 +1056,7 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     initialHostileFighters: 2,
     initialDrones: 0,
     hasIadsC2: false,
+    hostileAwacs: true,
     friendlyCapCount: 1,
     respawnWaves: false,
     raiderDrones: 8,
@@ -1033,7 +1064,7 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     strikes: { longsam: 8, cruise: 2, ballistic: 2 },
     enemyStrikes: [
       { kind: 'cruise', atSec: 70, everySec: 90, count: 4, stage: 1 },
-      { kind: 'ballistic', atSec: 45, everySec: 80, count: 4, stage: 2, stop: 'ballistic' },
+      { kind: 'ballistic', atSec: 45, everySec: 80, count: 4, stage: 2 },
     ],
     goal: {
       text: 'Stop the drones',
@@ -1041,14 +1072,27 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
       protect: 'friendly_sam',
       stages: [
         { text: 'Shoot down the fighters behind them', targets: ['fighter'], initialHostileFighters: 2 },
-        { text: 'Destroy the launchers that fire on you', targets: ['ballistic'], initialHostileFighters: 1, forces: { ballisticLaunchers: 3, flakGuns: 1 } },
+        { text: 'Shoot down the radar plane that guides them', targets: ['awacs'], initialHostileFighters: 1 },
       ],
     },
     briefing: {
       situation: 'Fog over the Yamuna, and the radar screens are full. The slow ones are drones, meant to use up your missiles before the fast ones come.',
-      steps: ['Shoot the drones with the gun and short-range missiles', 'Keep the long-range interceptors for the missiles behind them: [8] to choose, [0] to fire', 'Fly out to the launchers and end it there'],
+      steps: ['Shoot the drones with the gun and short-range missiles', 'Keep the long-range interceptors for the missiles behind them: [8] to choose, [0] to fire', 'Shoot down the radar plane that finds their targets'],
       threats: 'If the battery you protect is lost, the mission is lost.',
       support: 'Eight salvos of long-range interceptors, and the batteries round your base.',
+    },
+    forSide: {
+      pakistan: {
+        theater: 'islamabad',
+        title: 'SHIELD OF ISLAMABAD // CAPITAL AIR DEFENCE',
+        description: 'Drones first, cruise missiles next, and ballistic missiles last. Every layer of the shield under the Margalla hills is needed this morning.',
+        briefing: {
+          situation: 'Fog over Rawal Lake, and the radar screens are full. The slow ones are drones, meant to use up your missiles before the fast ones come.',
+          steps: ['Shoot the drones with the gun and short-range missiles', 'Keep the long-range interceptors for the missiles behind them: [8] to choose, [0] to fire', 'Shoot down the radar plane that finds their targets'],
+          threats: 'If the battery you protect is lost, the mission is lost.',
+          support: 'Eight salvos of long-range interceptors, and the batteries round your base.',
+        },
+      },
     },
   },
   {
@@ -1056,7 +1100,8 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     war: 'indopak',
     campaign: 'capitals',
     domain: 'cyber',
-    theater: 'delhi',
+    theater: 'islamabad',
+    forSide: { pakistan: { theater: 'delhi' } },
     season: 'summer',
     time: 'night',
     title: 'BLACKOUT // THE COMMAND NETWORK',
@@ -1091,7 +1136,8 @@ export const INDO_PAK_MISSIONS: MissionScenario[] = [
     war: 'indopak',
     campaign: 'capitals',
     domain: 'space',
-    theater: 'delhi',
+    theater: 'islamabad',
+    forSide: { pakistan: { theater: 'delhi' } },
     season: 'autumn',
     time: 'dusk',
     title: 'OVERHEAD // THE LAST LOOK',

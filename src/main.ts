@@ -446,6 +446,7 @@ class AlpineRaptorEngine {
   }
 
   private pickMission(id: string): void {
+    if (isWarSide(this.combat.side)) this.war.deployAll(this.combat.side);
     const m = MISSION_SCENARIOS.find((s) => s.id === id);
     const here = this.world.currentTheater.id;
     const fits = isWarTheater(here) === isWarSide(this.combat.side);
@@ -464,7 +465,7 @@ class AlpineRaptorEngine {
     this.sortieSeq++;
     this.ready = false;
     const country = isWarSide(this.combat.side) ? this.combat.side : null;
-    if (country) this.war.deploy(country, scenarioId);
+    if (country) this.war.deployAll(country);
     const scenario = MISSION_SCENARIOS.find((m) => m.id === scenarioId);
     if (scenario?.theater) theaterId = scenario.theater;
     // Everything stands on the ground, so without it there is nothing to set up yet.
@@ -513,6 +514,7 @@ class AlpineRaptorEngine {
       cfg.waterLevelM,
       this.world.layout
     );
+    this.combat.war.keepToOwnSide(this.world.sampleHeight, cfg.waterLevelM);
     if (country) openBattle(this.combat, this.war, country);
     this.cyber.reset(country ? this.war.cyberBonus(country) : 0);
     this.parkIfWanted();

@@ -34,7 +34,7 @@ export class TheatreMap {
 
   /** Shows both sides' bases with a margin around them. */
   public fit(layout: BattleLayout, x: number, y: number, w: number, h: number): MapView {
-    const pts = [layout.home, layout.homeBase, layout.enemyBase, ...layout.sites];
+    const pts = [layout.home, ...(layout.homeAfar ? [] : [layout.homeBase]), layout.enemyFrom, ...layout.sites];
     const xs = pts.map((p) => p.x);
     const zs = pts.map((p) => p.z);
     const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
@@ -179,7 +179,7 @@ export class TheatreMap {
       ctx.lineWidth = 1;
     }
     const home = at(layout.home);
-    const foe = at(layout.enemyBase);
+    const foe = at(layout.enemyFrom);
     // The line between the two sides carries the distance.
     ctx.setLineDash([7, 6]);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
@@ -236,8 +236,27 @@ export class TheatreMap {
       taken.push([p.x - 11, p.y - 11, 22, 22]);
       label(name, p.x + 3, p.y, col, 700, size + 1, true);
     };
-    base(layout.homeBase, layout.homeName, FRIEND);
-    base(layout.enemyBase, layout.enemyName, FOE);
+    /** A country beyond the edge of the map: an arrow towards it, at the place where it comes in. */
+    const beyond = (from: { x: number; z: number }, to: { x: number; z: number }, name: string, col: string): void => {
+      const p = at(from);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(Math.atan2(to.z - from.z, to.x - from.x));
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(11, 0);
+      ctx.lineTo(-6, 8);
+      ctx.lineTo(-2, 0);
+      ctx.lineTo(-6, -8);
+      ctx.fill();
+      ctx.restore();
+      taken.push([p.x - 11, p.y - 11, 22, 22]);
+      label(name, p.x + 3, p.y, col, 700, size + 1, true);
+    };
+    if (!layout.homeAfar) base(layout.homeBase, layout.homeName, FRIEND);
+    else if (!layout.carrier) beyond(layout.home, layout.homeBase, layout.homeName, FRIEND);
+    if (layout.enemyAfar) beyond(layout.enemyFrom, layout.enemyBase, layout.enemyName, FOE);
+    else base(layout.enemyBase, layout.enemyName, FOE);
     if (layout.carrier) {
       const p = at(layout.carrier);
       ctx.fillStyle = FRIEND;
@@ -252,7 +271,7 @@ export class TheatreMap {
       label('CARRIER', p.x + 4, p.y, FRIEND, 700, size + 1, true);
     }
     const mid = { x: (home.x + foe.x) / 2, y: (home.y + foe.y) / 2 };
-    label(`${Math.round(Math.hypot(layout.home.x - layout.enemyBase.x, layout.home.z - layout.enemyBase.z) / 1000)} KM`, mid.x, mid.y, '#ffffff', 700, size + 2);
+    label(`${Math.round(layout.distanceM / 1000)} KM`, mid.x, mid.y, '#ffffff', 700, size + 2);
 
     const target = combat.strikes.target;
     for (const s of layout.sites) {

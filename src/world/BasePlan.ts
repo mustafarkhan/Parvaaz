@@ -59,7 +59,7 @@ export function onBase(base: { x: number; z: number; headingDeg: number }, x: nu
 export function enemyStructures(layout: BattleLayout): PlacedStructure[] {
   const b = layout.enemyBase;
   const placed: PlacedStructure[] = [];
-  for (const p of BASE_PLAN) {
+  for (const p of layout.enemyAfar ? [] : BASE_PLAN) {
     const type = TARGETS[p.type];
     if (type) placed.push({ type, model: p.type, ...onBase(b, p.x, p.z), y: b.groundM, headingDeg: b.headingDeg + p.turnDeg });
   }
