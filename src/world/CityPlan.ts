@@ -14,7 +14,10 @@ export interface CityPlan {
 }
 
 /** The maps whose city has a plan of its own. */
-export const PLANNED: TheaterId[] = ['islamabad', 'lahore', 'delhi'];
+export const PLANNED: TheaterId[] = ['islamabad', 'lahore', 'delhi', 'mumbai', 'karachi', 'sialkot', 'kashmir'];
+
+/** A second city on the same map, by the name of its plan. */
+export const SECOND_CITY: Partial<Record<TheaterId, string>> = { sialkot: 'jammu', lahore: 'amritsar' };
 
 export function decodePlan(raw: ArrayBuffer): CityPlan {
   const [x, z, spanM, texels] = new Int32Array(raw, 0, 4);
@@ -22,10 +25,16 @@ export function decodePlan(raw: ArrayBuffer): CityPlan {
   return { x, z, spanM, texels, data: new Uint16Array(raw, 16) };
 }
 
-export async function loadPlan(id: TheaterId): Promise<CityPlan | undefined> {
-  if (!PLANNED.includes(id)) return undefined;
-  const res = await fetch(`/towns/${id}.plan`);
-  if (!res.ok || !res.body) throw new Error(`/towns/${id}.plan: HTTP ${res.status}`);
+/** The plans of the cities on this map, the greatest first. */
+export async function loadPlans(id: TheaterId): Promise<CityPlan[]> {
+  if (!PLANNED.includes(id)) return [];
+  const second = SECOND_CITY[id];
+  return Promise.all([id, ...(second ? [second] : [])].map(loadPlan));
+}
+
+async function loadPlan(name: string): Promise<CityPlan> {
+  const res = await fetch(`/towns/${name}.plan`);
+  if (!res.ok || !res.body) throw new Error(`/towns/${name}.plan: HTTP ${res.status}`);
   return decodePlan(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 }
 
@@ -79,21 +88,49 @@ export class TreeCells {
 /** Those of the city that is shown. */
 export const planTrees = { value: null as TreeCells | null };
 
-export function showPlan(plan: CityPlan | undefined): void {
-  const { tPlan, uPlan } = planUniforms;
-  tPlan.value?.dispose();
-  tPlan.value = null;
-  uPlan.value.set(plan?.x ?? 0, plan?.z ?? 0, plan?.spanM ?? 0);
-  planTrees.value = plan ? new TreeCells(plan) : null;
-  if (!plan) return;
-  // 4 bits a value: a quarter of what the photo of the land takes on the graphics card
-  const t = new THREE.DataTexture(plan.data, plan.texels, plan.texels, THREE.RGBAFormat, THREE.UnsignedShort4444Type);
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.magFilter = THREE.LinearFilter;
-  t.generateMipmaps = true;
-  t.anisotropy = 4;
-  t.needsUpdate = true;
-  tPlan.value = t;
+interface ShownPlan {
+  plan: CityPlan;
+  picture: THREE.DataTexture;
+  trees: TreeCells;
+  sent: boolean;
+}
+let shown: ShownPlan[] = [];
+let current: ShownPlan | undefined;
+
+function use(next: ShownPlan | undefined): void {
+  current = next;
+  planUniforms.tPlan.value = next?.picture ?? null;
+  planUniforms.uPlan.value.set(next?.plan.x ?? 0, next?.plan.z ?? 0, next?.plan.spanM ?? 0);
+  planTrees.value = next?.trees ?? null;
+}
+
+/** Makes these the plans of the map. */
+export function showPlans(plans: CityPlan[]): void {
+  for (const s of shown) s.picture.dispose();
+  shown = plans.map((plan) => {
+    // 4 bits a value: a quarter of what the photo of the land takes on the graphics card
+    const t = new THREE.DataTexture(plan.data, plan.texels, plan.texels, THREE.RGBAFormat, THREE.UnsignedShort4444Type);
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = 4;
+    t.needsUpdate = true;
+    return { plan, picture: t, trees: new TreeCells(plan), sent: false };
+  });
+  use(shown[0]);
+}
+
+/** Two cities of one map lie far apart. The ground, the trees and the houses use the plan of the nearer one. */
+export function followPlans(x: number, z: number, renderer: THREE.WebGLRenderer | null): void {
+  if (shown.length < 2) return;
+  // Both pictures go to the graphics card at the start, or the flight would halt for a moment half way.
+  if (renderer) for (const s of shown) if (!s.sent) {
+    renderer.initTexture(s.picture);
+    s.sent = true;
+  }
+  const away = (s: ShownPlan): number => Math.hypot(s.plan.x - x, s.plan.z - z);
+  const nearest = shown.reduce((a, b) => (away(b) < away(a) ? b : a));
+  if (nearest !== current && (!current || away(nearest) < away(current) - 1000)) use(nearest);
 }
 
 /** cityShare: 1 inside the plan, falling to 0 at its edge. */

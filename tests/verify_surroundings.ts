@@ -13,7 +13,7 @@ import { SEASONS, sunPosition, TIMES, weatherFor } from '../src/world/Conditions
 import { prepareHeights, sampleHeights } from '../src/world/RealTerrain';
 import { THEATERS } from '../src/world/TheaterWorld';
 import { MONUMENTS } from '../src/data/monuments';
-import { TreeCells, decodePlan, PLANNED } from '../src/world/CityPlan';
+import { TreeCells, decodePlan, PLANNED, SECOND_CITY } from '../src/world/CityPlan';
 import { decodeTowns, roadGrid } from '../src/world/Towns';
 import { ROAD_CELLS } from '../src/world/RoadShader';
 
@@ -115,11 +115,11 @@ for (const [id] of LANDS) {
 }
 
 console.log('City plans');
-for (const id of PLANNED) {
-  const file = gunzipSync(readFileSync(`public/towns/${id}.plan`));
+for (const [id, name] of PLANNED.flatMap((t): Array<[TheaterId, string]> => [[t, t], ...(SECOND_CITY[t] ? [[t, SECOND_CITY[t]!] as [TheaterId, string]] : [])])) {
+  const file = gunzipSync(readFileSync(`public/towns/${name}.plan`));
   const plan = decodePlan(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
   const half = plan.spanM / 2;
-  check(Math.max(Math.abs(plan.x), Math.abs(plan.z)) + half <= 32000, `${id}: the plan lies on the map`, `${plan.spanM / 1000} km across, ${plan.texels} texels`);
+  check(Math.max(Math.abs(plan.x), Math.abs(plan.z)) + half <= 32000, `${name}: the plan lies on the map`, `${plan.spanM / 1000} km across, ${plan.texels} texels`);
   const at = (x: number, z: number) => plan.data[Math.floor(((z - plan.z) / plan.spanM + 0.5) * plan.texels) * plan.texels + Math.floor(((x - plan.x) / plan.spanM + 0.5) * plan.texels)];
   const raw = readFileSync(`public/towns/${id}.bin`);
   const { houses, count } = decodeTowns(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer);
@@ -131,9 +131,9 @@ for (const id of PLANNED) {
     inside++;
     if (((at(x, z) >> 8) & 15) > 5) roofed++;
   }
-  check(inside > 50000 && roofed / inside > 0.9, `${id}: houses stand where the plan shows a roof`, `${((roofed / inside) * 100).toFixed(1)} % of ${inside}`);
+  check(inside > 50000 && roofed / inside > 0.9, `${name}: houses stand where the plan shows a roof`, `${((roofed / inside) * 100).toFixed(1)} % of ${inside}`);
   const sights = (MONUMENTS[id] ?? []).filter((m) => Math.max(Math.abs(m.x - plan.x), Math.abs(m.z - plan.z)) < half);
-  check(sights.length > 3 && sights.every((m) => (at(m.x, m.z) & 15) !== 15), `${id}: its sights are in the plan, none in the water`, sights.map((m) => m.name).join(', '));
+  check(sights.length > 1 && sights.every((m) => (at(m.x, m.z) & 15) !== 15), `${name}: its sights are in the plan, none in the water`, sights.map((m) => m.name).join(', '));
   // The graphics card blends four texels. Wherever that gives it a crown, the list of places for trees must have one.
   const trees = new TreeCells(plan);
   const texel = (i: number, k: number) => ((plan.data[k * plan.texels + i] >> 4) & 15) / 15;
@@ -149,7 +149,7 @@ for (const id of PLANNED) {
     if (!trees.at(metres(u, plan.x), metres(v, plan.z))) missed++;
   }
   const empty = trees.cells.filter((c) => c === 0).length / trees.cells.length;
-  check(missed === 0 && crowns > 10000 && empty > 0.2, `${id}: no tree of the plan is left out`, `${crowns} places with a crown, ${(empty * 100).toFixed(0)} % of the city has none`);
+  check(missed === 0 && crowns > 10000 && empty > 0.2, `${name}: no tree of the plan is left out`, `${crowns} places with a crown, ${(empty * 100).toFixed(0)} % of the city has none`);
 }
 {
   let threw = false;

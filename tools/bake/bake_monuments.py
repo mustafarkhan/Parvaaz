@@ -21,16 +21,34 @@ PLACES = {
     'jahangir_tomb': ('lahore', "JAHANGIR'S TOMB", 'pakistan', 31.62258, 74.30315, 270),
     'lahore_fort': ('lahore', 'LAHORE FORT', 'pakistan', 31.58853, 74.31262, 259),
     'wagah_gate': ('lahore', 'WAGAH-ATTARI GATE', 'both', 31.60463, 74.57309, 83),
-    'golden_temple': ('lahore', 'GOLDEN TEMPLE', 'india', 31.61997, 74.87654, 306),
-    'mazar_e_quaid': ('karachi', 'MAZAR-E-QUAID', 'pakistan', 24.87536, 67.04077, 172),
-    'habib_bank_plaza': ('karachi', 'HABIB BANK PLAZA', 'pakistan', 24.84972, 67.00556, 160),
+    'golden_temple': ('lahore', 'GOLDEN TEMPLE', 'india', 31.619967, 74.876541, 302.5),
+    'durgiana_temple': ('lahore', 'DURGIANA TEMPLE', 'india', 31.62722, 74.867418, 315),
+    'khalsa_college': ('lahore', 'KHALSA COLLEGE', 'india', 31.633879, 74.835608, 181),
+    'jallianwala_bagh': ('lahore', 'JALLIANWALA BAGH', 'india', 31.620552, 74.880317, 0),
+    'mazar_e_quaid': ('karachi', 'MAZAR-E-QUAID', 'pakistan', 24.87536, 67.04077, 262),
+    'habib_bank_plaza': ('karachi', 'HABIB BANK PLAZA', 'pakistan', 24.84989, 67.0055, 354),
     'teen_talwar': ('karachi', 'TEEN TALWAR', 'pakistan', 24.83383, 67.0337, 160),
+    'mohatta_palace': ('karachi', 'MOHATTA PALACE', 'pakistan', 24.81427, 67.03266, 72),
+    'frere_hall': ('karachi', 'FRERE HALL', 'pakistan', 24.84748, 67.03291, 153),
+    'empress_market': ('karachi', 'EMPRESS MARKET', 'pakistan', 24.86253, 67.02951, 152),
+    'masjid_e_tooba': ('karachi', 'MASJID-E-TOOBA', 'pakistan', 24.84329, 67.05414, 258),
+    'kmc_building': ('karachi', 'KARACHI MUNICIPAL BUILDING', 'pakistan', 24.85555, 67.00762, 151),
+    'port_trust_karachi': ('karachi', 'KARACHI PORT TRUST', 'pakistan', 24.84733, 66.9931, 105),
+    'st_patricks_cathedral': ('karachi', "ST PATRICK'S CATHEDRAL", 'pakistan', 24.86189, 67.03502, 245),
+    'bahria_icon': ('karachi', 'BAHRIA ICON TOWER', 'pakistan', 24.81163, 67.02866, 46),
     'clock_tower_sialkot': ('sialkot', 'CLOCK TOWER, SIALKOT', 'pakistan', 32.516128, 74.556312, 0),
+    'sialkot_cathedral': ('sialkot', 'HOLY TRINITY CATHEDRAL', 'pakistan', 32.520181, 74.564274, 6),
+    'teja_singh_temple': ('sialkot', 'TEJA SINGH TEMPLE', 'pakistan', 32.490865, 74.545025, 180),
     'bahu_fort': ('sialkot', 'BAHU FORT', 'india', 32.72613, 74.88026, 288),
     'raghunath_temple': ('sialkot', 'RAGHUNATH TEMPLE', 'india', 32.73046, 74.86196, 205),
     'mangla_fort': ('jhelum', 'MANGLA FORT', 'pakistan', 33.1105, 73.64733, 180),
     'poonch_fort': ('poonch', 'POONCH FORT', 'india', 33.76759, 74.0905, 180),
     'clock_tower_srinagar': ('kashmir', 'LAL CHOWK, SRINAGAR', 'india', 34.07127, 74.81061, 62),
+    'hazratbal': ('kashmir', 'HAZRATBAL SHRINE', 'india', 34.128994, 74.842528, 73.4),
+    'shankaracharya': ('kashmir', 'SHANKARACHARYA TEMPLE', 'india', 34.078963, 74.843601, 90),
+    'jamia_masjid_srinagar': ('kashmir', 'JAMIA MASJID, SRINAGAR', 'india', 34.098454, 74.809661, 149.8),
+    'khanqah_e_moula': ('kashmir', 'KHANQAH-E-MOULA', 'india', 34.091291, 74.807852, 90),
+    'hari_parbat': ('kashmir', 'HARI PARBAT FORT', 'india', 34.105823, 74.816226, 0),
     'charar_e_sharif': ('kashmir', 'CHARAR-E-SHARIF', 'india', 33.86242, 74.76688, 75),
     'kargil_memorial': ('kargil', 'KARGIL WAR MEMORIAL', 'india', 34.43402, 75.80769, 0),
     'longewala_memorial': ('thar', 'LONGEWALA WAR MEMORIAL', 'india', 27.52339, 70.15608, 90),
@@ -50,16 +68,25 @@ PLACES = {
     'gateway_of_india': ('mumbai', 'GATEWAY OF INDIA', 'india', 18.92196, 72.83456, 142),
     'taj_hotel': ('mumbai', 'TAJ MAHAL PALACE', 'india', 18.92188, 72.83314, 114),
     'sea_link': ('mumbai', 'BANDRA-WORLI SEA LINK', 'india', 19.0364, 72.8172, 13.3),
-    'csmt': ('mumbai', 'CHHATRAPATI SHIVAJI TERMINUS', 'india', 18.93996, 72.83653, 264),
+    'csmt': ('mumbai', 'CHHATRAPATI SHIVAJI TERMINUS', 'india', 18.93992, 72.836, 264),
+    'bombay_high_court': ('mumbai', 'BOMBAY HIGH COURT', 'india', 18.93109, 72.83035, 278),
+    'rajabai_tower': ('mumbai', 'RAJABAI CLOCK TOWER', 'india', 18.9297, 72.8301, 278),
+    'haji_ali': ('mumbai', 'HAJI ALI DARGAH', 'india', 18.98274, 72.80889, 0),
+    'mumbai_city_hall': ('mumbai', 'MUMBAI CITY HALL', 'india', 18.94068, 72.83428, 148),
+    'prince_of_wales_museum': ('mumbai', 'CSMVS MUSEUM', 'india', 18.92689, 72.83265, 219),
+    'antilia': ('mumbai', 'ANTILIA', 'india', 18.96808, 72.80959, 298),
 }
 
 
-# Its straight part: houses keep clear of that, and not of the whole box around its bend.
-PLOTS = {'sea_link': [-28, 28, -300, 2250, 126]}
+# Its straight part: houses keep clear of that, and not of the whole box around its bend. Haji Ali without its causeway.
+PLOTS = {'sea_link': [-28, 28, -300, 2250, 126], 'haji_ali': [-38, 68, -60, 124, 32]}
 # Only this part is cleared of mapped houses: the rest of the fort stands among its own.
 BARE = {'lahore_fort': [-32, 32, -16, 26]}
 # Height of the quay above the sea, for those on the waterfront. The ground behind is cut down to it.
-QUAYS = {'gateway_of_india': 4.5, 'taj_hotel': 4.5}
+QUAYS = {'gateway_of_india': 4.5, 'taj_hotel': 4.5, 'haji_ali': 3.5}
+
+# On a hilltop that keeps its shape: the model has deep foundations and follows the slope by itself
+HILLTOPS = ('hari_parbat', 'shankaracharya')
 
 
 def bounds(name):
@@ -80,7 +107,7 @@ for model, (theatre, name, side, lat, lon, faces) in PLACES.items():
     la, lo, _ = THEATRES[theatre]
     x, z = (lon - lo) * 111320 * math.cos(math.radians(la)), (la - lat) * 111132
     x0, x1, z0, z1, top = bounds(model)
-    out.setdefault(theatre, []).append(f"    {{ model: '{model}', name: {json.dumps(name)}, side: '{side}', x: {x:.0f}, z: {z:.0f}, facesDeg: {faces}, plot: [{x0}, {x1}, {z0}, {z1}], topM: {top}{f', quayM: {QUAYS[model]}' if model in QUAYS else ''}{f', bare: {BARE[model]}' if model in BARE else ''} }},")
+    out.setdefault(theatre, []).append(f"    {{ model: '{model}', name: {json.dumps(name)}, side: '{side}', x: {x:.0f}, z: {z:.0f}, facesDeg: {faces}, plot: [{x0}, {x1}, {z0}, {z1}], topM: {top}{f', quayM: {QUAYS[model]}' if model in QUAYS else ''}{', hilltop: true' if model in HILLTOPS else ''}{f', bare: {BARE[model]}' if model in BARE else ''} }},")
 with open('src/data/monuments.ts', 'w') as g:
     g.write("""import type { TheaterId, WarSide } from '../types/sim';
 
@@ -102,6 +129,8 @@ export interface Monument {
   topM: number;
   /** On the waterfront: how high the quay is above the sea. */
   quayM?: number;
+  /** It stands on a hill that is not to be levelled. */
+  hilltop?: boolean;
   /** The part of the plot without mapped houses, if not all of it. */
   bare?: [number, number, number, number];
 }

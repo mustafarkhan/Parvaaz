@@ -367,6 +367,26 @@ def _paint_material(name, camo):
     return m
 
 
+def fill_gaps(im):
+    """The space between the pieces of a texture takes the colours around it. Left black, it runs into every edge from far away."""
+    import numpy as np
+    n = im.size[0]
+    px = np.empty(n * n * 4, np.float32)
+    im.pixels.foreach_get(px)
+    px = px.reshape(n, n, 4)
+    has = (px[..., :3].sum(-1) > 0).astype(np.float32)[..., None]
+    levels = [(px[..., :3] * has, has)]
+    while levels[-1][0].shape[0] > 1:
+        c, w = (a.reshape(a.shape[0] // 2, 2, a.shape[0] // 2, 2, -1).sum((1, 3)) for a in levels[-1])
+        k = np.maximum(w, 1e-6)
+        levels.append((c / k * (w > 0), (w > 0).astype(np.float32)))
+    out = levels[-1][0]
+    for c, w in levels[-2::-1]:
+        out = c * w + out.repeat(2, 0).repeat(2, 1) * (1 - w)
+    px[..., :3] = out
+    im.pixels.foreach_set(px.ravel())
+
+
 def finish(path, camo=None, tex=1024, center=True, length=None, samples=6, middle=False, feet=None):
     """Join, unwrap, bake and write the model. length: overall length it is fitted to. middle: put the origin at half height, as aircraft need. feet: the height of the lowest point instead."""
     camo = camo or {}
@@ -441,6 +461,7 @@ def finish(path, camo=None, tex=1024, center=True, length=None, samples=6, middl
     for p in ob.data.polygons:
         p.material_index = 0
     for im in (img, orm):
+        fill_gaps(im)
         im.pack()
     ob.name = ob.data.name = os.path.basename(path).split('.')[0]
     tri = sum(len(p.vertices) - 2 for p in ob.data.polygons)

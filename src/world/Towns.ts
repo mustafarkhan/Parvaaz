@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { SHADE_FILL_GLSL } from '../shaders/SimShaders';
 import { TheaterId } from '../types/sim';
 import { BASE_PAD, BattleLayout } from './BattleLayout';
-import { CityPlan, loadPlan, PLAN_GLSL, planUniforms, showPlan } from './CityPlan';
+import { CityPlan, followPlans, loadPlans, PLAN_GLSL, planUniforms, showPlans } from './CityPlan';
 import { daylight, land, LAND_GLSL } from './Conditions';
 import { ROAD_CELL_M, ROAD_CELLS } from './RoadShader';
 import { REAL_TERRAIN_SIZE_M } from './TerrainGrid';
@@ -16,8 +16,8 @@ export interface TownMap {
   roads: Array<{ halfM: number; pts: Float32Array }>;
   /** For the maps with a city: how much of each 250 m square lies under roofs, row by row from the north-west. */
   roofs?: Uint8Array;
-  /** With it, the list holds every house of the city, in each cell the bulkiest first. */
-  plan?: CityPlan;
+  /** With them, the list holds every house of those cities, in each cell the bulkiest first. */
+  plans?: CityPlan[];
 }
 
 const F = 6;
@@ -66,7 +66,8 @@ export function decodeTowns(raw: ArrayBuffer): TownMap {
   const houses = new Float32Array(count * F);
   for (let i = 0; i < count; i++) {
     const at = 8 + i * 8;
-    houses.set([metres(at), metres(at + 2), v.getUint8(at + 4) / 2, v.getUint8(at + 5) / 2, (v.getUint8(at + 6) / 256) * Math.PI, v.getUint8(at + 7)], i * F);
+    // The file has the heading of the short side, the game uses that of the long one
+    houses.set([metres(at), metres(at + 2), v.getUint8(at + 4) / 2, v.getUint8(at + 5) / 2, (v.getUint8(at + 6) / 256 + 0.5) * Math.PI, v.getUint8(at + 7)], i * F);
   }
   const roads: TownMap['roads'] = [];
   let at = 8 + count * 8;
@@ -88,8 +89,8 @@ export async function loadTowns(id: TheaterId): Promise<void> {
   if (maps.has(id)) return;
   const res = await fetch(`/towns/${id}.bin`);
   if (!res.ok) throw new Error(`/towns/${id}.bin: HTTP ${res.status}`);
-  const [map, plan] = await Promise.all([res.arrayBuffer().then(decodeTowns), loadPlan(id)]);
-  maps.set(id, { ...map, plan });
+  const [map, plans] = await Promise.all([res.arrayBuffer().then(decodeTowns), loadPlans(id)]);
+  maps.set(id, { ...map, plans });
 }
 
 
@@ -332,14 +333,14 @@ export class Towns {
   private whole = new Float32Array(0);
   private from: TownMap | undefined;
   private readonly last = new THREE.Vector2(Infinity, Infinity);
-  private readonly biome: { value: number };
+  /** What the houses are like: 0 of the hills with pitched roofs, 1 of the desert, 2 of the plains and great cities. */
+  public readonly biome = { value: 0 };
   private readonly eye = { value: new THREE.Vector2() };
   /** What DETAIL is here and now, and where it is heading. */
   private readonly detail = planUniforms.uDetail;
   private detailNext = 1e6;
 
-  constructor(shared: { uBiome: { value: number }; tLand: { value: THREE.Texture | null }; tLandNormal: { value: THREE.Texture | null } }) {
-    this.biome = shared.uBiome;
+  constructor(shared: { tLand: { value: THREE.Texture | null }; tLandNormal: { value: THREE.Texture | null } }) {
     const g = houseGeometry();
     const more = extrasGeometry();
     this.nearPlace = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
@@ -351,12 +352,12 @@ export class Towns {
       q.setAttribute('aSize', this.seenSize);
       q.instanceCount = 0;
     }
-    this.shade = new TownShade(this.nearPlace, this.nearSize, shared.uBiome);
+    this.shade = new TownShade(this.nearPlace, this.nearSize, this.biome);
     Object.assign(this.roads, this.shade.uniforms);
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, flatShading: true, envMapIntensity: 0.6 });
     mat.customProgramCacheKey = () => 'town-houses';
     mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, land, planUniforms, { uDaylight: daylight, uBiome: shared.uBiome, tLandNormal: shared.tLandNormal, tLand: shared.tLand, uEyeXZ: this.eye });
+      Object.assign(sh.uniforms, land, planUniforms, { uDaylight: daylight, uBiome: this.biome, tLandNormal: shared.tLandNormal, tLand: shared.tLand, uEyeXZ: this.eye });
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', /* glsl */ `
           #include <common>
@@ -456,6 +457,9 @@ export class Towns {
               paint *= mix(0.55, 1.0, smoothstep(0.0, 1.1, min(edge.x, edge.y)));
             } else {
               vec3 tile = uBiome == 0 ? mix(vec3(0.125, 0.06, 0.038), vec3(0.07, 0.07, 0.075), step(0.45, s)) : mix(vec3(0.15, 0.085, 0.055), vec3(0.17, 0.165, 0.155), step(0.5, s));
+              // Srinagar has roofs of tin: bare, or painted red and green.
+              float tin = fract(s * 23.7);
+              if (uBiome == 0 && vTone.w > 0.5) tile = tin < 0.5 ? vec3(0.2, 0.2, 0.195) : tin < 0.62 ? vec3(0.09, 0.09, 0.095) : tin < 0.86 ? vec3(0.17, 0.075, 0.055) : vec3(0.065, 0.12, 0.085);
               paint = tile * (0.75 + 0.6 * fract(s * 9.7)) * (0.7 + 0.6 * blotch) * (0.8 + 0.4 * fine);
               // Rows of tiles across the slope, and a pale ridge.
               float row = fract(vWall.x / 0.36), tileAt = fract(vWall.z / 0.3 + floor(vWall.x / 0.36) * 0.5);
@@ -571,11 +575,12 @@ export class Towns {
     this.shade.uniforms.uTownShade.value.z = 0;
     this.roads.tRoads.value?.dispose();
     this.roads.tRoads.value = null;
-    showPlan(map?.plan);
+    const plans = map?.plans ?? [];
+    showPlans(plans);
     if (!map) return;
     const grid = roadGrid(map);
     // Lawns and not ploughed fields around the monuments. A city with a plan has its own.
-    for (const m of map.plan ? [] : MONUMENTS[layout.theater] ?? []) {
+    for (const m of plans.length ? [] : MONUMENTS[layout.theater] ?? []) {
       const [i, j, k] = [Math.round((m.x + HALF) / ROAD_CELL_M), Math.round((m.z + HALF) / ROAD_CELL_M), Math.round(700 / ROAD_CELL_M)];
       for (let z = Math.max(0, j - k); z < Math.min(ROAD_CELLS, j + k); z++) for (let x = Math.max(0, i - k); x < Math.min(ROAD_CELLS, i + k); x++) {
         const at = (z * ROAD_CELLS + x) * 4 + 3;
@@ -594,7 +599,7 @@ export class Towns {
         const s = Math.sin((b.headingDeg * Math.PI) / 180);
         const [dx, dz] = [x - b.x, z - b.z];
         return Math.abs(dx * c + dz * s) < BASE_PAD.halfX + 60 && Math.abs(dz * c - dx * s) < 1900;
-      }) || atMonument(layout.theater, x, z, map.plan ? 4 : 35, true) || layout.sites.some((t) => Math.hypot(t.x - x, t.z - z) < 230);
+      }) || atMonument(layout.theater, x, z, plans.length ? 4 : 35, true) || layout.sites.some((t) => Math.hypot(t.x - x, t.z - z) < 230);
     const groups = new Map<number, number[]>();
     for (let i = 0; i < map.count; i++) {
       const x = map.houses[i * F];
@@ -670,13 +675,14 @@ export class Towns {
     this.mesh.visible = this.cells.length > 0 && eye.y - groundM < 9000;
     if (!this.mesh.visible) return;
     this.eye.value.set(eye.x, eye.z);
+    followPlans(eye.x, eye.z, renderer);
     if (this.last.distanceTo(this.eye.value) < STEP_M && this.shadeSun.distanceToSquared(sun) < 1e-5) return;
     this.shadeSun.copy(sun);
     const jumped = !(this.last.distanceTo(this.eye.value) < 3 * STEP_M);
     this.last.copy(this.eye.value);
     const around = this.cells.map((c) => ({ c, m: Math.hypot(c.x - eye.x, c.z - eye.z) })).filter((q) => q.m < REACH_M + CELL_M * 0.7).sort((a, b) => a.m - b.m);
     this.detailNext = 1e6;
-    if (this.from?.plan) {
+    if (this.from?.plans?.length) {
       let [low, high] = [20, DETAIL];
       for (let k = 0; k < 7; k++) {
         this.detailNext = k ? (low + high) / 2 : DETAIL;

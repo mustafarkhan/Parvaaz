@@ -16,14 +16,15 @@ import pyarrow.parquet as pq
 import shapely
 import shapely.affinity
 
-from city_sources import CITIES, SOURCES, THEATRES
+from city_sources import CITIES, ON_MAP, SOURCES, THEATRES
 
 name = sys.argv[1]
+theatre = ON_MAP.get(name, name)
 CX, CZ = CITIES[name]
 SPAN, N, HALF = 16384.0, 4096, 32000.0
 FINE = N * 2  # drawn at 2 m, then averaged
 OUTSIDE = 90000
-la0, lo0 = THEATRES[name][:2]
+la0, lo0 = THEATRES[theatre][:2]
 KX, KZ = 111320 * math.cos(math.radians(la0)), 111132
 STREET = {"motorway": 12, "trunk": 10, "primary": 8, "secondary": 6.5, "tertiary": 5, "unclassified": 3.6, "residential": 3.4, "living_street": 2.6, "service": 2.6, "pedestrian": 3, "standard_gauge": 2.4, "footway": 1.2}
 ROADS = {"motorway": 11, "trunk": 8, "primary": 5.5, "secondary": 4.8, "tertiary": 4.2, "unclassified": 3.2, "residential": 3.2, "standard_gauge": 2.4, "narrow_gauge": 2.0, "broad_gauge": 2.6}
@@ -31,6 +32,10 @@ GRASS = {"park", "grass", "pitch", "golf_course", "garden", "cemetery", "grave_y
 
 # Lawns that photos show around the landmarks and no map has: x, z, radius
 LAWNS = {"islamabad": [(-13230, -5290, 190), (-13215, -5480, 230), (-7760, -5480, 330), (-7640, -5780, 200)]}
+# Hills with huts between tall trees, which the height map takes for towers
+WOODED = {"kashmir": [(28487, -10998, 650)]}
+# Hilltops that are bare around their monument
+BALD = {"kashmir": [(25960, -13983, 250), (28487, -10998, 55)]}
 # Grounds where only the monument itself stands, with a lawn: the line of the walls of Lahore Fort, and 25 m around it
 _fort = np.array([(26, 3), (150, 1), (184, 6), (200, 74), (183, 80), (-10, 472), (-335, 308), (-296, 222), (-189, -46), (-26, 0)], float)
 _a = math.radians(259)
@@ -41,7 +46,14 @@ _plot = lambda x, z, deg, x0, x1, z0, z1: shapely.affinity.rotate(shapely.box(x 
 # Also the court of the Jama Masjid, and Akshardham within its colonnade: their pools are part of the models
 POOLED = [_plot(8148, -3411, 85, -56, 56, -60, 50), _plot(12443, 830, 151, -70, 70, -56, 66)] if name == "delhi" else []
 CLEAR = {"delhi": [shapely.Polygon(_red @ [[math.cos(_b), math.sin(_b)], [-math.sin(_b), math.cos(_b)]] + (8671, -3990)).buffer(12), *POOLED],
-         "lahore": [shapely.Polygon(_fort @ [[math.cos(_a), math.sin(_a)], [-math.sin(_a), math.cos(_a)]] + (-27248, 1275)).buffer(25)]}
+         "lahore": [shapely.Polygon(_fort @ [[math.cos(_a), math.sin(_a)], [-math.sin(_a), math.cos(_a)]] + (-27248, 1275)).buffer(25)],
+         "amritsar": [_plot(26220, -2219, 302.5, -110, 111, -112, 108), _plot(26220, -2219, 302.5, -38, 52, -168, -100), _plot(26220, -2219, 302.5, 6, 58, 100, 134),
+                      _plot(25355, -3025, 315, -89, 93, -74, 71), _plot(25355, -3025, 315, -9, 19, -111, -70), _plot(22339, -3765, 181, -78, 85, -26, 99), _plot(26616, -2266, 0, -22, 22, -22, 16)],
+         "jammu": [_plot(24564, -13165, 205, -35, 35, -37, 35), _plot(26280, -12683, 288, -72, 66, -66, 70)],
+         "sialkot": [_plot(-3350, 10204, 6, -32, 32, -19, 17), _plot(-5155, 13462, 180, -13, 13, -22, 14)],
+         "kashmir": [_plot(28388, -16558, 73.4, -52, 53, -31, 23), _plot(28487, -10998, 90, -45, 45, -45, 45), _plot(25354, -13164, 149.8, -63, 61, -64, 62), _plot(25187, -12368, 90, -19, 19, -21, 19),
+                     _plot(25960, -13983, 0, -30, 40, -108, 45), _plot(25960, -13983, 325, -88, 20, 14, 78), _plot(25442, -10143, 0, -8, 8, -8, 8)],
+         "karachi": [_plot(-5985, -8375, 262, -87, 87, -84, 75), _plot(-4634, -4811, 258, -46, 46, -64, 46)]}
 CLEAR = shapely.union_all(CLEAR.get(name, []))
 
 
@@ -83,6 +95,9 @@ houses = houses[open_ground]
 # Halls newer than that map stay.
 heights = np.load(f"{SOURCES}/{name}/h.npy").astype(np.float32)
 HN = heights.shape[0]
+for x, z, r in WOODED.get(name, []):
+    a, b = np.ogrid[:HN, :HN]
+    heights[(b - (x - CX + SPAN / 2) / SPAN * HN) ** 2 + (a - (z - CZ + SPAN / 2) / SPAN * HN) ** 2 < (r / SPAN * HN) ** 2] = 0
 NEWER = {"Bharat Mandapam"}
 called = t["names"].to_pylist()
 solid = np.ones(len(houses), bool)
@@ -133,11 +148,13 @@ print(int(unmapped.sum()), "blocks of houses that nobody mapped")
 roof = half(roof)
 street = half(street) * (1 - roof)
 
+# The game has its own sea and shore: where the mapped sea reaches further inland there is beach
+SEA = {"ocean", "sea", "bay", "strait"}
 water, flowing = blank(), blank()
 g, w = layer("w")
 for i in np.nonzero(inside(g))[0]:
     kind = w["class"][int(i)].as_py()
-    if any(p.intersects(g[i]) for p in POOLED):
+    if kind in SEA or any(p.intersects(g[i]) for p in POOLED):
         continue
     on = flowing if kind in ("river", "canal", "stream", "drain", "ditch") else water
     fill(on, [g[i] if g[i].geom_type in ("Polygon", "MultiPolygon") else g[i].buffer({"river": 7, "canal": 7, "stream": 2.5}.get(kind, 1.5))])
@@ -151,7 +168,7 @@ for k in "ul":
     fill(grass, [g[i] for i in np.nonzero(inside(g))[0] if sub[i] in GRASS])
 grass = half(grass)
 # Lawns and verges that nobody mapped: where the satellite photo is green
-photo = cv2.imread(f"public/terrain/{name}.jpg")[:, :, ::-1].astype(np.float32)
+photo = cv2.imread(f"public/terrain/{theatre}.jpg")[:, :, ::-1].astype(np.float32)
 s = photo.shape[0] / (2 * HALF)
 x0, z0 = (CX - SPAN / 2 + HALF) * s, (CZ - SPAN / 2 + HALF) * s
 photo = cv2.warpAffine(photo, np.float32([[N / (SPAN * s), 0, -x0 * N / (SPAN * s)], [0, N / (SPAN * s), -z0 * N / (SPAN * s)]]), (N, N), flags=cv2.INTER_CUBIC)
@@ -172,6 +189,10 @@ crowns = np.clip((cv2.resize(tall, (N, N), interpolation=cv2.INTER_LINEAR) - 0.1
 near_trees = np.clip(cv2.GaussianBlur(crowns, (0, 0), 7) * 3.2, 0, 1)
 grass = np.maximum(grass, 0.85 * near_trees * cv2.GaussianBlur(1 - roof, (0, 0), 3))
 crowns *= 1 - 0.85 * cv2.resize(built, (N, N), interpolation=cv2.INTER_AREA)  # tall houses pass for trees there
+
+for x, z, r in BALD.get(name, []):
+    spot = cv2.circle(np.zeros((N, N), np.float32), (int((x - CX + SPAN / 2) / SPAN * N), int((z - CZ + SPAN / 2) / SPAN * N)), int(r / SPAN * N), 1.0, -1)
+    crowns *= 1 - spot
 
 ground = np.where(water > 0.5, np.where(flowing > 0.5, 0.86, 1.0), np.maximum(0.5 * grass, water * 0.99))
 four = [np.round(np.clip(a, 0, 1) * 15).astype(np.uint16) for a in (street, roof, crowns, ground)]
@@ -230,7 +251,13 @@ def put(r, share, storeys):
     k = max(0.8, math.sqrt(share))
     if l < w:
         w, l, a = l, w, a + math.pi / 2
-    out.append((word(x), word(z), min(255, round(w * k * 2)), min(255, round(l * k * 2)), round((a % math.pi) / math.pi * 256) % 256, max(1, min(60, int(storeys)))))
+    # A byte holds 127 m, so a longer hall is made of several
+    nw, nl = math.ceil(w * k / 127), math.ceil(l * k / 127)
+    for i in range(nw):
+        for j in range(nl):
+            u, v = ((i + 0.5) / nw - 0.5) * w * k, ((j + 0.5) / nl - 0.5) * l * k
+            at = word(x + u * math.cos(a) - v * math.sin(a)), word(z + u * math.sin(a) + v * math.cos(a))
+            out.append((*at, min(255, round(w * k / nw * 2)), min(255, round(l * k / nl * 2)), round((a % math.pi) / math.pi * 256) % 256, max(1, min(60, int(storeys)))))
 
 
 city = np.nonzero(near & (area > 18))[0]
@@ -255,7 +282,17 @@ for k, i in zip(*np.nonzero(unmapped)):
     x, z = CX - SPAN / 2 + (i + b / 2) * side, CZ - SPAN / 2 + (k + a / 2) * side
     put(shapely.box(x - b * side / 2, z - a * side / 2, x + b * side / 2, z + a * side / 2), 1, max(1, round(float(t.mean()) / 3.3)))
 inner = len(out)
-rest = np.nonzero(~near & (area > 30))[0]
+if theatre != name:
+    np.save(f"{SOURCES}/{name}/boxes.npy", np.array(out, np.int32))
+    print(name, inner, "boxes, for the file of", theatre)
+    sys.exit()
+other = np.zeros(len(near), bool)
+for second in (c for c, on in ON_MAP.items() if on == name):
+    out += [tuple(int(v) for v in b) for b in np.load(f"{SOURCES}/{second}/boxes.npy")]
+    b, (x, z) = shapely.bounds(houses), CITIES[second]
+    other |= (b[:, 2] > x - SPAN / 2) & (b[:, 0] < x + SPAN / 2) & (b[:, 3] > z - SPAN / 2) & (b[:, 1] < z + SPAN / 2)
+    inner = len(out)
+rest = np.nonzero(~near & ~other & (area > 30))[0]
 for i in rest[(-area[rest]).argsort()[:OUTSIDE]]:
     r = houses[i].minimum_rotated_rectangle
     if r.geom_type == "Polygon":
