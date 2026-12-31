@@ -303,6 +303,13 @@ for (const id of ['alpine', 'canyon', 'pacific'] as const) {
   check(ok, `Measured terrain for ${id} decodes and is continuous`, `${lo.toFixed(0)} to ${hi.toFixed(0)} m, water ${waterLevelM} m, steepest ${step.toFixed(1)} m per m`);
 }
 
+{
+  const c = new TacticalDirector(new THREE.Scene());
+  const seen = (glb: AircraftId): number =>
+    c.spawnVector({ callsign: 'R', typeLabel: glb, faction: 'hostile', kind: 'fighter', aircraftGlbKey: glb, position: new THREE.Vector3(0, 5000, -20000), headingDeg: 0, speedMps: 250 }).rcs;
+  check(seen('ldmf') === seen('j35') && seen('ldmf') < seen('jf17') / 10, 'The LDMF is as hard to see on radar as the J-35', `${seen('ldmf')} m² against ${seen('jf17')} m² for the JF-17`);
+}
+
 console.log(`\nCOMBAT SUMMARY: ${passed} PASSED, ${failed} FAILED\n`);
 if (failed > 0) process.exit(1);
 process.exit(0);
