@@ -13,6 +13,8 @@ export interface RealWeapon {
   /** Kilometres, or null where nothing has been published or a range makes no sense. */
   km: number | null;
   note?: string;
+  /** Not confirmed for this country, so the armoury marks it even while its details are folded away. */
+  future?: true;
 }
 
 const REAL: Record<MunitionCode, RealWeapon> = {
@@ -74,7 +76,7 @@ const REAL: Record<MunitionCode, RealWeapon> = {
 const EXPORTS: Record<string, Partial<Record<MunitionCode, RealWeapon>>> = {
   pakistan: {
     'PL-15': { km: 200, note: 'As China flies it. Published sources mostly name the export PL-15E, 145 km' },
-    'PL-17': { km: 400, note: 'Possible future fit, under the wings: too long for the bays, and no sale to Pakistan announced. Claimed range, for radar planes and tankers' },
+    'PL-17': { km: 400, future: true, note: 'Possible future fit, under the wings: too long for the bays, and no sale to Pakistan announced. Claimed range, for radar planes and tankers' },
     'PL-10': { name: 'PL-10E', km: 22, note: 'Export version. Estimate' },
   },
 };

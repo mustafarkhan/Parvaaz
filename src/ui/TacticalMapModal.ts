@@ -207,6 +207,15 @@ export class TacticalMapModal {
 
     const selContainer = document.getElementById('loadout-selectors')!;
     selContainer.innerHTML = '';
+    const details = document.getElementById('armory-details')!;
+    details.innerHTML = '';
+    const about = (what: string, facts: string): void => {
+      const line = document.createElement('p');
+      const name = document.createElement('strong');
+      name.textContent = what;
+      line.append(name, ` ${facts}`);
+      details.appendChild(line);
+    };
     const slotDefs: Array<{ slot: 1 | 2 | 3 | 4; label: string; count: number; options: MunitionCode[]; val: MunitionCode }> = [
       { slot: 1, label: `[1] BVR (${spec.loadout.aim120}x)`, count: spec.loadout.aim120, options: spec.compatibleWeapons.slot1, val: currentLoadout.slot1 },
       { slot: 2, label: `[2] WVR (${spec.loadout.aim9x}x)`, count: spec.loadout.aim9x, options: spec.compatibleWeapons.slot2, val: currentLoadout.slot2 },
@@ -218,7 +227,7 @@ export class TacticalMapModal {
       const wrap = document.createElement('div');
       wrap.className = 'slot-group';
       const lbl = document.createElement('label');
-      lbl.textContent = sd.label;
+      lbl.textContent = realWeapon(sd.val, this.nation).future ? `${sd.label} · POSSIBLE FUTURE FIT` : sd.label;
       const sel = document.createElement('select');
       for (const code of sd.options) {
         const m = MUNITION_REGISTRY[code];
@@ -233,10 +242,10 @@ export class TacticalMapModal {
         const chosen = sel.value as MunitionCode;
         this.onSelectLoadoutSlot?.(sd.slot, chosen);
       });
-      const facts = document.createElement('div');
-      facts.className = 'slot-facts';
-      facts.textContent = weaponFacts(sd.val, this.nation);
-      wrap.append(lbl, sel, facts);
+      const facts = weaponFacts(sd.val, this.nation);
+      sel.title = facts;
+      about(realWeapon(sd.val, this.nation).name, facts);
+      wrap.append(lbl, sel);
       selContainer.appendChild(wrap);
     }
 
@@ -245,7 +254,8 @@ export class TacticalMapModal {
       const radar = radarOf(activeAircraft, this.nation);
       const kind = RADAR_TYPES[radar.type];
       const range = radarRange(radar);
-      metaEl.innerHTML = `RADAR: <strong>${radar.name ?? spec.radarName}</strong><br/>${kind.label}${range ? `, ${range}` : ''}. ${radar.note ? `${radar.note}. ` : ''}${kind.does}<br/>EW SUITE: <strong>${spec.ewSuiteName}</strong> • GUN: ${spec.gunLabel}`;
+      metaEl.innerHTML = `RADAR: <strong>${radar.name ?? spec.radarName}</strong><br/>EW SUITE: <strong>${spec.ewSuiteName}</strong> • GUN: ${spec.gunLabel}`;
+      about('Radar', `${kind.label}${range ? `, ${range}` : ''}. ${radar.note ? `${radar.note}. ` : ''}${kind.does}`);
     }
 
     // 4. Animated Ace Combat Performance & EW Stat Bars

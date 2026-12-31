@@ -342,7 +342,9 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 215px;
+  /* Takes whatever height the armoury and the figures below leave free. */
+  flex: 0 1 auto;
+  min-height: 176px;
   overflow-y: auto;
   padding-right: 3px;
 }
@@ -449,7 +451,16 @@ kbd {
   padding: 4px;
 }
 
-.slot-facts {
+.armory-details summary {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  color: var(--ac-green);
+  cursor: pointer;
+}
+
+.armory-details p {
+  margin: 4px 0 0;
   font-size: 9.5px;
   line-height: 1.3;
   color: var(--text-dim);
