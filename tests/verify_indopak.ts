@@ -3,13 +3,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { PLAYABLE_AIRCRAFT } from '../src/aircraft/AircraftRegistry';
-import { BLOC_IDS, BLOCS, rivalOf, WAR_SIDES } from '../src/combat/Blocs';
+import { nationOf } from '../src/aircraft/Nations';
+import { BLOC_IDS, BLOCS, equipFor, rivalOf, WAR_SIDES } from '../src/combat/Blocs';
 import { CYBER_OPS, CyberOps, RELAY_M } from '../src/combat/CyberOps';
 import { INDO_PAK_MISSIONS } from '../src/combat/IndoPakMissions';
 import { CAMPAIGNS, DOMAINS, FINALE_ID, IndoPakWar, openBattle, REFIT_SORTIES, WINS_TO_HOLD } from '../src/combat/IndoPakWar';
 import { MISSION_SCENARIOS } from '../src/combat/Missions';
 import { STRIKES } from '../src/combat/StrikeCommand';
 import { TacticalDirector } from '../src/combat/TacticalDirector';
+import { unitLooks } from '../src/combat/UnitLooks';
+import { EW_CALLSIGN } from '../src/combat/WarForces';
 import { FORMATION_KINDS, FORMATIONS, formationsOn } from '../src/data/formations';
 import { FRONT_LINE } from '../src/data/frontLine';
 import { AIR_BASES } from '../src/data/southAsia';
@@ -207,6 +210,7 @@ const battle = (id: string, side: WarSide, war = new IndoPakWar()) => {
   const f = new F22FlightModel();
   f.applyAircraftSpec('f15');
   f.resetSortie(new THREE.Vector3(w.layout.home.x, 9000, w.layout.home.z), w.layout.axisDeg, 240);
+  equipFor(m.theater!);
   d.startScenario(id, f.state.position, w.layout.axisDeg, w.ground, w.water, w.layout);
   const cyber = new CyberOps(d);
   cyber.reset();
@@ -219,6 +223,55 @@ const battle = (id: string, side: WarSide, war = new IndoPakWar()) => {
   };
   return { d, cyber, run, p: f.state, w, m };
 };
+
+console.log('Radar planes, jammers, drones and submarines');
+{
+  const seen = new Set<string>();
+  const bad: string[] = [];
+  for (const front of FRONTS) {
+    equipFor(front);
+    for (const s of WAR_SIDES) {
+      const b = BLOCS[s];
+      for (const [kind, label] of [['awacs', b.awacsLabel], ['awacs', b.ewPlane!.label], ['uav', b.uavLabel], ...b.war.recon.map((l) => ['drone', l]), ...b.raiderDroneLabels.map((l) => ['drone', l])] as Array<['awacs' | 'uav' | 'drone', string]>) {
+        seen.add(label);
+        const parts = unitLooks(kind, label);
+        if (!parts && !/PHALCON|WING LOONG|TB2|HAROP/.test(label)) bad.push(`${label}: no model of its own`);
+        for (const q of parts ?? []) if (!existsSync(`public/models/units/${q.key}.glb`)) bad.push(`${q.key}: no file`);
+        if (nationOf(label, s) !== s) bad.push(`${label}: flies for ${nationOf(label, s)}`);
+      }
+    }
+  }
+  check(!bad.length && BLOCS.india.ewPlane!.jams === false && BLOCS.pakistan.ewPlane!.jams, 'Every radar plane, jammer and drone has its model and its country, and only Pakistan has a jamming plane', bad.join('; ') || `${seen.size} types`);
+  check([...seen].filter((l) => /ON ORDER|PROTOTYPE|CONVERSION/.test(l)).length === 3, 'What has not been delivered says so', [...seen].filter((l) => /\(/.test(l)).join(', '));
+
+  // Pakistan's plane shortens the reach of the batteries for as long as it lives.
+  const pk = battle('ip_chain', 'pakistan');
+  pk.run(1);
+  const sams = pk.d.vectors.filter((v) => v.alive && v.faction === 'hostile' && v.kind === 'sam');
+  const under = sams.map((v) => v.adsBaseRangeM!);
+  const plane = pk.d.vectors.find((v) => v.callsign === EW_CALLSIGN)!;
+  pk.d.damageVector(plane, 9999, pk.p.position, 'TEST', false);
+  pk.run(0.2);
+  check(sams.length > 0 && sams.every((v, i) => Math.abs(under[i] / v.adsBaseRangeM! - 0.8) < 0.01), 'The jamming plane takes a fifth off the reach of their batteries, until it is lost', `${sams.length} batteries`);
+
+  // India's plane jams nothing but hears radars.
+  const inn = battle('ip_chain', 'india');
+  inn.run(6);
+  const heard = inn.d.vectors.filter((v) => v.alive && v.faction === 'hostile' && v.isGround && v.radarEmitting && inn.d.radar.getTrack(v.id));
+  const ears = inn.d.vectors.find((v) => v.callsign === EW_CALLSIGN)!;
+  check(!ears.ewJammingActive && heard.length > 0, 'The listening plane jams nothing and hears radars on the ground', heard.length);
+
+  const foe = battle('ip_sead', 'india');
+  foe.run(1);
+  const noise = foe.d.vectors.find((v) => v.callsign.startsWith('WHISPER'))!;
+  check(noise.ewJammingActive === true && foe.d.vectors.filter((v) => v.objective).every((v) => v !== noise) && unitName('pakistan', 'lahore', 'FALCON DA-20 JAMMING PLANE', 'vec_1') === 'NO. 24 BLINDERS', 'The enemy sends its own, which is no target of the mission', noise.typeLabel);
+
+  const raid = battle('ip_patrol', 'india');
+  for (const v of raid.d.vectors.filter((q) => q.objective)) raid.d.damageVector(v, 9999, raid.p.position, 'TEST', true);
+  raid.run(1);
+  const drones = raid.d.vectors.filter((v) => v.alive && v.raidTargetId);
+  check(drones.length > 0 && drones.every((v) => v.mesh!.scale.x === 1), 'Attack drones have their true size', drones[0]?.typeLabel ?? 'none');
+}
 
 console.log('Missions');
 check(DOMAINS.every((k) => INDO_PAK_MISSIONS.some((m) => m.domain === k)) && FRONTS.every((t) => INDO_PAK_MISSIONS.some((m) => m.theater === t)), 'Every domain and every front has a mission', INDO_PAK_MISSIONS.length);

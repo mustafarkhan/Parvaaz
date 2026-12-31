@@ -4,6 +4,7 @@ import { FlightState, MunitionEntity, VectorEntity, WarForceCounts, WarSide, War
 import { atMonument } from '../data/monuments';
 import { isWarTheater, safelyOn } from '../world/BattleLayout';
 import { BLOCS, isWarSide, shipOf } from './Blocs';
+import { unitLooks } from './UnitLooks';
 import { createBallisticModel, createMissileModel } from './MissileModels';
 import { createSonobuoy, createTorpedoModel } from './UnitModels';
 
@@ -21,6 +22,12 @@ const BUOY_LIFE_SEC = 420;
 const BUOY_REACH_M = 3400;
 const TORPEDO_REACH_M = 2600;
 const TORPEDO_MPS = 46;
+
+/** The friendly plane that jams or listens. */
+export const EW_CALLSIGN = 'SILENT EYE';
+const JAM_REACH_M = 45000;
+/** What is left of the reach of a battery whose radar is being jammed. */
+const JAMMED_REACH = 0.8;
 
 /** A submerged boat that no sensor holds at the moment. */
 export function hiddenUnderwater(v: VectorEntity): boolean {
@@ -61,6 +68,8 @@ export class WarForces {
   private shells: Shell[] = [];
   /** Units whose place has been checked against the border. */
   private settled = new WeakSet<VectorEntity>();
+  /** Batteries under the noise of the friendly jamming plane, and their full reach. */
+  private jammed = new Map<VectorEntity, number>();
   private sonarTimer = 0;
   private ground: Ground = () => 0;
   private water = -Infinity;
@@ -72,6 +81,7 @@ export class WarForces {
     for (const b of this.buoys) this.d.group.remove(b.mesh);
     this.buoys = [];
     this.shells = [];
+    this.jammed.clear();
     this.hunting = false;
     this.reportCooldown = 0;
     this.rearm();
@@ -133,6 +143,18 @@ export class WarForces {
       p.y = Math.max(water, ground(p.x, p.z)) + 2100;
       this.d.spawnVector({ callsign: `WATCHER ${wave}-${i + 1}`, typeLabel: foe.recon[(i + wave - 1) % foe.recon.length], rwrCode: 'RD', faction: 'hostile', kind: 'drone', role: 'recon', position: p, headingDeg: 90, speedMps: 62, orbitRadiusM: 2300 });
     });
+
+    const ears = (hostile: boolean, i: number): void => {
+      const type = BLOCS[hostile ? this.d.enemy : this.d.side].ewPlane;
+      if (!type || (!hostile && this.ewPlane())) return;
+      const p = at(hostile ? 21000 + i * 3000 : -3000, hostile ? fan(i, 6000) - 5000 : 7000);
+      p.y = Math.max(water, ground(p.x, p.z)) + (hostile ? 6200 : 5400);
+      this.d.spawnVector({ callsign: hostile ? `WHISPER ${wave}-${i + 1}` : EW_CALLSIGN, typeLabel: type.label, rwrCode: type.jams ? 'EW' : 'EL', faction: hostile ? 'hostile' : 'friendly', kind: 'awacs', ewJammingActive: type.jams, ewJamRadiusM: type.jams ? 18000 : 0, position: p, headingDeg: 90, speedMps: 175, orbitRadiusM: 4200 })
+        .radarEmitting = false;
+      if (!hostile) this.d.pushRadio(EW_CALLSIGN, type.jams ? '<< On station. Their batteries will see you a fifth later while we are up here. >>' : '<< On station. We hear every radar they switch on, and we pass it to you. >>', 'info', 'EW');
+    };
+    each(n.jammingPlanes, (i) => ears(true, i));
+    each(n.friendlyJammers, (i) => ears(false, i));
 
     const flight = (hostile: boolean, transport: boolean, i: number, ahead: number, right: number): void => {
       const p = at(ahead, right);
@@ -231,6 +253,8 @@ export class WarForces {
     for (const v of this.d.vectors) {
       if (this.settled.has(v)) continue;
       this.settled.add(v);
+      // The director shrinks one-way drones that it has no model for, but this one is its true size.
+      if (v.raidTargetId && unitLooks(v.kind, v.typeLabel)) v.mesh?.scale.setScalar(1);
       if (!v.isGround || v.isNaval || v.structure) continue;
       const own = v.faction === 'hostile' ? this.d.enemy : this.d.side;
       const base = v.faction === 'hostile' ? l.enemyBase : l.homeBase;
@@ -281,6 +305,34 @@ export class WarForces {
     }
     this.shells = this.shells.filter((s) => s.inSec > 0);
     this.updateBuoys(dt);
+    this.jamOrListen(dt);
+  }
+
+  private ewPlane(): VectorEntity | undefined {
+    return this.d.vectors.find((v) => v.alive && v.callsign === EW_CALLSIGN);
+  }
+
+  /** The friendly plane shortens the reach of enemy batteries, or tells the player where radars are switched on. */
+  private jamOrListen(dt: number): void {
+    const plane = this.ewPlane();
+    const near = (v: VectorEntity): boolean => plane !== undefined && v.position.distanceTo(plane.position) < JAM_REACH_M;
+    for (const [v, full] of this.jammed) {
+      if (plane?.ewJammingActive && near(v)) continue;
+      v.adsBaseRangeM = full;
+      this.jammed.delete(v);
+    }
+    if (!plane) return;
+    for (const v of this.d.vectors) {
+      if (!v.alive || v.faction !== 'hostile' || !near(v)) continue;
+      if (plane.ewJammingActive) {
+        if (v.kind !== 'sam' || v.isNaval || !v.adsBaseRangeM || this.jammed.has(v)) continue;
+        this.jammed.set(v, v.adsBaseRangeM);
+        v.adsBaseRangeM *= JAMMED_REACH;
+      } else if (v.radarEmitting) {
+        const known = this.d.radar.getTrack(v.id);
+        if (!known || known.source === 'esm') this.d.radar.report(v, 'esm', dt * 0.7, true);
+      }
+    }
   }
 
   /** Moves and fights units this class owns. Returns false for those the director handles itself. */

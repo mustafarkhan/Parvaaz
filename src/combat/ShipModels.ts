@@ -3,7 +3,7 @@ import { createModelInstance } from '../world/ModelLibrary';
 import { daylight } from '../world/Conditions';
 
 /** Real ship models in public/models/units, origin at the waterline. */
-export type ShipModelId = 'perry' | 'steregushchiy' | 'kresta' | 'carrier_us' | 'carrier_qe' | 'carrier_vikrant' | 'gorshkov' | 'jiangwei' | 'type45' | 'visakhapatnam' | 'vanguard' | 'burke' | 'lider' | 'sejong' | 'zumwalt' | 'type055' | 'type054a' | 'type071' | 'hunter' | 'carrier_707' | 'degaulle' | 'virginia' | 'seawolf' | 'hawaii' | 'sovremenny' | 'borei' | 'columbia' | 'washington' | 'sinpo' | 'corvette' | 'carrier_baku' | 'yisunshin' | 'kilo' | 'type214' | 'cb90' | 'magura5' | 'magura3' | 'seababy' | 'seababy2' | 'mistral' | 'type022' | 'container_ship' | 'tanker' | 'nilgiri' | 'talwar' | 'milgem' | 'jalashwa' | 'kalvari' | 'hangor' | 'khalid' | 'arihant';
+export type ShipModelId = 'perry' | 'steregushchiy' | 'kresta' | 'carrier_us' | 'carrier_qe' | 'carrier_vikrant' | 'gorshkov' | 'jiangwei' | 'type45' | 'visakhapatnam' | 'vanguard' | 'burke' | 'lider' | 'sejong' | 'zumwalt' | 'type055' | 'type054a' | 'type071' | 'hunter' | 'carrier_707' | 'degaulle' | 'virginia' | 'seawolf' | 'hawaii' | 'sovremenny' | 'borei' | 'columbia' | 'washington' | 'sinpo' | 'corvette' | 'carrier_baku' | 'yisunshin' | 'kilo' | 'type214' | 'cb90' | 'magura5' | 'magura3' | 'seababy' | 'seababy2' | 'mistral' | 'type022' | 'container_ship' | 'tanker' | 'nilgiri' | 'talwar' | 'milgem' | 'jalashwa' | 'kalvari' | 'hangor' | 'khalid' | 'arihant' | 'aridhaman';
 
 export type ShipClass = 'destroyer' | 'frigate' | 'landing' | 'carrier' | 'submarine' | 'missile_boat' | 'sea_drone' | 'uuv';
 
@@ -102,6 +102,7 @@ const SHIP_MODELS: Record<ShipModelId, { length: number; beam: number }> = {
   hangor: { length: 76, beam: 8 },
   khalid: { length: 76, beam: 7 },
   arihant: { length: 112, beam: 11 },
+  aridhaman: { length: 130, beam: 11 },
   burke: { length: 155, beam: 20 },
   zumwalt: { length: 186, beam: 24 },
   type055: { length: 180, beam: 21 },

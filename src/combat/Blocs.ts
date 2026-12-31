@@ -1,4 +1,4 @@
-import { AircraftId, BlocId, WarSide } from '../types/sim';
+import { AircraftId, BlocId, TheaterId, WarSide } from '../types/sim';
 import type { ShipModelId } from './ShipModels';
 
 export interface BlocFighter {
@@ -31,6 +31,12 @@ export interface WarLabels {
   attackHelo: string[];
   transportHelo: string[];
   loyal: string;
+}
+
+/** A plane that fills radars with noise, or one that only listens to them. */
+export interface EwPlane {
+  label: string;
+  jams: boolean;
 }
 
 /** One side of the war. The same forces are used whether the bloc is the player's own or the enemy. */
@@ -68,6 +74,8 @@ export interface BlocConfig {
   /** The classes of each kind take turns. Fleets with a `carrier` mostly sail it as the protected ship instead of `landing`. */
   ships: Record<'destroyer' | 'frigate' | 'landing' | 'attackSub', ShipType[]> & { carrier?: ShipType[] };
   war: WarLabels;
+  /** The plane that jams or listens for this side, if it has one. */
+  ewPlane?: EwPlane;
   submarine: { label: string; model: ShipModelId };
   /** Jet parked on the deck of the home carrier. */
   deckJet: string;
@@ -289,6 +297,8 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
       { glb: 'mig29', label: 'MIG-29UPG (INDIA)', rwr: '29' },
     ],
     awacsLabel: 'A-50EI PHALCON AWACS',
+    // India has no jamming plane in service. This one listens.
+    ewPlane: { label: 'GLOBAL 5000 LISTENING PLANE', jams: false },
     uavLabel: 'HERON MK II ISR',
     strikeDroneLabel: 'HERON TP STRIKE UCAV',
     raiderDroneLabels: ['HAROP ATTACK DRONE'],
@@ -308,14 +318,14 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
       frigate: [{ label: 'INS NILGIRI FRIGATE', model: 'nilgiri' }, { label: 'INS TAMAL FRIGATE', model: 'talwar' }, { label: 'INS TARAGIRI FRIGATE', model: 'nilgiri' }],
       landing: [{ label: 'INS JALASHWA LANDING SHIP', model: 'jalashwa' }],
       carrier: [{ label: 'INS VIKRANT CARRIER', model: 'carrier_vikrant' }, { label: 'INS VIKRAMADITYA CARRIER', model: 'carrier_baku' }],
-      attackSub: [{ label: 'INS VAGSHEER SUBMARINE (KALVARI CLASS)', model: 'kalvari' }, { label: 'SINDHUGHOSH-CLASS SUBMARINE', model: 'kilo' }, { label: 'INS KALVARI SUBMARINE', model: 'kalvari' }],
+      attackSub: [{ label: 'SINDHUGHOSH-CLASS SUBMARINE', model: 'kilo' }, { label: 'INS VAGSHEER SUBMARINE (KALVARI CLASS)', model: 'kalvari' }, { label: 'INS KALVARI SUBMARINE', model: 'kalvari' }],
     },
     war: {
       rockets: ['PINAKA ROCKET LAUNCHER', 'K9 VAJRA HOWITZER', 'SMERCH ROCKET LAUNCHER', 'BM-21 GRAD ROCKET LAUNCHER'], ballistic: ['PRALAY MISSILE LAUNCHER', 'BRAHMOS MISSILE LAUNCHER', 'PRITHVI-II MISSILE LAUNCHER', 'AGNI-P MISSILE LAUNCHER', 'SHAURYA MISSILE LAUNCHER', 'AGNI-I MISSILE LAUNCHER'], manpad: 'IGLA-S MISSILE TEAM', flak: 'L/70 FLAK GUN',
       ifv: ['BMP-2 SARATH FIGHTING VEHICLE'], truck: ['STALLION SUPPLY TRUCK'], missileBoat: [{ label: 'VEER-CLASS MISSILE BOAT', model: 'corvette' }], seaDrone: [{ label: 'MATANGI SEA DRONE' }],
-      uuv: 'JALKAPI UNDERWATER DRONE', recon: ['HERON SPOTTER DRONE'], attackHelo: ['AH-64E APACHE (INDIA)', 'PRACHAND (INDIA)', 'MI-35 AKBAR (INDIA)'], transportHelo: ['MI-17V5 TRANSPORT HELICOPTER', 'DHRUV TRANSPORT HELICOPTER', 'CHINOOK TRANSPORT HELICOPTER'], loyal: 'CATS WARRIOR',
+      uuv: 'JALKAPI UNDERWATER DRONE', recon: ['HERON SPOTTER DRONE', 'DRISHTI-10 SPOTTER DRONE'], attackHelo: ['AH-64E APACHE (INDIA)', 'PRACHAND (INDIA)', 'MI-35 AKBAR (INDIA)'], transportHelo: ['MI-17V5 TRANSPORT HELICOPTER', 'DHRUV TRANSPORT HELICOPTER', 'CHINOOK TRANSPORT HELICOPTER'], loyal: 'CATS WARRIOR',
     },
-    submarine: { label: 'INS ARIDHAMAN SUBMARINE', model: 'arihant' },
+    submarine: { label: 'INS ARIDHAMAN SUBMARINE', model: 'aridhaman' },
     deckJet: 'mig-29',
     parked: ['c17', 'c17'],
   },
@@ -336,6 +346,7 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
       { glb: 'mirage5', label: 'MIRAGE 5 ROSE (PAKISTAN)', rwr: 'M5' },
     ],
     awacsLabel: 'SAAB 2000 ERIEYE AWACS',
+    ewPlane: { label: 'GLOBAL 6000 HAVA SOJ JAMMING PLANE', jams: true },
     uavLabel: 'WING LOONG II ISR',
     strikeDroneLabel: 'AKINCI STRIKE UCAV',
     raiderDroneLabels: ['YIHA-III ATTACK DRONE'],
@@ -355,18 +366,54 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
       destroyer: [{ label: 'PNS TUGHRIL FRIGATE', model: 'type054a' }, { label: 'PNS TAIMUR FRIGATE', model: 'type054a' }],
       frigate: [{ label: 'PNS BABUR FRIGATE', model: 'milgem' }, { label: 'PNS ZULFIQUAR FRIGATE', model: 'jiangwei' }, { label: 'PNS KHAIBAR FRIGATE', model: 'milgem' }],
       landing: [{ label: 'PNS MOAWIN FLEET TANKER', model: 'tanker' }],
-      attackSub: [{ label: 'PNS HANGOR SUBMARINE', model: 'hangor' }, { label: 'PNS SAAD SUBMARINE (AGOSTA 90B)', model: 'khalid' }],
+      // Hangor was commissioned in April 2026. Her sister Shushuk was still on trials at the end of the year.
+      attackSub: [{ label: 'PNS SAAD SUBMARINE (AGOSTA 90B)', model: 'khalid' }, { label: 'PNS HANGOR SUBMARINE', model: 'hangor' }, { label: 'PNS SHUSHUK SUBMARINE (HANGOR CLASS, ON TRIALS)', model: 'hangor' }],
     },
     war: {
       rockets: ['SH-15 HOWITZER', 'M109 HOWITZER', 'A-100 ROCKET LAUNCHER'], ballistic: ['FATAH-II MISSILE LAUNCHER', 'FATAH-4 MISSILE LAUNCHER', 'GHAZNAVI MISSILE LAUNCHER', 'ABDALI MISSILE LAUNCHER', 'NASR MISSILE LAUNCHER', 'SHAHEEN-III MISSILE LAUNCHER', 'ABABEEL MISSILE LAUNCHER', 'SHAHEEN-I MISSILE LAUNCHER'], manpad: 'ANZA MK-III MISSILE TEAM', flak: 'OERLIKON GDF FLAK GUN',
       ifv: ['TALHA TROOP CARRIER'], truck: ['ARMY SUPPLY TRUCK', 'MAXXPRO TROOP CAR'], missileBoat: [{ label: 'AZMAT-CLASS MISSILE BOAT', model: 'type022' }], seaDrone: [{ label: 'FAST ATTACK SEA DRONE' }],
-      uuv: 'UNDERWATER ATTACK DRONE', recon: ['BAYRAKTAR TB2 SPOTTER DRONE', 'WING LOONG II SPOTTER DRONE'], attackHelo: ['Z-10ME ATTACK HELICOPTER', 'AH-1F COBRA (PAKISTAN)', 'MI-35M HIND'], transportHelo: ['MI-17 TRANSPORT HELICOPTER'], loyal: 'SHAHPAR-III',
+      uuv: 'UNDERWATER ATTACK DRONE', recon: ['SHAHPAR-II SPOTTER DRONE', 'BAYRAKTAR TB2 SPOTTER DRONE', 'CH-4B SPOTTER DRONE', 'WING LOONG II SPOTTER DRONE'], attackHelo: ['Z-10ME ATTACK HELICOPTER', 'AH-1F COBRA (PAKISTAN)', 'MI-35M HIND'], // Pakistan has ordered no jet drone of this kind that is known.
+      transportHelo: ['MI-17 TRANSPORT HELICOPTER'], loyal: 'DRONE WINGMAN (NO TYPE ORDERED)',
     },
-    submarine: { label: 'PNS KHALID SUBMARINE', model: 'khalid' },
+    submarine: { label: 'PNS HANGOR SUBMARINE', model: 'hangor' },
     deckJet: 'jf-17',
     parked: ['p3', 'a330mrtt'],
   },
 };
+
+type Kit = Partial<Pick<BlocConfig, 'awacsLabel' | 'uavLabel' | 'ewPlane'>>;
+const NETRA: Kit = { awacsLabel: 'NETRA MK1 AWACS' };
+const FALCON: Kit = { ewPlane: { label: 'FALCON DA-20 JAMMING PLANE', jams: true } };
+const Y8: Kit = { ewPlane: { label: 'Y-8 JAMMING PLANE (IN CONVERSION)', jams: true } };
+const SEAGUARDIAN: Kit = { uavLabel: 'MQ-9B SEAGUARDIAN ISR' };
+const SHAHPAR: Kit = { uavLabel: 'SHAHPAR-II ISR' };
+const CH4: Kit = { uavLabel: 'CH-4B ISR' };
+/**
+ * Radar planes, jammers and scouting drones near their real homes: Netra from Bathinda over the Punjab, sea drones over
+ * the sea, Falcons from Mushaf over the Punjab, the Y-8 from Masroor over the coast. The rest of the choice is the game's own.
+ */
+const KITS: Partial<Record<TheaterId, Partial<Record<WarSide, Kit>>>> = {
+  poonch: { india: NETRA, pakistan: SHAHPAR },
+  kashmir: { pakistan: SHAHPAR },
+  kargil: { pakistan: SHAHPAR },
+  sialkot: { india: NETRA, pakistan: { ...FALCON, uavLabel: 'BAYRAKTAR TB2 ISR' } },
+  lahore: { india: NETRA, pakistan: FALCON },
+  jhelum: { india: NETRA, pakistan: FALCON },
+  sutlej: { india: { ...NETRA, uavLabel: 'DRISHTI-10 ISR' }, pakistan: CH4 },
+  thar: { pakistan: CH4 },
+  sircreek: { india: SEAGUARDIAN, pakistan: Y8 },
+  mumbai: { india: SEAGUARDIAN, pakistan: { ...Y8, ...CH4 } },
+  karachi: { india: SEAGUARDIAN, pakistan: { ...Y8, ...CH4 } },
+  // Neither has arrived: the KJ-500 is on order, and the Shahpar-III has not been handed over.
+  islamabad: { pakistan: { awacsLabel: 'KJ-500 AWACS (ON ORDER)', uavLabel: 'SHAHPAR-III ISR (PROTOTYPE)' } },
+  delhi: { pakistan: { awacsLabel: 'KJ-500 AWACS (ON ORDER)', uavLabel: 'AKINCI ISR' } },
+};
+const USUAL_KIT = Object.fromEntries((['india', 'pakistan'] as const).map((s) => [s, { awacsLabel: BLOCS[s].awacsLabel, uavLabel: BLOCS[s].uavLabel, ewPlane: BLOCS[s].ewPlane }])) as Record<WarSide, Kit>;
+
+/** Gives India and Pakistan the planes and drones they fly on this front. Called before a mission sets up its forces. */
+export function equipFor(front: TheaterId): void {
+  for (const s of ['india', 'pakistan'] as const) Object.assign(BLOCS[s], USUAL_KIT[s], KITS[front]?.[s]);
+}
 
 /** The class of ship for the n-th vessel of its kind. */
 export function shipOf(side: BlocId, kind: keyof BlocConfig['ships'], n = 0): ShipType {

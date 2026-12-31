@@ -13,6 +13,7 @@ const FORCE_NAMES: Array<[keyof WarForceCounts, string, string]> = [
   ['rocketLaunchers', 'rocket launcher', 'rocket launchers'],
   ['ballisticLaunchers', 'ballistic missile launcher', 'ballistic missile launchers'],
   ['ifvs', 'fighting vehicle', 'fighting vehicles'],
+  ['jammingPlanes', 'electronic warfare plane', 'electronic warfare planes'],
   ['reconDrones', 'spotter drone', 'spotter drones'],
   ['attackHelos', 'attack helicopter', 'attack helicopters'],
   ['transportHelos', 'transport helicopter', 'transport helicopters'],
@@ -44,14 +45,15 @@ function threatsOf(m: MissionScenario): string {
 
 export function briefingOf(m: MissionScenario): MissionBriefing & { forces: string } {
   const forces = threatsOf(m);
-  if (m.briefing) return { ...m.briefing, forces };
+  const ew = m.forces?.friendlyJammers ? 'An electronic warfare plane of your own stays behind you.' : '';
+  if (m.briefing) return { ...m.briefing, support: [m.briefing.support, ew].filter(Boolean).join(' '), forces };
   const goal = m.goal;
   const steps = goal ? [goal.text, ...(goal.stages ?? []).map((s) => s.text)] : m.id === 'free_mach_run' ? ['Fly anywhere, and try every weapon and strike on the enemy base'] : ['Hold the sector, wave after wave', 'Rearm with [R] when you are clear'];
   return {
     situation: m.description,
     steps,
     threats: goal?.protect ? `If the ${goal.protect === 'friendly_ship' ? 'ship' : 'battery'} you protect is lost, the mission is lost.` : m.hasIadsC2 ? 'Their batteries share one radar picture. Destroy the command radar and each is on its own.' : '',
-    support: '',
+    support: ew,
     forces,
   };
 }

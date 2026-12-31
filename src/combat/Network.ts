@@ -1,5 +1,5 @@
 import { StrikeId, StructureType, VectorEntity } from '../types/sim';
-import { hiddenUnderwater } from './WarForces';
+import { EW_CALLSIGN, hiddenUnderwater } from './WarForces';
 import { STRIKE_IDS } from './StrikeCommand';
 import type { TacticalDirector } from './TacticalDirector';
 
@@ -54,7 +54,7 @@ const at = (type: StructureType) => (v: VectorEntity): boolean => v.structure ==
 
 const GROUPS: Group[] = [
   { id: 'ewr', side: 'foe', role: 'see', name: 'Early warning radar', does: 'Sees you from 45 km and sends fighters towards you.', loss: 'Their fighters no longer know where you are.', is: at('radar'), building: 'radar' },
-  { id: 'eyes', side: 'foe', role: 'see', name: 'Radar plane', does: 'Looks down into every valley and guides their fighters.', loss: 'Low flying hides you again.', is: (v) => v.kind === 'awacs' },
+  { id: 'eyes', side: 'foe', role: 'see', name: 'Radar plane', does: 'Looks down into every valley and guides their fighters.', loss: 'Low flying hides you again.', is: (v) => v.kind === 'awacs' && !v.ewJammingActive },
   { id: 'uplink', side: 'foe', role: 'see', name: 'Satellite station', does: 'Receives the pictures of their spy satellite, and jams your satellites.', loss: 'Their satellites are blind for good, and the jamming of yours stops.', is: at('uplink'), building: 'uplink' },
   { id: 'c2', side: 'foe', role: 'decide', name: 'Command radar', does: 'Joins all batteries into one picture.', loss: 'Every battery is on its own: shorter reach, slower fire.', is: (v) => v.ncwNodeRole === 'iads_c2' },
   { id: 'command', side: 'foe', role: 'decide', name: 'Command centre', does: 'Gives every battery and fighter its orders.', loss: 'Every battery is on its own: shorter reach, slower fire.', is: at('command'), building: 'command' },
@@ -64,7 +64,7 @@ const GROUPS: Group[] = [
   { id: 'ships', side: 'foe', role: 'shoot', name: 'Warships', does: 'Fire long-range missiles with their own radars.', loss: 'The sea is yours.', is: (v) => Boolean(v.isNaval) },
   { id: 'rockets', side: 'foe', role: 'shoot', name: 'Ballistic missiles', does: 'Bombard your base from far away.', loss: 'Your base is safe from them.', is: (v) => v.kind === 'ballistic' },
   { id: 'silo', side: 'foe', role: 'shoot', name: 'Missile silo', does: 'Holds a missile that can end the war.', loss: 'That missile will never fly.', is: at('silo'), building: 'silo' },
-  { id: 'jammers', side: 'foe', role: 'shoot', name: 'Jammers', does: 'Fill your radar with noise.', loss: 'Your radar sees its full range again.', is: (v) => v.kind === 'ew_jammer' },
+  { id: 'jammers', side: 'foe', role: 'shoot', name: 'Jammers', does: 'Fill your radar with noise.', loss: 'Your radar sees its full range again.', is: (v) => Boolean(v.ewJammingActive) && v.kind !== 'fighter' },
   { id: 'power', side: 'foe', role: 'supply', name: 'Power station', does: 'Feeds the radars of all land batteries.', loss: 'Their radars reach a quarter less far.', is: at('power'), building: 'power' },
   { id: 'ammo', side: 'foe', role: 'supply', name: 'Ammunition store', does: 'Fills the launchers.', loss: 'Their batteries have half their missiles left.', is: at('ammo'), building: 'ammo' },
   { id: 'fuel', side: 'foe', role: 'supply', name: 'Fuel depot', does: 'Fuels their jets.', loss: 'One fighter fewer in every wave.', is: at('fuel'), building: 'fuel' },
@@ -74,6 +74,8 @@ const GROUPS: Group[] = [
   { id: 'underground', side: 'foe', role: 'supply', name: 'Underground complex', does: 'Hides what they do not want you to hit. Only a bunker buster reaches it.', loss: 'The mountain has fallen in on them.', is: at('underground'), building: 'underground' },
 
   { id: 'awacs', side: 'own', role: 'see', name: 'Radar plane', does: 'Shows you every aircraft for hundreds of kilometres.', loss: 'You see only what your own radar sees.', is: (v) => v.ncwNodeRole === 'awacs' },
+  { id: 'noise', side: 'own', role: 'shoot', name: 'Jamming plane', does: 'Fills the radars of their batteries with noise, so that they reach less far.', loss: 'Their batteries see their full range again.', is: (v) => v.callsign === EW_CALLSIGN && Boolean(v.ewJammingActive) },
+  { id: 'ears', side: 'own', role: 'see', name: 'Listening plane', does: 'Hears every radar that is switched on, even behind a hill.', loss: 'You hear only the radars in your own line of sight.', is: (v) => v.callsign === EW_CALLSIGN && !v.ewJammingActive },
   { id: 'jtac', side: 'own', role: 'see', name: 'Forward observer', does: 'Finds ground targets and marks them with a laser.', loss: 'You have to find and mark ground targets yourself.', is: (v) => v.ncwNodeRole === 'jtac' },
   { id: 'patriot', side: 'own', role: 'shoot', name: 'Air defence battery', does: 'Shoots down missiles and jets that come for your base.', loss: 'Your base has no shield.', is: (v) => v.ncwNodeRole === 'friendly_sam' },
   { id: 'fleet', side: 'own', role: 'shoot', name: 'Fleet', does: 'Launches cruise missiles and guards the carrier.', loss: 'Strikes have to come from land.', is: (v) => Boolean(v.isNaval) },

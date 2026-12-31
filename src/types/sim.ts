@@ -403,7 +403,10 @@ export interface WarForceCounts {
   seaDrones?: number;
   attackSubs?: number;
   underwaterDrones?: number;
+  /** Planes that jam the player's radar, or listen to it. */
+  jammingPlanes?: number;
   /** The player's side. */
+  friendlyJammers?: number;
   loyalWingmen?: number;
   friendlyArmor?: number;
   friendlyRockets?: number;

@@ -32,7 +32,7 @@ import { CANOPY_POST_FRAGMENT_SHADER, GRADE_FRAGMENT_SHADER, SANITIZE_FRAGMENT_S
 import { DistantDetail } from './world/DistantDetail';
 import { AircraftId, BlocId, CameraMode, CustomLoadoutSelection, MouseControlMode, QualityTier, SeasonId, TheaterId, TimeId, WeatherId, StartId, WarDomain } from './types/sim';
 import { BaseOps } from './combat/BaseOps';
-import { BLOCS, isWarSide, rivalOf } from './combat/Blocs';
+import { BLOCS, equipFor, isWarSide, rivalOf } from './combat/Blocs';
 import { LiveryTracker } from './aircraft/Livery';
 import { flownBy, NationId } from './aircraft/Nations';
 import { CyberOps } from './combat/CyberOps';
@@ -543,6 +543,7 @@ class AlpineRaptorEngine {
     this.flight.resetSortie(spawnPos, headingDeg, cfg.spawnSpeedMps);
     this.inputs.syncAimToHeading(headingDeg, 2);
 
+    equipFor(theaterId);
     this.combat.startScenario(
       scenarioId,
       this.flight.state.position,
