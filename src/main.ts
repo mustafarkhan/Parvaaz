@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { atMonument } from './data/monuments';
 import { GlowPass } from './shaders/GlowPass';
 import { DIFFICULTIES, DifficultyId } from './combat/Difficulty';
 import {
@@ -485,6 +486,7 @@ class AlpineRaptorEngine {
   }
 
   private pickMission(id: string): void {
+    if (isWarSide(this.combat.side)) this.war.deployAll(this.combat.side);
     const m = MISSION_SCENARIOS.find((s) => s.id === id);
     const here = this.world.currentTheater.id;
     const fits = isWarTheater(here) === isWarSide(this.combat.side);
@@ -505,7 +507,7 @@ class AlpineRaptorEngine {
     this.underway = false;
     this.tacticalModal.showLoadoutNote('');
     const country = isWarSide(this.combat.side) ? this.combat.side : null;
-    if (country) this.war.deploy(country, scenarioId);
+    if (country) this.war.deployAll(country);
     const scenario = MISSION_SCENARIOS.find((m) => m.id === scenarioId);
     if (scenario?.theater) theaterId = scenario.theater;
     // Everything stands on the ground, so without it there is nothing to set up yet.
@@ -554,6 +556,7 @@ class AlpineRaptorEngine {
       cfg.waterLevelM,
       this.world.layout
     );
+    this.combat.war.keepToOwnSide(this.world.sampleHeight, cfg.waterLevelM);
     if (country) openBattle(this.combat, this.war, country);
     this.cyber.reset(country ? this.war.cyberBonus(country) : 0);
     this.parkIfWanted();
@@ -641,7 +644,7 @@ class AlpineRaptorEngine {
   private wireCallbacksAndUi(): void {
     this.combat.onMissileLaunched = () => this.sound.triggerMissileLaunch();
     this.combat.onFlareDeployed = () => this.sound.triggerFlarePop();
-    this.combat.strikes.builtUp = (x, z) => this.world.towns.hasHouse(x, z, 110);
+    this.combat.strikes.builtUp = (x, z) => this.world.towns.hasHouse(x, z, 110) || atMonument(this.world.layout.theater, x, z, 150);
     this.combat.strikes.onNuclear = (at, reachM) => this.world.towns.flatten(at, reachM);
     this.combat.onExplosion = (distM) => this.sound.triggerExplosion(distM);
 

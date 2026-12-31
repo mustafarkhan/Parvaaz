@@ -5,6 +5,7 @@ Reads only the parts of the public GeoParquet files that touch the theatre. The 
 Data: Overture Maps Foundation, OpenStreetMap contributors (ODbL), with Google and Microsoft building outlines.
 """
 import collections, http.client, concurrent.futures as cf, io, math, os, re, struct, sys, time, urllib.parse, urllib.request
+import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
@@ -120,6 +121,45 @@ for i, r in zip(order, rects):
         w, l, a = l, w, a + math.pi / 2
     storeys = floors[i] or (round(high[i] / 3.2) if high[i] else 3 if area[i] > 900 else 2 if area[i] > 110 else 1)
     out.append((word(x), word(z), min(255, round(w * k * 2)), min(255, round(l * k * 2)), round((a % math.pi) / math.pi * 256) % 256, max(1, min(15, int(storeys)))))
+
+# Old quarters are thousands of houses too small for the list above. Around the monuments they are added as blocks, each
+# holding the houses of a 45 m square, turned like the largest of them.
+SIGHTS = [(float(x), float(z)) for x, z in re.findall(r"x: (-?[\d.]+), z: (-?[\d.]+)", (re.search(rf"\n  {name}: \[(.*?)\n  \]", open("src/data/monuments.ts").read(), re.S) or [""])[0])]
+mid = shapely.get_coordinates(shapely.centroid(shapes))
+kept = set(order.tolist())
+squares = collections.defaultdict(list)
+for x0, z0 in SIGHTS:
+    for i in np.nonzero((mid[:, 0] - x0) ** 2 + (mid[:, 1] - z0) ** 2 < 1800**2)[0].tolist():
+        if i not in kept:
+            kept.add(i)
+            squares[int(mid[i, 0] // 45), int(mid[i, 1] // 45)].append(i)
+blocks = 0
+for these in squares.values():
+    m2 = min(1500, area[these].sum())
+    if m2 < 40:
+        continue
+    big = max(these, key=lambda i: area[i])
+    r = shapely.oriented_envelope(shapes[big])
+    if r.geom_type != "Polygon":
+        continue
+    (ax, az), (bx, bz), (cx, cz) = list(r.exterior.coords)[:3]
+    x, z = np.average(mid[these], axis=0, weights=area[these])
+    ratio = min(1.8, max(0.55, math.hypot(bx - ax, bz - az) / max(1, math.hypot(cx - bx, cz - bz))))
+    w, l, a = math.sqrt(m2 * ratio), math.sqrt(m2 / ratio), math.atan2(bz - az, bx - ax)
+    if l < w:
+        w, l, a = l, w, a + math.pi / 2
+    storeys = floors[big] or (round(high[big] / 3.2) if high[big] else 2 + big % 3 if len(these) > 3 else 2)
+    out.append((word(x), word(z), min(255, round(w * 2)), min(255, round(l * 2)), round((a % math.pi) / math.pi * 256) % 256, max(1, min(15, int(storeys)))))
+    blocks += 1
+
+# How much of each 250 m square is under roofs, all buildings counted: where the ground is city and not fields.
+CITY = 256
+roofs = np.zeros((CITY, CITY))
+at = np.floor((mid + HALF) / (2 * HALF) * CITY).astype(int)
+ok = ((at >= 0) & (at < CITY)).all(axis=1)
+np.add.at(roofs, (at[ok, 1], at[ok, 0]), area[ok])
+roofs = np.minimum(255, roofs / (2 * HALF / CITY) ** 2 / 0.16 * 255).astype(np.uint8)
+
 # Neighbours together, so the file compresses and the game can cut it into tiles quickly.
 out.sort(key=lambda b: (b[0] >> 11, b[1] >> 11))
 
@@ -147,4 +187,6 @@ with open(f"public/towns/{name}.bin", "wb") as f:
     for b in out:
         f.write(struct.pack("<HHBBBB", *b))
     f.write(struct.pack(f"<{len(words)}H", *words))
-print(name, len(shapes), "found,", len(out), "buildings kept,", len(words), "road words,", os.path.getsize(f"public/towns/{name}.bin") // 1024, "KB", dict(kinds))
+    if SIGHTS:
+        f.write(roofs.tobytes())
+print(name, len(shapes), "found,", len(out), "buildings kept with", blocks, "blocks,", len(words), "road words,", os.path.getsize(f"public/towns/{name}.bin") // 1024, "KB", dict(kinds))

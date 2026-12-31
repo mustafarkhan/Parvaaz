@@ -55,6 +55,9 @@ export interface WarRecord {
 const fresh = (): WarRecord => ({ won: [], setbacks: 0, sorties: 0, committed: null, refit: {} });
 const STORE = 'parvaaz.indopak';
 
+/** A mission as one of the two countries flies it. */
+export const missionFor = (side: WarSide, m: MissionScenario): MissionScenario => (m.forSide?.[side] ? { ...m, ...m.forSide[side] } : m);
+
 /** The war between India and Pakistan as it stands, kept apart for each side the player may lead. */
 export class IndoPakWar {
   private records: Record<WarSide, WarRecord> = { india: fresh(), pakistan: fresh() };
@@ -223,11 +226,16 @@ export class IndoPakWar {
     return { ...m, goal, initialSamSites: fewer(m.initialSamSites), initialHostileFighters: Math.max(least, fighters), forces: thin(forces, m.goal?.targets), strikes: Object.keys(strikes).length ? strikes : undefined };
   }
 
+  /** Puts every mission as this country flies it where lists and battles look them up. */
+  public deployAll(side: WarSide): void {
+    for (const m of INDO_PAK_MISSIONS) this.deploy(side, m.id);
+  }
+
   /** Puts the adjusted mission where the battle looks missions up. */
   public deploy(side: WarSide, missionId: string): void {
     const written = INDO_PAK_MISSIONS.find((m) => m.id === missionId);
     const at = MISSION_SCENARIOS.findIndex((m) => m.id === missionId);
-    if (written && at >= 0) MISSION_SCENARIOS[at] = this.adjusted(side, written);
+    if (written && at >= 0) MISSION_SCENARIOS[at] = this.adjusted(side, missionFor(side, written));
   }
 
   private save(): void {

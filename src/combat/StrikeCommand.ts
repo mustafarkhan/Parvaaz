@@ -457,7 +457,7 @@ export class StrikeCommand {
     const ship = this.d.vectors.find((v) => v.alive && v.faction === side && v.isNaval && v.depthM === undefined && v.shipClass !== 'sea_drone');
     // The SM-3 is a ship's missile, so NATO reaches orbit from the sea.
     if (ship && (kind === 'cruise' || kind === 'antiship' || kind === 'longsam' || (kind === 'asat' && this.d[hostile ? 'enemy' : 'side'] === 'nato'))) return { at: ship.position.clone().add(new THREE.Vector3(0, 14, 0)), who: ship.callsign };
-    if (kind === 'longsam') {
+    if (kind === 'longsam' && !hostile) {
       const battery = this.d.vectors.find((v) => v.alive && v.ncwNodeRole === 'friendly_sam');
       if (battery) return { at: battery.position.clone().add(new THREE.Vector3(0, 6, 0)), who: battery.callsign };
     }
@@ -482,7 +482,7 @@ export class StrikeCommand {
   private boatFor(kind: StrikeId, hostile: boolean, to: THREE.Vector3): THREE.Vector3 | null {
     const l = this.d.layout;
     if (!l?.sea) return null;
-    const home = hostile ? l.enemyBase : l.carrier ?? l.homeBase;
+    const home = hostile ? l.enemyFrom : l.carrier ?? (l.homeAfar ? l.home : l.homeBase);
     const key = `${hostile ? 'foe' : 'own'}-boat`;
     let spot: THREE.Vector3 | null = null;
     if (kind === 'torpedo') {
@@ -586,7 +586,7 @@ export class StrikeCommand {
       pos: from.clone(), prev: from.clone(), mesh: null, age: -i * 2.2, tried: new Set(), dead: false, plume: null, stage: null, track: [], speed: 0,
       totalSec: 30,
     };
-    if (kind === 'cruise' || kind === 'subcruise') r.totalSec = Math.max(25, flat / CRUISE_MPS);
+    if (kind === 'cruise' || kind === 'subcruise') r.totalSec = THREE.MathUtils.clamp(flat / CRUISE_MPS, 25, 120);
     else if (kind === 'torpedo') r.totalSec = Math.max(24, flat / TORPEDO_MPS);
     else if (kind === 'antiship') r.totalSec = Math.max(22, flat / (CRUISE_MPS * 1.15));
     else if (kind === 'ballistic' || kind === 'tactical') r.totalSec = Math.max(40, flat / 760);

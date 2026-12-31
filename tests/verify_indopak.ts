@@ -11,14 +11,16 @@ import { MISSION_SCENARIOS } from '../src/combat/Missions';
 import { STRIKES } from '../src/combat/StrikeCommand';
 import { TacticalDirector } from '../src/combat/TacticalDirector';
 import { FORMATION_KINDS, FORMATIONS, formationsOn } from '../src/data/formations';
-import { AIR_BASES, FRONT_LINE } from '../src/data/southAsia';
+import { FRONT_LINE } from '../src/data/frontLine';
+import { AIR_BASES } from '../src/data/southAsia';
+import { atMonument, MONUMENTS } from '../src/data/monuments';
 import { WAR_PLACES } from '../src/data/warPlaces';
 import { WAR_TOWNS } from '../src/data/warTowns';
 import { unitName, unitOf } from '../src/data/units';
 import { formationLine } from '../src/ui/Briefing';
 import { F22FlightModel } from '../src/physics/F22FlightModel';
 import { VectorEntity, WarSide, WarTheaterId } from '../src/types/sim';
-import { isSeaTheater, WAR_THEATERS } from '../src/world/BattleLayout';
+import { isSeaTheater, landOf, WAR_THEATERS } from '../src/world/BattleLayout';
 import { prepareHeights, sampleHeights } from '../src/world/RealTerrain';
 import { decodeTowns } from '../src/world/Towns';
 import { THEATERS } from '../src/world/TheaterWorld';
@@ -64,13 +66,13 @@ for (const id of FRONTS) {
   const bad: string[] = [];
   for (const [side, w] of Object.entries(worlds[id])) {
     if (w.layout.distanceM < 42000) bad.push(`${side}: too close`);
-    if (w.layout.sites.length !== 6) bad.push(`${side}: ${w.layout.sites.length} sites`);
-    for (const s of [w.layout.homeBase, w.layout.enemyBase, ...w.layout.sites]) if (w.ground(s.x, s.z) <= water + 2) bad.push(`${side}: wet ground`);
+    if (w.layout.sites.length !== (w.layout.enemyAfar ? 0 : 6)) bad.push(`${side}: ${w.layout.sites.length} sites`);
+    for (const s of [...(w.layout.homeAfar ? [] : [w.layout.homeBase]), ...(w.layout.enemyAfar ? [] : [w.layout.enemyBase]), ...w.layout.sites]) if (w.ground(s.x, s.z) <= water + 2) bad.push(`${side}: wet ground`);
     // No airstrip on a cut-off ridge top: just outside the levelled ground the land must not fall away.
     const b = w.layout.homeBase;
     const [fx, fz] = [Math.sin((b.headingDeg * Math.PI) / 180), -Math.cos((b.headingDeg * Math.PI) / 180)];
     let drop = 0;
-    for (let s = -1400; s <= 1400; s += 140) for (const o of [-560, 560]) drop = Math.max(drop, b.groundM - w.ground(b.x + fx * s - fz * o, b.z + fz * s + fx * o));
+    if (!w.layout.homeAfar) for (let s = -1400; s <= 1400; s += 140) for (const o of [-560, 560]) drop = Math.max(drop, b.groundM - w.ground(b.x + fx * s - fz * o, b.z + fz * s + fx * o));
     if (drop > 320) bad.push(`${side}: ${Math.round(drop)} m drop beside the runway`);
   }
   check(!bad.length, `${id}: bases far apart, six targets, all on dry land`, bad.join('; ') || `${(india.layout.distanceM / 1000).toFixed(0)} km`);
@@ -110,6 +112,32 @@ for (const id of FRONTS) {
 }
 check(FRONTS.every((id) => worlds[id].india.layout.sea === isSeaTheater(id) && (worlds[id].india.layout.carrier !== null) === isSeaTheater(id) && worlds[id].pakistan.layout.carrier === null), 'Only India sails a carrier', 'as in reality');
 
+{
+  // Bases, targets and launchers: none may stand in the other country.
+  const bad: string[] = [];
+  for (const id of FRONTS) for (const side of WAR_SIDES) {
+    const { layout, ground, water } = worlds[id][side];
+    const foe = rivalOf(side) as WarSide;
+    const there = (what: string, own: WarSide, p: { x: number; z: number }): void => void (landOf(id, p.x, p.z) !== own && bad.push(`${id} ${side}: ${own}'s ${what}`));
+    there(layout.homeName, side, layout.homeBase);
+    there(layout.enemyName, foe, layout.enemyBase);
+    for (const s of layout.sites) there(s.type, foe, s);
+    // The same rule, worked out from the border line itself.
+    if (ON_THE_LINE.includes(id)) for (const s of layout.sites) if (crossings(id, layout.homeBase, s) % 2 !== 1) bad.push(`${id} ${side}: ${s.type} this side of the line`);
+    const d = new TacticalDirector(new THREE.Scene());
+    d.side = side;
+    d.enemy = foe;
+    d.startScenario('ip_patrol', new THREE.Vector3(layout.home.x, 9000, layout.home.z), layout.axisDeg, ground, water, layout);
+    d.step(DT, new F22FlightModel().state, false, false, false, false, () => {}, ground, water);
+    for (const kind of ['strategic', 'ballistic', 'tactical', 'cruise', 'longsam', 'asat'] as const) for (const hostile of [true, false]) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const from = (d.strikes as any).launchSite(kind, hostile, new THREE.Vector3());
+      if (from) there(`${kind} launcher`, hostile ? foe : side, from.at);
+    }
+  }
+  check(!bad.length, 'Every base, target, silo and launcher stands in its own country', bad.slice(0, 6).join('; ') || 'both sides of all fronts');
+}
+
 console.log('Two sides');
 for (const side of WAR_SIDES) {
   const b = BLOCS[side];
@@ -119,6 +147,32 @@ for (const side of WAR_SIDES) {
 }
 check(!BLOC_IDS.some((id) => WAR_SIDES.includes(id as WarSide)), 'The world war keeps its four sides', BLOC_IDS.join(', '));
 check(AIR_BASES.filter((b) => b.side === 'india').length > 8 && AIR_BASES.filter((b) => b.side === 'pakistan').length > 8, 'The war room knows both air forces\' bases', AIR_BASES.length);
+
+console.log('Monuments');
+{
+  const bad: string[] = [];
+  let far = 0;
+  for (const id of FRONTS) for (const m of MONUMENTS[id] ?? []) {
+    if (!existsSync(`public/models/monuments/${m.model}.glb`)) bad.push(`${m.name}: no model`);
+    if (Math.max(Math.abs(m.x), Math.abs(m.z)) > 32000) bad.push(`${m.name}: off the map`);
+    if (m.side !== 'both' && landOf(id, m.x, m.z) !== m.side) bad.push(`${m.name}: in the wrong country`);
+    for (const side of WAR_SIDES) {
+      const { layout, ground, water } = worlds[id][side];
+      if (!['sea_link', 'gateway_of_india'].includes(m.model) && ground(m.x, m.z) < water) bad.push(`${m.name}: in the water`);
+      for (const s of layout.sites) if (atMonument(id, s.x, s.z, 600)) bad.push(`${m.name}: next to a ${s.type}`);
+      for (const b of [layout.homeBase, layout.enemyBase]) if (atMonument(id, b.x, b.z, 1200)) bad.push(`${m.name}: on a runway`);
+      // Its grounds are level, except on the waterfront.
+      const a = (m.facesDeg * Math.PI) / 180;
+      const corner = (px: number, pz: number): number => ground(m.x + px * Math.cos(a) - pz * Math.sin(a), m.z + px * Math.sin(a) + pz * Math.cos(a));
+      const ys = [corner(m.plot[0], m.plot[2]), corner(m.plot[1], m.plot[2]), corner(m.plot[0], m.plot[3]), corner(m.plot[1], m.plot[3])];
+      const off = Math.max(...ys.map((y) => Math.abs(y - ground(m.x, m.z))));
+      if (id !== 'mumbai' && m.model !== 'koteshwar_temple') far = Math.max(far, off);
+      if (id !== 'mumbai' && m.model !== 'koteshwar_temple' && off > 6) bad.push(`${m.name}: ${off.toFixed(0)} m out of level`);
+    }
+  }
+  const all = Object.values(MONUMENTS).flat();
+  check(!bad.length && all.length > 30, 'Every monument stands in its own country, on level ground, away from bases and targets', [...new Set(bad)].slice(0, 6).join('; ') || `${all.length} monuments, ${far.toFixed(1)} m at most`);
+}
 
 console.log('Places and formations');
 {
@@ -142,7 +196,8 @@ console.log('Places and formations');
   check(line.includes('II CORPS (1st Armoured') && line.includes('KHARGA is committed'), 'The briefing names who stands on both sides', line.slice(0, 80));
 }
 
-const battle = (id: string, side: WarSide) => {
+const battle = (id: string, side: WarSide, war = new IndoPakWar()) => {
+  war.deploy(side, id);
   const m = MISSION_SCENARIOS.find((x) => x.id === id)!;
   const w = worlds[m.theater as WarTheaterId][side];
   const d = new TacticalDirector(new THREE.Scene());
@@ -169,10 +224,12 @@ console.log('Missions');
 check(DOMAINS.every((k) => INDO_PAK_MISSIONS.some((m) => m.domain === k)) && FRONTS.every((t) => INDO_PAK_MISSIONS.some((m) => m.theater === t)), 'Every domain and every front has a mission', INDO_PAK_MISSIONS.length);
 check(INDO_PAK_MISSIONS.every((m) => !(m.strikes?.tactical || m.strikes?.strategic || m.strikes?.sealaunch || m.enemyStrikes?.some((e) => STRIKES[e.kind].nuclear)) || m.tag.startsWith('NUCLEAR')), 'Only the missions marked so have nuclear weapons', INDO_PAK_MISSIONS.filter((m) => m.tag.startsWith('NUCLEAR')).length);
 check(CAMPAIGNS.every((c) => INDO_PAK_MISSIONS.filter((m) => m.campaign === c).length >= 3) && INDO_PAK_MISSIONS.every((m) => m.campaign && m.briefing), 'Every mission belongs to a campaign and has its briefing', `${CAMPAIGNS.length} campaigns`);
-for (const m of INDO_PAK_MISSIONS) {
+for (const written of INDO_PAK_MISSIONS) {
   const bad: string[] = [];
   for (const side of WAR_SIDES) {
-    const { d, run, p, w } = battle(m.id, side);
+    const { d, run, p, w, m } = battle(written.id, side);
+    const at = m.theater as WarTheaterId;
+    const foe = rivalOf(side) as WarSide;
     const stages = [m.goal!, ...(m.goal!.stages ?? [])];
     if (m.goal!.protect && !d.guardedId) bad.push(`${side}: nothing to guard`);
     for (let i = 0; i < stages.length; i++) {
@@ -183,6 +240,10 @@ for (const m of INDO_PAK_MISSIONS) {
         if (!Number.isFinite(v.position.lengthSq())) bad.push(`${side}: lost ${v.typeLabel}`);
         if (v.isGround && wet) bad.push(`${side}: ${v.typeLabel} in the water`);
         if (v.isNaval && !wet) bad.push(`${side}: ${v.typeLabel} on land`);
+        const own = v.faction === 'hostile' ? foe : side;
+        if (v.isGround && !v.isNaval && landOf(at, v.position.x, v.position.z) !== own) bad.push(`${side}: ${own}'s ${v.typeLabel} on foreign soil`);
+        if (v.isGround && !v.structure && atMonument(at, v.position.x, v.position.z)) bad.push(`${side}: ${v.typeLabel} on a monument`);
+        if (v.objective && v.alive && v.faction === 'hostile' && (v.isGround || v.isNaval) && Math.max(Math.abs(v.position.x), Math.abs(v.position.z)) > 32000) bad.push(`${side}: ${v.typeLabel} is off the map`);
       }
       for (const s of d.space.satellites) if (s.side === 'hostile' && stages[i].targets.includes('satellite')) s.deniedSec = Infinity;
       for (const v of d.vectors.filter((q) => q.objective && q.alive)) d.damageVector(v, 1e6, p.position, 'TEST GBU-57', true);
@@ -190,7 +251,7 @@ for (const m of INDO_PAK_MISSIONS) {
     }
     if (!d.missionWon) bad.push(`${side}: not won${d.missionLost ? `, ${d.lossCause}` : ''}`);
   }
-  check(!bad.length, `${m.id}: can be won from both sides`, [...new Set(bad)].slice(0, 4).join('; ') || `${1 + (m.goal!.stages?.length ?? 0)} phases`);
+  check(!bad.length, `${written.id}: can be won from both sides, with everything on its own soil`, [...new Set(bad)].slice(0, 4).join('; ') || `${1 + (written.goal!.stages?.length ?? 0)} phases`);
 }
 
 console.log('Cyber cell');
@@ -302,7 +363,7 @@ console.log('The running war');
   }
 
   war.deploy('india', FINALE_ID);
-  const { d, run } = battle(FINALE_ID, 'india');
+  const { d, run } = battle(FINALE_ID, 'india', war);
   openBattle(d, war, 'india');
   run(1);
   const eye = d.space.satellites.find((s) => s.side === 'hostile')!;
