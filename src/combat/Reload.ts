@@ -23,13 +23,13 @@ export function reloadHint(d: TacticalDirector): string {
   return rule === 'clear' ? '[R] Reload, away from the enemy' : '[R] Reload, at your start point';
 }
 
-/** Reloads by itself, shortly after the chosen weapon has run out. Only where reloading is allowed anywhere. */
+/** Reloads by itself, shortly after the chosen weapon has run out. Only for beginners: it also repairs and refuels. */
 export class AutoReload {
   public on = true;
   private emptySec = 0;
 
   public allowed(d: TacticalDirector): boolean {
-    return d.difficulty.rearm === 'anywhere';
+    return d.difficulty.id === 'amateur';
   }
 
   /** True when it is time to press the reload key for the pilot. */

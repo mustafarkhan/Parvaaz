@@ -165,6 +165,70 @@ export const MUNITION_REGISTRY: Record<MunitionCode, MunitionSpec> = {
     hojCapable: true,
     brevityCall: 'Fox 3! Phoenix away',
   },
+  'AIM-120C-5': {
+    code: 'AIM-120C-5',
+    name: 'AIM-120C-5 AMRAAM',
+    shortHud: 'AIM-120C-5',
+    slotType: 'AIM120',
+    originTag: 'USA',
+    seekerDesc: 'Active radar with data link',
+    maxRangeKm: 24,
+    noEscapeKm: 11,
+    maxSpeedMps: 1200,
+    motorBurnSec: 7.0,
+    maxG: 38,
+    damage: 180,
+    hojCapable: true,
+    brevityCall: 'Fox 3! AIM-120C AMRAAM',
+  },
+  'R-77': {
+    code: 'R-77',
+    name: 'R-77 (RVV-AE)',
+    shortHud: 'R-77',
+    slotType: 'AIM120',
+    originTag: 'RUS',
+    seekerDesc: 'Active radar, lattice fins',
+    maxRangeKm: 23,
+    noEscapeKm: 10.5,
+    maxSpeedMps: 1200,
+    motorBurnSec: 6.8,
+    maxG: 38,
+    damage: 180,
+    hojCapable: true,
+    brevityCall: 'Fox 3! R-77',
+  },
+  'ASTRA': {
+    code: 'ASTRA',
+    name: 'Astra Mk 1',
+    shortHud: 'ASTRA',
+    slotType: 'AIM120',
+    originTag: 'IND',
+    seekerDesc: 'Indian active radar seeker with data link',
+    maxRangeKm: 26,
+    noEscapeKm: 12,
+    maxSpeedMps: 1250,
+    motorBurnSec: 7.4,
+    maxG: 40,
+    damage: 180,
+    hojCapable: true,
+    brevityCall: 'Fox 3! Astra',
+  },
+  'SD-10': {
+    code: 'SD-10',
+    name: 'SD-10A (export PL-12)',
+    shortHud: 'SD-10',
+    slotType: 'AIM120',
+    originTag: 'CHN/PAK',
+    seekerDesc: 'Active radar with data link',
+    maxRangeKm: 24.5,
+    noEscapeKm: 11,
+    maxSpeedMps: 1230,
+    motorBurnSec: 7.0,
+    maxG: 38,
+    damage: 180,
+    hojCapable: true,
+    brevityCall: 'Fox 3! SD-10',
+  },
 
   // ======================== SLOT 2: WVR DOGFIGHT ========================
   'AIM-9X': {
@@ -247,6 +311,54 @@ export const MUNITION_REGISTRY: Record<MunitionCode, MunitionSpec> = {
     hojCapable: false,
     brevityCall: 'Fox 2! R-74M2 Archer-NG',
   },
+  'AIM-9M': {
+    code: 'AIM-9M',
+    name: 'AIM-9M Sidewinder',
+    shortHud: 'AIM-9M',
+    slotType: 'AIM9X',
+    originTag: 'USA',
+    seekerDesc: 'All-aspect infrared, no helmet sight',
+    maxRangeKm: 8,
+    noEscapeKm: 3.8,
+    maxSpeedMps: 850,
+    motorBurnSec: 4.2,
+    maxG: 35,
+    damage: 155,
+    hojCapable: false,
+    brevityCall: 'Fox 2! Sidewinder',
+  },
+  'R-73E': {
+    code: 'R-73E',
+    name: 'R-73E (AA-11 Archer)',
+    shortHud: 'R-73E',
+    slotType: 'AIM9X',
+    originTag: 'RUS',
+    seekerDesc: 'Helmet-sighted infrared + thrust vectoring',
+    maxRangeKm: 10,
+    noEscapeKm: 4.8,
+    maxSpeedMps: 880,
+    motorBurnSec: 4.4,
+    maxG: 46,
+    damage: 165,
+    hojCapable: false,
+    brevityCall: 'Fox 2! R-73',
+  },
+  'PL-5E': {
+    code: 'PL-5E',
+    name: 'PL-5E II',
+    shortHud: 'PL-5E',
+    slotType: 'AIM9X',
+    originTag: 'CHN/PAK',
+    seekerDesc: 'All-aspect infrared',
+    maxRangeKm: 8,
+    noEscapeKm: 3.8,
+    maxSpeedMps: 850,
+    motorBurnSec: 4.2,
+    maxG: 40,
+    damage: 155,
+    hojCapable: false,
+    brevityCall: 'Fox 2! PL-5',
+  },
 
   // ======================== SLOT 3: AIR-TO-GROUND STRIKE ========================
   'AGM-65G': {
@@ -265,8 +377,8 @@ export const MUNITION_REGISTRY: Record<MunitionCode, MunitionSpec> = {
     hojCapable: false,
     brevityCall: 'Rifle! AGM-65G Maverick',
   },
-  'GBU-39': {
-    code: 'GBU-39',
+  'GBU-53': {
+    code: 'GBU-53',
     name: 'GBU-53/B StormBreaker SDB II',
     shortHud: 'SDB-II',
     slotType: 'AGM65',
@@ -447,6 +559,38 @@ export const MUNITION_REGISTRY: Record<MunitionCode, MunitionSpec> = {
     hojCapable: false,
     brevityCall: 'Special weapon away! B28',
   },
+  'H-4': {
+    code: 'H-4',
+    name: 'H-4 SOW Glide Bomb',
+    shortHud: 'H-4 SOW',
+    slotType: 'AGM65',
+    originTag: 'PAK',
+    seekerDesc: 'Glide bomb with an infrared seeker',
+    maxRangeKm: 26,
+    noEscapeKm: 14,
+    maxSpeedMps: 620,
+    motorBurnSec: 0,
+    maxG: 14,
+    damage: 380,
+    hojCapable: false,
+    brevityCall: 'Rifle! H-4 stand-off weapon',
+  },
+  'SAAW': {
+    code: 'SAAW',
+    name: 'SAAW Smart Anti-Airfield Weapon',
+    shortHud: 'SAAW',
+    slotType: 'AGM65',
+    originTag: 'IND',
+    seekerDesc: 'Satellite-guided 125 kg glide bomb',
+    maxRangeKm: 23,
+    noEscapeKm: 13,
+    maxSpeedMps: 640,
+    motorBurnSec: 0,
+    maxG: 20,
+    damage: 215,
+    hojCapable: false,
+    brevityCall: 'Pickle! SAAW',
+  },
 
   // ======================== SLOT 3: ANTI-SHIP ========================
   'AGM-158C': {
@@ -581,7 +725,7 @@ export const MUNITION_REGISTRY: Record<MunitionCode, MunitionSpec> = {
   },
   'LD-10': {
     code: 'LD-10',
-    name: 'LD-10 / PL-12 Anti-Radiation ARM',
+    name: 'LD-10 Anti-Radiation Missile',
     shortHud: 'LD-10 ARM',
     slotType: 'AGM88',
     originTag: 'PAK/CHN',
@@ -613,7 +757,7 @@ export const MUNITION_REGISTRY: Record<MunitionCode, MunitionSpec> = {
   },
   'SPEAR-EW': {
     code: 'SPEAR-EW',
-    name: 'MBDA SPEAR-3 / ALARM SEAD',
+    name: 'MBDA SPEAR-EW Stand-In Jammer',
     shortHud: 'SPEAR-EW',
     slotType: 'AGM88',
     originTag: 'EUR',
@@ -643,6 +787,22 @@ export const MUNITION_REGISTRY: Record<MunitionCode, MunitionSpec> = {
     hojCapable: true,
     brevityCall: 'Magnum! Kh-31PD Krypton',
   },
+  'RUDRAM-1': {
+    code: 'RUDRAM-1',
+    name: 'Rudram-1 Anti-Radiation Missile',
+    shortHud: 'RUDRAM-1',
+    slotType: 'AGM88',
+    originTag: 'IND',
+    seekerDesc: 'Passive radar homing + millimetre-wave radar at the end',
+    maxRangeKm: 31,
+    noEscapeKm: 17.5,
+    maxSpeedMps: 1230,
+    motorBurnSec: 10.0,
+    maxG: 33,
+    damage: 265,
+    hojCapable: true,
+    brevityCall: 'Magnum! Rudram',
+  },
 };
 
 export type FlightProfile = 'direct' | 'loft' | 'glide' | 'seaskim';
@@ -656,9 +816,9 @@ export interface MunitionBehavior {
   antiShip: boolean;
 }
 
-const BOMBS: MunitionCode[] = ['GBU-39', 'GBU-31', 'LS-6', 'FAB-3000', 'FAB-250', 'B28FI'];
+const BOMBS: MunitionCode[] = ['H-4', 'SAAW', 'GBU-53', 'GBU-31', 'LS-6', 'FAB-3000', 'FAB-250', 'B28FI'];
 const ANTI_SHIP: MunitionCode[] = ['AGM-158C', 'YJ-83K', 'C-802AK', 'EXOCET-AM39', 'KH-35U', 'BRAHMOS-A', 'MARTE-ER'];
-const SATELLITE_GUIDED: MunitionCode[] = ['GBU-39', 'GBU-31', 'LS-6', 'AASM-HAMMER', 'CM-400AKG', 'FAB-3000', 'FAB-250', 'KH-555', 'B28FI'];
+const SATELLITE_GUIDED: MunitionCode[] = ['SAAW', 'GBU-53', 'GBU-31', 'LS-6', 'AASM-HAMMER', 'CM-400AKG', 'FAB-3000', 'FAB-250', 'KH-555', 'B28FI'];
 
 export function getMunitionBehavior(code: MunitionCode): MunitionBehavior {
   const slot = MUNITION_REGISTRY[code].slotType;

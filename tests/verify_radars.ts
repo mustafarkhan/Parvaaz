@@ -6,6 +6,7 @@ import { DIFFICULTIES } from '../src/combat/Difficulty';
 import { RadarEnvironment, RadarSystem } from '../src/combat/RadarSystem';
 import { TacticalDirector } from '../src/combat/TacticalDirector';
 import { AIR_DEFENCE, fitOf, radarOf, radarRange } from '../src/data/radars';
+import { armsIn, pickArms } from '../src/data/nationalArms';
 import { realRange, realWeapon, weaponFacts } from '../src/data/realWeapons';
 import { AircraftId, FlightState, MunitionCode, VectorEntity } from '../src/types/sim';
 import { MUNITION_REGISTRY } from '../src/weapons/WeaponRegistry';
@@ -25,6 +26,19 @@ const short = codes.filter((c) => (realWeapon(c).km ?? Infinity) < MUNITION_REGI
 check(!short.length, 'No weapon flies further here than in reality', short.join(', ') || 'none');
 check(realWeapon('PL-15', 'pakistan').name === 'PL-15E' && realRange(realWeapon('PL-15', 'pakistan')) === '145 km', 'Pakistan flies the export PL-15', weaponFacts('PL-15', 'pakistan'));
 check(realWeapon('PL-15', 'china').km === 200, 'China flies its own', realRange(realWeapon('PL-15', 'china')));
+
+const slots = ['slot1', 'slot2', 'slot3', 'slot4'] as const;
+const kinds = { slot1: 'AIM120', slot2: 'AIM9X', slot3: 'AGM65', slot4: 'AGM88' };
+const wrong: string[] = [];
+for (const j of Object.values(PLAYABLE_AIRCRAFT)) for (const nation of ['', 'india', 'pakistan']) {
+  const a = armsIn(j, nation);
+  for (const s of slots) if (!a.compatibleWeapons[s].includes(a.defaultWeapons[s]) || a.compatibleWeapons[s].some((c) => MUNITION_REGISTRY[c].slotType !== kinds[s])) wrong.push(`${j.id} ${nation} ${s}`);
+}
+check(!wrong.length, 'Every loadout fits its rail, in every country', wrong.join(', ') || 'all');
+const mki = armsIn(PLAYABLE_AIRCRAFT.su30, 'india');
+check(mki.defaultWeapons.slot1 === 'ASTRA' && mki.defaultWeapons.slot4 === 'RUDRAM-1', 'The Su-30MKI carries Astra and Rudram', Object.values(mki.defaultWeapons).join(', '));
+check(!armsIn(PLAYABLE_AIRCRAFT.su30, 'russia').compatibleWeapons.slot1.includes('ASTRA'), 'The Russian Su-30 does not', 'R-77M');
+check(pickArms(mki, { slot1: 'R-37M', slot3: 'BRAHMOS-A' }).slot1 === 'ASTRA' && pickArms(mki, { slot3: 'BRAHMOS-A' }).slot3 === 'BRAHMOS-A', 'A weapon that this country lacks gives way to its own', 'ASTRA');
 
 console.log('Radars');
 const env = (more: Partial<RadarEnvironment> = {}): RadarEnvironment =>
@@ -91,7 +105,10 @@ console.log('Reloading');
   check(wait(20) === 0, 'Switched off, it stays empty', 'off');
   auto.on = true;
   mode('real');
-  check(wait(20) === 0 && reloadHint(d) !== '[R] Reload', 'In REAL the pilot has to do it', reloadHint(d));
+  check(wait(20) === 0 && reloadHint(d) === '[R] Reload', 'In REAL the pilot has to press the key', reloadHint(d));
+  d.aim120Count = 0;
+  check(d.requestRearm({ damage: {}, hp: 1, maxHp: 100 } as unknown as FlightState) && d.aim120Count > 0, 'Which works anywhere', d.aim120Count);
+  d.aim120Count = 0;
   mode('battlespace');
   check(wait(20) === 0, 'And in BATTLESPACE at home', reloadHint(d));
   d.selectedWeapon = 'GUN';

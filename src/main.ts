@@ -35,6 +35,7 @@ import { BaseOps } from './combat/BaseOps';
 import { BLOCS, isWarSide, rivalOf } from './combat/Blocs';
 import { AutoReload } from './combat/Reload';
 import { fitOf, radarOf } from './data/radars';
+import { pickArms } from './data/nationalArms';
 import { LiveryTracker } from './aircraft/Livery';
 import { flownBy, NationId } from './aircraft/Nations';
 import { CyberOps } from './combat/CyberOps';
@@ -358,6 +359,7 @@ class AlpineRaptorEngine {
     this.combat.playerSpec = this.aircraftMesh.setAircraft(this.activeAircraftId, this.nation);
     this.combat.radar.fit(fitOf(radarOf(this.activeAircraftId, this.nation)));
     this.hud.user = this.nation;
+    this.combat.customLoadout = pickArms(this.combat.playerSpec, this.combat.customLoadout);
   }
 
   /** Before launch the crew hangs up anything. After that, new weapons or a new jet count as rearming, with its rules. */
@@ -383,6 +385,7 @@ class AlpineRaptorEngine {
   private applyLoadout(selection?: Partial<CustomLoadoutSelection>): void {
     this.combat.applyAircraftLoadout(this.activeAircraftId, selection);
     this.combat.playerSpec = this.aircraftMesh.currentSpec;
+    this.combat.customLoadout = pickArms(this.combat.playerSpec, selection);
   }
 
   private savedSides(): [BlocId, BlocId] {
