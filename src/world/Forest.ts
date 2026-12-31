@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FOREST_MASK_GLSL, GLSL_TERRAIN_HEIGHT_LIB, MAX_BASES, MAX_CLEARINGS, SHADE_FILL_GLSL, TerrainUniforms } from '../shaders/SimShaders';
-import { PLAN_GLSL, planUniforms } from './CityPlan';
+import { PLAN_GLSL, planTrees, planUniforms } from './CityPlan';
 import { daylight, land, LAND_GLSL } from './Conditions';
 import { FIELDS_GLSL } from './FieldShader';
 import { ROADS_GLSL } from './RoadShader';
@@ -26,7 +26,8 @@ class SeenCells {
   public count = 0;
   private readonly box = new THREE.Box3();
 
-  constructor(private readonly side: number, private readonly cellM: number) {
+  /** leastInCity: which places of a mapped city are worth a look, see TreeCells. */
+  constructor(private readonly side: number, private readonly cellM: number, private readonly leastInCity: number) {
     this.cells = new THREE.InstancedBufferAttribute(new Float32Array(side * side * 2), 2);
     this.cells.setUsage(THREE.DynamicDrawUsage);
   }
@@ -35,6 +36,7 @@ class SeenCells {
     const { side, cellM, box } = this;
     const out = this.cells.array as Float32Array;
     const low = -side / 2;
+    const city = planTrees.value;
     let n = 0;
     for (let bz = 0; bz < side; bz += BLOCK) {
       const nz = Math.min(BLOCK, side - bz);
@@ -51,6 +53,7 @@ class SeenCells {
         if (!view.intersectsBox(box)) continue;
         for (let j = 0; j < nz; j++) {
           for (let i = 0; i < nx; i++) {
+            if (city && city.at((center.x + x + i + 0.5) * cellM, (center.y + z + j + 0.5) * cellM) < this.leastInCity) continue;
             out[n++] = x + i;
             out[n++] = z + j;
           }
@@ -264,9 +267,9 @@ export class Forest {
   private readonly nearCenter = { value: new THREE.Vector2() };
 
   private readonly seen: Record<Kind, SeenCells> = {
-    far: new SeenCells(CELLS, CELL_M),
-    near: new SeenCells(NEAR_CELLS, CELL_M),
-    scrub: new SeenCells(SCRUB_CELLS, SCRUB_M),
+    far: new SeenCells(CELLS, CELL_M, 1),
+    near: new SeenCells(NEAR_CELLS, CELL_M, 1),
+    scrub: new SeenCells(SCRUB_CELLS, SCRUB_M, 2),
   };
   private groundM = 0;
   private readonly view = new THREE.Frustum();

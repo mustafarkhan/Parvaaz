@@ -29,7 +29,12 @@ ROADS = {"motorway": 11, "trunk": 8, "primary": 5.5, "secondary": 4.8, "tertiary
 GRASS = {"park", "grass", "pitch", "golf_course", "garden", "cemetery", "grave_yard", "recreation_ground", "playground", "fairway", "green", "tee", "meadow", "farmland", "greenfield", "zoo", "stadium", "track", "nature_reserve", "plant_nursery"}
 
 # Lawns that photos show around the landmarks and no map has: x, z, radius
-LAWNS = {"islamabad": [(-13230, -5290, 170), (-7760, -5480, 330), (-7640, -5780, 200)]}
+LAWNS = {"islamabad": [(-13230, -5290, 190), (-13215, -5480, 230), (-7760, -5480, 330), (-7640, -5780, 200)]}
+# Grounds where only the monument itself stands, with a lawn: the line of the walls of Lahore Fort, and 25 m around it
+_fort = np.array([(26, 3), (150, 1), (184, 6), (200, 74), (183, 80), (-10, 472), (-335, 308), (-296, 222), (-189, -46), (-26, 0)], float)
+_a = math.radians(259)
+CLEAR = {"lahore": [shapely.Polygon(_fort @ [[math.cos(_a), math.sin(_a)], [-math.sin(_a), math.cos(_a)]] + (-27248, 1275)).buffer(25)]}
+CLEAR = shapely.union_all(CLEAR.get(name, []))
 
 
 def layer(k):
@@ -62,7 +67,7 @@ g, u = layer("u")
 closed = shapely.union_all([g[i] for i in np.nonzero(inside(g, 2000))[0] if u["subtype"][int(i)].as_py() == "military" and shapely.area(g[i]) > 0])
 houses, t = layer("b")
 shapely.prepare(closed)
-open_ground = ~shapely.intersects(closed, houses)
+open_ground = ~shapely.intersects(closed, houses) & ~shapely.intersects(CLEAR, houses)
 t = t.filter(open_ground)
 houses = houses[open_ground]
 area = shapely.area(houses)
@@ -86,7 +91,7 @@ lines, r = layer("r")
 kinds, subs = r["class"].to_pylist(), r["subtype"].to_pylist()
 street = blank()
 shut = blank()
-fill(shut, [closed])
+fill(shut, [closed, CLEAR])
 for i in np.nonzero(inside(lines))[0]:
     w = STREET.get(kinds[i], 0)
     if w:
@@ -130,6 +135,10 @@ grass = np.maximum(grass * 0.9, leafy * 0.8)
 for x, z, r in LAWNS.get(name, []):
     spot = cv2.circle(np.zeros((N, N), np.float32), (int((x - CX + SPAN / 2) / SPAN * N), int((z - CZ + SPAN / 2) / SPAN * N)), int(r / SPAN * N), 0.85, -1)
     grass = np.maximum(grass, cv2.GaussianBlur(spot, (0, 0), 8))
+
+spot = blank()
+fill(spot, [CLEAR])
+grass = np.maximum(grass, 0.8 * half(spot))
 
 # Tree crowns, from the canopy height map: a texel that is half trees has half their height
 tall = np.load(f"{SOURCES}/{name}/canopy.npy").astype(np.float32)

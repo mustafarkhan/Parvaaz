@@ -857,17 +857,23 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
             // Roofs as the photo shows them, each quarter lighter or darker, for those too far off to stand as houses.
             vec2 plot = floor(tXZ / 13.0);
             float each = mix(0.5, crownHash(mod(plot, 4096.0)).x, 1.0 - smoothstep(4.0, 14.0, px1));
-            land = mix(land, mix(vec3(0.165, 0.152, 0.138), vec3(0.17, 0.115, 0.09), step(0.88, each)) * (0.5 + each) * clamp(0.55 + light * 2.6, 0.7, 1.3), plan.y * open);
-            land = mix(land, vec3(0.085, 0.083, 0.08) * (0.85 + 0.3 * rockCol.r) * (1.0 - 0.3 * uWet), plan.x * 0.92 * city * (1.0 - 0.5 * fresh) * (1.0 - mown));
-            // Beyond the houses that stand, their walls and shadows are missing: the quarter would look too pale.
-            land *= 1.0 - 0.36 * smoothstep(20.0 * uDetail, 36.0 * uDetail, tDist) * open * (1.0 - woods) * (1.0 - lawnHere) * (1.0 - waterHere);
+            // Beyond the houses that stand, the roofs are as pale as theirs. Seen from low down, walls hide the streets.
+            float flatHere = smoothstep(16.0 * uDetail, 30.0 * uDetail, tDist);
+            float roofs = plan.y, low = max(0.06, (cameraPosition.y - tHC) / tDist);
+            roofs = mix(roofs, 1.0 - pow(1.0 - min(roofs, 0.98), 1.0 + 0.3 / low), flatHere);
+            float block = mix(0.5, crownHash(floor(tXZ / 52.0)).y, 1.0 - smoothstep(16.0, 60.0, px1));
+            land *= 1.0 - 0.3 * flatHere * plan.y * open;
+            land = mix(land, mix(vec3(0.178, 0.166, 0.15), vec3(0.17, 0.11, 0.085), step(0.88, each)) * (0.46 + 0.6 * each + 0.48 * block) * clamp(0.55 + light * 2.6, 0.7, 1.3), roofs * open);
+            land = mix(land, vec3(0.085, 0.083, 0.08) * (0.85 + 0.3 * rockCol.r) * (1.0 - 0.3 * uWet), plan.x * 0.92 * city * (1.0 - 0.5 * fresh) * (1.0 - mown) * (1.0 - 0.8 * flatHere * smoothstep(0.35, 0.08, low)));
             // Streams, canals and rivers carry mud, lakes are clear
             land = mix(land, mix(vec3(0.045, 0.05, 0.03), vec3(0.03, 0.045, 0.038), smoothstep(0.9, 0.98, plan.w)), waterHere * (1.0 - fresh));
             tRough = mix(tRough, mix(0.4, 0.25, smoothstep(0.9, 0.98, plan.w)), waterHere);
             lampGlow = vec3(0.075, 0.042, 0.013) * uLamps * (0.1 * plan.x + 0.16 * plan.y * step(0.5, each)) * city;
           }
-          if (uRoads && px1 < 40.0 && mown < 0.5) {
-            vec4 road = roadsAt(tXZ, max(px1, 0.05));
+          // Far off in the mapped city its plan has all the streets already.
+          float drawRoads = 1.0 - smoothstep(6.0, 9.0, px1) * city;
+          if (uRoads && px1 < 40.0 && mown < 0.5 && drawRoads > 0.0) {
+            vec4 road = roadsAt(tXZ, max(px1, 0.05)) * drawRoads;
             // Streets of a town are ploughed; elsewhere some of the snow stays on them.
             vec3 asphalt = (uBiome == 1 ? vec3(0.092, 0.082, 0.074) : vec3(0.062, 0.062, 0.066)) * (0.85 + 0.3 * rockCol.r) * (1.0 - 0.3 * uWet);
             asphalt = mix(asphalt, vec3(0.3, 0.32, 0.35), fresh * 0.35 * (1.0 - road.w));

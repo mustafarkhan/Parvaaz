@@ -13,7 +13,7 @@ import { SEASONS, sunPosition, TIMES, weatherFor } from '../src/world/Conditions
 import { prepareHeights, sampleHeights } from '../src/world/RealTerrain';
 import { THEATERS } from '../src/world/TheaterWorld';
 import { MONUMENTS } from '../src/data/monuments';
-import { decodePlan, PLANNED } from '../src/world/CityPlan';
+import { TreeCells, decodePlan, PLANNED } from '../src/world/CityPlan';
 import { decodeTowns, roadGrid } from '../src/world/Towns';
 import { ROAD_CELLS } from '../src/world/RoadShader';
 
@@ -134,6 +134,22 @@ for (const id of PLANNED) {
   check(inside > 50000 && roofed / inside > 0.9, `${id}: houses stand where the plan shows a roof`, `${((roofed / inside) * 100).toFixed(1)} % of ${inside}`);
   const sights = (MONUMENTS[id] ?? []).filter((m) => Math.max(Math.abs(m.x - plan.x), Math.abs(m.z - plan.z)) < half);
   check(sights.length > 3 && sights.every((m) => (at(m.x, m.z) & 15) !== 15), `${id}: its sights are in the plan, none in the water`, sights.map((m) => m.name).join(', '));
+  // The graphics card blends four texels. Wherever that gives it a crown, the list of places for trees must have one.
+  const trees = new TreeCells(plan);
+  const texel = (i: number, k: number) => ((plan.data[k * plan.texels + i] >> 4) & 15) / 15;
+  let missed = 0;
+  let crowns = 0;
+  for (let n = 0; n < 400000; n++) {
+    const [u, v] = [(n * 0.754877666) % 1, (n * 0.569840296) % 1].map((q) => 1 + q * (plan.texels - 3));
+    const [i, k] = [Math.floor(u), Math.floor(v)];
+    const z = (texel(i, k) * (1 - u + i) + texel(i + 1, k) * (u - i)) * (1 - v + k) + (texel(i, k + 1) * (1 - u + i) + texel(i + 1, k + 1) * (u - i)) * (v - k);
+    if (z < 0.06) continue;
+    crowns++;
+    const metres = (t: number, middle: number) => ((t + 0.5) / plan.texels - 0.5) * plan.spanM + middle;
+    if (!trees.at(metres(u, plan.x), metres(v, plan.z))) missed++;
+  }
+  const empty = trees.cells.filter((c) => c === 0).length / trees.cells.length;
+  check(missed === 0 && crowns > 10000 && empty > 0.2, `${id}: no tree of the plan is left out`, `${crowns} places with a crown, ${(empty * 100).toFixed(0)} % of the city has none`);
 }
 {
   let threw = false;

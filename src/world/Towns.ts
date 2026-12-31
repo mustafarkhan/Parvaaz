@@ -33,7 +33,7 @@ const CELLS = REAL_TERRAIN_SIZE_M / CELL_M;
  * roofs of the others. In a dense quarter the detail falls until about MOST_IN_CITY houses are left around the camera.
  */
 const DETAIL = 92;
-const MOST_IN_CITY = 12000;
+const MOST_IN_CITY = 10000;
 /** The list of houses is made anew after this many metres. */
 const STEP_M = 350;
 /** Chimneys, water tanks and stair rooms are only drawn on this many houses, the nearest ones. */
@@ -443,7 +443,7 @@ export class Towns {
           // Dirt and weather, and bigger patches that still show from far away.
           bool upright = vWall.w < 1.5 && !(vKind.x > 0.5 && vKind.x < 1.5);
           vec2 skin = upright ? vec2(vWall.x + vWall.z, vWall.y) : vWall.xz;
-          float blotch = houseNoise(skin * 0.35 + s * 90.0), fine = mix(0.5, houseNoise(skin * 2.1 + s * 50.0), 1.0 - smoothstep(0.25, 0.8, px));
+          float blotch = houseNoise(skin * 0.35 + s * 90.0), fine = px > 0.8 ? 0.5 : mix(0.5, houseNoise(skin * 2.1 + s * 50.0), 1.0 - smoothstep(0.25, 0.8, px));
           if (vKind.x > 0.5 && vKind.x < 1.5) {
             if (flatTop) {
               // Bare or whitewashed concrete, with puddle stains and the shade of the parapet.
@@ -681,6 +681,8 @@ export class Towns {
     if (jumped) this.detail.value = this.detailNext;
     const detail = Math.max(this.detail.value, this.detailNext);
     let n = 0;
+    // Only the nearest cells throw shadows inside the picture of them, and only that one needs the list on the graphics card
+    let shaded = 0;
     this.near = [];
     for (const { c, m } of around) {
       // Those that come into sight before the next list are in this one, and grow out of the ground as they come near
@@ -697,9 +699,14 @@ export class Towns {
       const half = CELL_M / 2 + 60;
       if (k > 0) this.near.push({ from: n, to: n + k, x: c.x, z: c.z, box: new THREE.Box3(new THREE.Vector3(c.x - half, low - 8, c.z - half), new THREE.Vector3(c.x + half, high + 12, c.z + half)) });
       n += k;
+      if (m < SHADE_SPAN_M * 0.71 + CELL_M * 0.71 + 100) shaded = n;
     }
-    this.nearPlace.needsUpdate = this.nearSize.needsUpdate = true;
-    if (renderer) this.shade.draw(renderer, eye.x, eye.z, n, sun);
+    for (const a of [this.nearPlace, this.nearSize]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, shaded * 4);
+      a.needsUpdate = true;
+    }
+    if (renderer) this.shade.draw(renderer, eye.x, eye.z, shaded, sun);
   }
 
   /** Is there a house within this many metres? */
