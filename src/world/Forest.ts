@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FOREST_MASK_GLSL, GLSL_TERRAIN_HEIGHT_LIB, MAX_BASES, MAX_CLEARINGS, SHADE_FILL_GLSL, TerrainUniforms } from '../shaders/SimShaders';
+import { PLAN_GLSL, planTrees, planUniforms } from './CityPlan';
 import { daylight, land, LAND_GLSL } from './Conditions';
 import { FIELDS_GLSL } from './FieldShader';
 import { ROADS_GLSL } from './RoadShader';
@@ -25,7 +26,8 @@ class SeenCells {
   public count = 0;
   private readonly box = new THREE.Box3();
 
-  constructor(private readonly side: number, private readonly cellM: number) {
+  /** leastInCity: which places of a mapped city are worth a look, see TreeCells. */
+  constructor(private readonly side: number, private readonly cellM: number, private readonly leastInCity: number) {
     this.cells = new THREE.InstancedBufferAttribute(new Float32Array(side * side * 2), 2);
     this.cells.setUsage(THREE.DynamicDrawUsage);
   }
@@ -34,6 +36,7 @@ class SeenCells {
     const { side, cellM, box } = this;
     const out = this.cells.array as Float32Array;
     const low = -side / 2;
+    const city = planTrees.value;
     let n = 0;
     for (let bz = 0; bz < side; bz += BLOCK) {
       const nz = Math.min(BLOCK, side - bz);
@@ -50,6 +53,7 @@ class SeenCells {
         if (!view.intersectsBox(box)) continue;
         for (let j = 0; j < nz; j++) {
           for (let i = 0; i < nx; i++) {
+            if (city && city.at((center.x + x + i + 0.5) * cellM, (center.y + z + j + 0.5) * cellM) < this.leastInCity) continue;
             out[n++] = x + i;
             out[n++] = z + j;
           }
@@ -263,9 +267,9 @@ export class Forest {
   private readonly nearCenter = { value: new THREE.Vector2() };
 
   private readonly seen: Record<Kind, SeenCells> = {
-    far: new SeenCells(CELLS, CELL_M),
-    near: new SeenCells(NEAR_CELLS, CELL_M),
-    scrub: new SeenCells(SCRUB_CELLS, SCRUB_M),
+    far: new SeenCells(CELLS, CELL_M, 1),
+    near: new SeenCells(NEAR_CELLS, CELL_M, 1),
+    scrub: new SeenCells(SCRUB_CELLS, SCRUB_M, 2),
   };
   private groundM = 0;
   private readonly view = new THREE.Frustum();
@@ -305,7 +309,7 @@ export class Forest {
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
     mat.customProgramCacheKey = () => `trees-${kind}`;
     mat.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, land, {
+      Object.assign(shader.uniforms, land, planUniforms, {
         uForestCenter: scrub ? this.scrubCenter : near ? this.nearCenter : this.center,
         uGround: terrain.uGround,
         tRoads: terrain.tRoads ?? { value: null },
@@ -345,6 +349,7 @@ export class Forest {
           ${GLSL_TERRAIN_HEIGHT_LIB}
           ${FOREST_MASK_GLSL}
           ${LAND_GLSL}
+          ${PLAN_GLSL}
           ${scrub ? `uniform int uGround;\n${FIELDS_GLSL}\n${ROADS_GLSL}` : ''}
           `
         )
@@ -359,6 +364,12 @@ export class Forest {
           vec4 ln = textureLod(tLandNormal, landUv, 0.0);
           float reach = length(cell - uForestCenter) / ${cells / 2}.0;
           float woods = forestMask(land, uBiome == 2 ? 0.095 : 0.05);
+          vec2 cityUv = planUv(at);
+          if (cityShare(cityUv) > 0.5) {
+            vec4 plan = textureLod(tPlan, cityUv, 0.0);
+            // Trees where the map of the canopy has them, never on a street, a roof or water.
+            woods = ${scrub ? '1.0' : 'plan.x + plan.y > 0.45 || plan.w > 0.7 || plan.z < 0.06 ? 0.0 : clamp(plan.z * 1.15, 0.125, 1.0)'};
+          }
           float grow = ${scrub ? SCRUB_GROW : `step(0.12, woods) * step(r3, woods * 0.95) * ${near ? 'step(reach, 0.98)' : '(1.0 - smoothstep(0.72, 1.0, reach + r1 * 0.12)) * step(' + ((NEAR_CELLS / 2) * 0.98).toFixed(2) + ', length(cell - uNearCenter))'}`};
           for (int i = 0; i < ${MAX_CLEARINGS}; i++) if (distance(at, uClear[i].xy) < uClear[i].z) grow = 0.0;
           for (int i = 0; i < ${MOST_PARKS}; i++) if (distance(at, uPark[i].xy) < uPark[i].z) grow = 0.0;

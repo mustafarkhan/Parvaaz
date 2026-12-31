@@ -1,5 +1,6 @@
 import { FIELDS_GLSL } from '../world/FieldShader';
 import { ROADS_GLSL } from '../world/RoadShader';
+import { PLAN_GLSL, planUniforms } from '../world/CityPlan';
 import { land, LAND_GLSL } from '../world/Conditions';
 import * as THREE from 'three';
 import { daylight } from '../world/Conditions';
@@ -306,7 +307,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
     shader.uniforms.uClearDir = uniforms.uClearDir;
     shader.uniforms.tGround = uniforms.tGround;
     shader.uniforms.tGroundRelief = uniforms.tGroundRelief;
-    Object.assign(shader.uniforms, land, { tRoads: uniforms.tRoads ?? { value: null }, uRoads: uniforms.uRoads ?? { value: false }, tTownShade: uniforms.tTownShade ?? { value: null }, uTownShade: uniforms.uTownShade ?? { value: new THREE.Vector3() } });
+    Object.assign(shader.uniforms, land, planUniforms, { tRoads: uniforms.tRoads ?? { value: null }, uRoads: uniforms.uRoads ?? { value: false }, tTownShade: uniforms.tTownShade ?? { value: null }, uTownShade: uniforms.uTownShade ?? { value: new THREE.Vector3() } });
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -397,6 +398,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
         ${FOREST_MASK_GLSL}
         ${LAND_GLSL}
         ${ROADS_GLSL}
+        ${PLAN_GLSL}
         ${FIELDS_GLSL}
         uniform sampler2D tTownShade;
         uniform vec3 uTownShade;
@@ -658,6 +660,16 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
             vec2 q = abs(vec2(dot(d, e), d.y * e.x - d.x * e.y)) - uClearBase[i].zw;
             mown = max(mown, 1.0 - smoothstep(-25.0, 25.0, max(q.x, q.y)));
           }
+          // The mapped city: where its trees, lawns, streets, roofs and water are.
+          float px0 = max(length(dFdx(tXZ)), length(dFdy(tXZ)));
+          vec2 cityUv = planUv(tXZ);
+          float city = cityShare(cityUv);
+          vec4 plan = texture2D(tPlan, cityUv);
+          // Near the jet the soft edges of the texels are drawn sharp.
+          plan.xy = mix(plan.xy, smoothstep(vec2(0.28), vec2(0.72), plan.xy), 1.0 - smoothstep(1.5, 4.0, px0)) * city;
+          float lawnHere = clamp(plan.w * 2.0, 0.0, 1.0) * city, waterHere = smoothstep(0.62, 0.9, plan.w) * city;
+          woods = mix(woods, plan.z, city);
+          green = mix(green, lawnHere, city);
           woods *= 1.0 - mown;
           // Dark patches in the photo are partly its own shadows, with little true colour left. The game casts its
           // own, so lift them towards the colour of plain soil and grass.
@@ -687,7 +699,6 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           green *= 1.0 - fresh;
 
           // Loose slopes and rock faces erode; meadows, glaciers and flat ground stay smooth.
-          float px0 = max(length(dFdx(tXZ)), length(dFdy(tXZ)));
           float steep = smoothstep(0.16, 0.5, length(landN.xz)) * (1.0 - 0.6 * woods);
           if (steep > 0.02) {
             vec3 cut = erosion(tXZ, landN, px0) * steep;
@@ -716,6 +727,7 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           float farm = uBiome == 1 || uGround == 2 ? 0.0 : (1.0 - smoothstep(0.07, 0.15, length(landN.xz))) * (1.0 - woods) * (1.0 - mown) * (1.0 - snow) * (1.0 - smoothstep(5.0, 16.0, px0 / farOut));
           if (uBiome == 0) farm *= 1.0 - smoothstep(620.0, 900.0, tHC);
           if (uRoads) farm *= 1.0 - smoothstep(0.12, 0.4, texture2D(tRoads, uvLand).a);
+          farm *= 1.0 - city;
           if (farm > 0.01) {
             vec3 crop = fieldsAt(tXZ);
             float lumHere = dot(land, vec3(0.2126, 0.7152, 0.0722)), kind = crop.x;
@@ -836,19 +848,43 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
           // A city runs down to its sea walls, with only a narrow strip of sand.
           if (uGround == 3) shore = 0.7 * (1.0 - smoothstep(uWaterLevel + 1.2, uWaterLevel + 2.6, tHC));
           land = mix(land, vec3(0.40, 0.35, 0.25) * mix(0.8, 1.15, rockCol.r), shore);
-          if (uRoads && px1 < 40.0 && mown < 0.5) {
-            vec4 road = roadsAt(tXZ, max(px1, 0.05));
+          if (city > 0.0) {
+            float open = city * (1.0 - fresh) * (1.0 - mown), light = dot(land, vec3(0.3, 0.6, 0.1));
+            // Yards of trodden earth and paving, lawns, crowns in leaf.
+            land = mix(land, mix(land, vec3(0.15, 0.13, 0.1) * (0.75 + 0.5 * rockCol.r), 0.55), open);
+            land = mix(land, vec3(0.088, 0.108, 0.04) * (0.7 + 0.6 * rockCol.r), lawnHere * 0.72 * open);
+            land = mix(land, vec3(0.034, 0.052, 0.019) * (0.7 + 0.6 * rockCol.r), woods * 0.9 * open);
+            // Roofs as the photo shows them, each quarter lighter or darker, for those too far off to stand as houses.
+            vec2 plot = floor(tXZ / 13.0);
+            float each = mix(0.5, crownHash(mod(plot, 4096.0)).x, 1.0 - smoothstep(4.0, 14.0, px1));
+            // Beyond the houses that stand, the roofs are as pale as theirs. Seen from low down, walls hide the streets.
+            float flatHere = smoothstep(16.0 * uDetail, 30.0 * uDetail, tDist);
+            float roofs = plan.y, low = max(0.06, (cameraPosition.y - tHC) / tDist);
+            roofs = mix(roofs, 1.0 - pow(1.0 - min(roofs, 0.98), 1.0 + 0.3 / low), flatHere);
+            float block = mix(0.5, crownHash(floor(tXZ / 52.0)).y, 1.0 - smoothstep(16.0, 60.0, px1));
+            land *= 1.0 - 0.3 * flatHere * plan.y * open;
+            land = mix(land, mix(vec3(0.178, 0.166, 0.15), vec3(0.17, 0.11, 0.085), step(0.88, each)) * (0.46 + 0.6 * each + 0.48 * block) * clamp(0.55 + light * 2.6, 0.7, 1.3), roofs * open);
+            land = mix(land, vec3(0.085, 0.083, 0.08) * (0.85 + 0.3 * rockCol.r) * (1.0 - 0.3 * uWet), plan.x * 0.92 * city * (1.0 - 0.5 * fresh) * (1.0 - mown) * (1.0 - 0.8 * flatHere * smoothstep(0.35, 0.08, low)));
+            // Streams, canals and rivers carry mud, lakes are clear
+            land = mix(land, mix(vec3(0.045, 0.05, 0.03), vec3(0.03, 0.045, 0.038), smoothstep(0.9, 0.98, plan.w)), waterHere * (1.0 - fresh));
+            tRough = mix(tRough, mix(0.4, 0.25, smoothstep(0.9, 0.98, plan.w)), waterHere);
+            lampGlow = vec3(0.075, 0.042, 0.013) * uLamps * (0.1 * plan.x + 0.16 * plan.y * step(0.5, each)) * city;
+          }
+          // Far off in the mapped city its plan has all the streets already.
+          float drawRoads = 1.0 - smoothstep(6.0, 9.0, px1) * city;
+          if (uRoads && px1 < 40.0 && mown < 0.5 && drawRoads > 0.0) {
+            vec4 road = roadsAt(tXZ, max(px1, 0.05)) * drawRoads;
             // Streets of a town are ploughed; elsewhere some of the snow stays on them.
             vec3 asphalt = (uBiome == 1 ? vec3(0.092, 0.082, 0.074) : vec3(0.062, 0.062, 0.066)) * (0.85 + 0.3 * rockCol.r) * (1.0 - 0.3 * uWet);
             asphalt = mix(asphalt, vec3(0.3, 0.32, 0.35), fresh * 0.35 * (1.0 - road.w));
             // Yards and gardens between the houses.
-            land = mix(land, mix(land, vec3(0.11, 0.105, 0.09), 0.5), road.w * 0.6 * (1.0 - fresh));
+            land = mix(land, mix(land, vec3(0.11, 0.105, 0.09), 0.5), road.w * 0.6 * (1.0 - fresh) * (1.0 - city));
             land = mix(land, vec3(0.078, 0.098, 0.036) * (0.75 + 0.5 * rockCol.r), parkAt * 0.75 * (1.0 - fresh) * (1.0 - shore));
             float on = road.x * (1.0 - 0.7 * smoothstep(12.0, 40.0, px1));
             land = mix(land, asphalt, on);
             land = mix(land, vec3(0.42), road.y * 0.7);
             tWorldNormal = normalize(mix(tWorldNormal, landN, on));
-            lampGlow = vec3(0.075, 0.042, 0.013) * uLamps * road.w * (road.z + 0.1 * road.x);
+            lampGlow += vec3(0.075, 0.042, 0.013) * uLamps * road.w * (road.z + 0.1 * road.x);
           }
           if (inland > 0.0) {
             // Lakes high above the sea have no sheet of water of their own: the ground itself turns smooth and mirrors the sky.

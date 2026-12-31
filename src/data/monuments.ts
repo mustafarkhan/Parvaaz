@@ -18,19 +18,25 @@ export interface Monument {
   topM: number;
   /** On the waterfront: how high the quay is above the sea. */
   quayM?: number;
+  /** The part of the plot without mapped houses, if not all of it. */
+  bare?: [number, number, number, number];
 }
 
 export const MONUMENTS: Partial<Record<TheaterId, Monument[]>> = {
   islamabad: [
-    { model: 'faisal_mosque', name: "FAISAL MOSQUE", side: 'pakistan', x: -13210, z: -5529, facesDeg: 75, plot: [-75, 75, -180, 53], topM: 91 },
-    { model: 'pakistan_monument', name: "PAKISTAN MONUMENT", side: 'pakistan', x: -10322, z: -1468, facesDeg: 130, plot: [-46, 46, -46, 46], topM: 22 },
-    { model: 'parliament_islamabad', name: "PARLIAMENT HOUSE", side: 'pakistan', x: -7691, z: -5573, facesDeg: 247, plot: [-75, 75, -65, 65], topM: 49 },
-    { model: 'centaurus', name: "THE CENTAURUS", side: 'pakistan', x: -12055, z: -3099, facesDeg: 148, plot: [-100, 100, -45, 45], topM: 118 },
+    { model: 'faisal_mosque', name: "FAISAL MOSQUE", side: 'pakistan', x: -13210, z: -5529, facesDeg: 75, plot: [-79, 114, -205, 80], topM: 90 },
+    { model: 'pakistan_monument', name: "PAKISTAN MONUMENT", side: 'pakistan', x: -10343, z: -1487, facesDeg: 130, plot: [-62, 62, -150, 77], topM: 28 },
+    { model: 'parliament_islamabad', name: "PARLIAMENT HOUSE", side: 'pakistan', x: -7691, z: -5573, facesDeg: 238, plot: [-61, 61, -75, 60], topM: 49 },
+    { model: 'supreme_court_islamabad', name: "SUPREME COURT", side: 'pakistan', x: -7554, z: -5314, facesDeg: 238, plot: [-68, 65, -90, 95], topM: 50 },
+    { model: 'aiwan_e_sadr', name: "AIWAN-E-SADR", side: 'pakistan', x: -7571, z: -5783, facesDeg: 238, plot: [-96, 96, -52, 52], topM: 61 },
+    { model: 'centaurus', name: "THE CENTAURUS", side: 'pakistan', x: -12055, z: -3099, facesDeg: 148, plot: [-92, 92, -42, 42], topM: 110 },
   ],
   lahore: [
-    { model: 'badshahi_mosque', name: "BADSHAHI MOSQUE", side: 'pakistan', x: -27501, z: 1324, facesDeg: 79, plot: [-93, 93, -114, 85], topM: 64 },
-    { model: 'minar_e_pakistan', name: "MINAR-E-PAKISTAN", side: 'pakistan', x: -27544, z: 833, facesDeg: 170, plot: [-148, 148, -148, 148], topM: 70 },
-    { model: 'lahore_fort', name: "LAHORE FORT", side: 'pakistan', x: -27248, z: 1275, facesDeg: 259, plot: [-175, 175, -13, 428], topM: 31 },
+    { model: 'badshahi_mosque', name: "BADSHAHI MOSQUE", side: 'pakistan', x: -27501, z: 1324, facesDeg: 79, plot: [-94, 95, -133, 74], topM: 65 },
+    { model: 'minar_e_pakistan', name: "MINAR-E-PAKISTAN", side: 'pakistan', x: -27544, z: 833, facesDeg: 170, plot: [-48, 48, -48, 48], topM: 70 },
+    { model: 'wazir_khan_mosque', name: "WAZIR KHAN MOSQUE", side: 'pakistan', x: -26206, z: 1866, facesDeg: 90, plot: [-26, 26, -45, 42], topM: 35 },
+    { model: 'jahangir_tomb', name: "JAHANGIR'S TOMB", side: 'pakistan', x: -28146, z: -2509, facesDeg: 270, plot: [-50, 50, -50, 50], topM: 34 },
+    { model: 'lahore_fort', name: "LAHORE FORT", side: 'pakistan', x: -27248, z: 1275, facesDeg: 259, plot: [-341, 201, -52, 478], topM: 32, bare: [-32, 32, -16, 26] },
     { model: 'wagah_gate', name: "WAGAH-ATTARI GATE", side: 'both', x: -2551, z: -515, facesDeg: 83, plot: [-55, 78, -108, 108], topM: 110 },
     { model: 'golden_temple', name: "GOLDEN TEMPLE", side: 'india', x: 26220, z: -2219, facesDeg: 306, plot: [-83, 85, -145, 100], topM: 47 },
   ],
@@ -81,13 +87,14 @@ export const MONUMENTS: Partial<Record<TheaterId, Monument[]>> = {
   ],
 };
 
-/** Is this point on the grounds of a monument, or within so many metres of them? */
-export function atMonument(id: TheaterId | undefined, x: number, z: number, m = 0): boolean {
+/** Is this point on the grounds of a monument, or within so many metres of them? houses: asked for a mapped house, which may stand on some. */
+export function atMonument(id: TheaterId | undefined, x: number, z: number, m = 0, houses = false): boolean {
   return Boolean(id && MONUMENTS[id]?.some((o) => {
     const a = (o.facesDeg * Math.PI) / 180;
     const [dx, dz] = [x - o.x, z - o.z];
     const px = dx * Math.cos(a) + dz * Math.sin(a);
     const pz = dz * Math.cos(a) - dx * Math.sin(a);
-    return px > o.plot[0] - m && px < o.plot[1] + m && pz > o.plot[2] - m && pz < o.plot[3] + m;
+    const [x0, x1, z0, z1] = (houses && o.bare) || o.plot;
+    return px > x0 - m && px < x1 + m && pz > z0 - m && pz < z1 + m;
   }));
 }
