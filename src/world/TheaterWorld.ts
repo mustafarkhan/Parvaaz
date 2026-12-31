@@ -30,7 +30,7 @@ import { BASE_PAD, battleLayout, BattleLayout, isSeaTheater, isWarTheater } from
 import { BASE_PLAN, BASE_VEHICLES, isSceneryAtEnemyBase } from './BasePlan';
 import { createBaseGrounds, createStructure } from './StructureKit';
 import { BaseSite } from './BaseSite';
-import { daylight, land, setDaylight, setLand, sunPosition, TIMES, weatherFor, WeatherProfile } from './Conditions';
+import { daylight, floodlight, land, setDaylight, setLand, sunPosition, TIMES, weatherFor, WeatherProfile } from './Conditions';
 import { getTowns, loadTowns, Towns } from './Towns';
 import { createBolt, layBolt } from './Lightning';
 import { drawAfterSky } from '../shaders/GlowPass';
@@ -1320,7 +1320,9 @@ export class TheaterWorld {
         o.userData.keepDetail = true;
         // Their lawns lie just above the ground, and have to win against it from far away.
         const skin = (o as THREE.Mesh).material as THREE.Material | undefined;
-        if (skin) Object.assign(skin, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
+        if (!skin) return;
+        Object.assign(skin, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
+        floodlight(skin);
       }));
       thing.position.set(m.x, Math.max(this.currentTheater.waterLevelM, this.sampleHeight(m.x, m.z)), m.z);
       thing.rotation.y = -THREE.MathUtils.degToRad(m.facesDeg);
