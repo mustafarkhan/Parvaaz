@@ -1,4 +1,6 @@
 import type { NetEdge, NetNode, NetworkPicture, NodeRole } from '../combat/Network';
+import { AIR_DEFENCE } from '../data/radars';
+import { isWarSide } from '../combat/Blocs';
 import type { TacticalDirector } from '../combat/TacticalDirector';
 
 const FONT = '"Saira Semi Condensed", "Inter", -apple-system, sans-serif';
@@ -45,7 +47,9 @@ export class NetworkView {
     };
     const linked = combat.hostileIadsLinked;
     head('THEIR NETWORK', linked ? 'Joined up. Break the command radar or the command centre and every battery fights alone.' : net.nodes.some((q) => q.id === 'c2' || (q.id === 'command' && q.state === 'down')) ? 'Broken. Their batteries fight alone, with shorter reach and slower fire.' : 'No command radar here, so every battery fights alone.', y + 28, linked ? COLOURS.foe.up : '#8ff0b0');
-    head('YOUR NETWORK', combat.friendlyAwacsOnline ? 'The radar plane shares its picture with you.' : 'No picture from the radar plane. You see only with your own radar.', y + split + 24, COLOURS.own.up);
+    const net2 = isWarSide(combat.side) && combat.radar.ground.length ? AIR_DEFENCE[combat.side] : null;
+    const plane = combat.friendlyAwacsOnline ? 'The radar plane shares its picture with you.' : net2 ? 'No picture from the radar plane.' : 'No picture from the radar plane. You see only with your own radar.';
+    head('YOUR NETWORK', net2 ? `${net2.link}: ${net2.about} ${plane}` : plane, y + split + 24, COLOURS.own.up);
 
     const near = this.chosen;
     for (const e of net.edges) this.edge(ctx, e, by, timeSec, !near || e.from === near || e.to === near);
@@ -62,9 +66,12 @@ export class NetworkView {
     const columns: NodeRole[] = ['see', 'decide', 'shoot'];
     columns.forEach((role, c) => {
       const list = nodes.filter((n) => n.role === role);
-      const room = (h - strip) / Math.max(1, list.length);
+      // Too many for one readable column: two narrower ones, which still end well before the middle.
+      const cols = c === 0 && (h - strip) / list.length < 32 ? 2 : 1;
+      const wide = cols === 2 ? Math.min(158, (w - pad * 2 - boxW) / 4 - 16) : boxW;
+      const room = (h - strip) / Math.max(1, Math.ceil(list.length / cols));
       const boxH = Math.min(44, room - 6);
-      list.forEach((n, i) => out.push({ ...n, x: x + pad + ((w - pad * 2 - boxW) * c) / 2, y: y + room * i + (room - boxH) / 2, w: boxW, h: boxH }));
+      list.forEach((n, i) => out.push({ ...n, x: x + pad + ((w - pad * 2 - boxW) * c) / 2 + (i % cols) * (wide + 10), y: y + room * Math.floor(i / cols) + (room - boxH) / 2, w: wide, h: boxH }));
     });
     const sw = (w - pad * 2) / Math.max(1, supply.length);
     supply.forEach((n, i) => out.push({ ...n, x: x + pad + sw * i, y: y + h - 42, w: sw - 8, h: 42 }));
@@ -135,10 +142,11 @@ export class NetworkView {
     ctx.fillStyle = col;
     // The bar shows how much of the group is left.
     ctx.fillRect(n.x, n.y + n.h * (1 - n.left / n.of), 3, n.h * (n.left / n.of));
-    const roomy = n.h >= 34;
+    const roomy = n.h >= 24;
     ctx.font = `600 13px ${FONT}`;
     ctx.fillStyle = n.state === 'down' ? '#a9b5bc' : '#ffffff';
-    const ty = roomy ? n.y + n.h / 2 - 3 : n.y + n.h / 2 + 4;
+    const low = n.h < 34;
+    const ty = roomy ? n.y + n.h / 2 - (low ? 1 : 3) : n.y + n.h / 2 + 4;
     ctx.fillText(n.name, n.x + 11, ty, n.w - (roomy ? 20 : 92));
     if (n.state === 'down') {
       const tw = Math.min(ctx.measureText(n.name).width, n.w - 20);
@@ -146,7 +154,7 @@ export class NetworkView {
     }
     ctx.font = `500 11px ${FONT}`;
     ctx.fillStyle = col;
-    if (roomy) ctx.fillText(n.detail, n.x + 11, n.y + n.h / 2 + 12, n.w - 20);
+    if (roomy) ctx.fillText(n.detail, n.x + 11, n.y + n.h / 2 + (low ? 10 : 12), n.w - 20);
     else {
       ctx.textAlign = 'right';
       ctx.fillText(n.detail, n.x + n.w - 8, ty, 78);

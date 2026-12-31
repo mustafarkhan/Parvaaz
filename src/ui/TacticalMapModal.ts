@@ -17,6 +17,8 @@ import { BLOC_IDS, BLOCS, isWarSide, WAR_SIDES } from '../combat/Blocs';
 import { IndoPakWar } from '../combat/IndoPakWar';
 import { SEASONS, TIMES, WEATHER, weatherFor } from '../world/Conditions';
 import { MUNITION_REGISTRY } from '../weapons/WeaponRegistry';
+import { radarOf, radarRange, RADAR_TYPES } from '../data/radars';
+import { realRange, realWeapon, weaponFacts } from '../data/realWeapons';
 import { isWarTheater, type BattleLayout } from '../world/BattleLayout';
 import { THEATERS } from '../world/TheaterWorld';
 import { showBriefing } from './Briefing';
@@ -49,6 +51,7 @@ export class TacticalMapModal {
   /** Decides which missions of the India v Pakistan war are won, and which are open. */
   public war?: IndoPakWar;
   public onSelectSides?: (side: BlocId, enemy: BlocId) => void;
+  public onToggleAutoReload?: (enabled: boolean) => void;
   public onToggleVoiceRadio?: (enabled: boolean) => void;
   public onSelectConditions?: (time: TimeId, weather: WeatherId, season: SeasonId) => void;
   public onSelectStart?: (start: StartId) => void;
@@ -218,7 +221,8 @@ export class TacticalMapModal {
         const m = MUNITION_REGISTRY[code];
         const opt = document.createElement('option');
         opt.value = code;
-        opt.textContent = `${m.shortHud} (${m.maxRangeKm}KM)`;
+        const real = realWeapon(code, this.nation);
+        opt.textContent = `${real.name} · ${real.km === null ? `${m.maxRangeKm} km in game` : realRange(real)}`;
         if (code === sd.val) opt.selected = true;
         sel.appendChild(opt);
       }
@@ -226,13 +230,19 @@ export class TacticalMapModal {
         const chosen = sel.value as MunitionCode;
         this.onSelectLoadoutSlot?.(sd.slot, chosen);
       });
-      wrap.append(lbl, sel);
+      const facts = document.createElement('div');
+      facts.className = 'slot-facts';
+      facts.textContent = weaponFacts(sd.val, this.nation);
+      wrap.append(lbl, sel, facts);
       selContainer.appendChild(wrap);
     }
 
     const metaEl = document.getElementById('avionics-meta');
     if (metaEl) {
-      metaEl.innerHTML = `RADAR: <strong>${spec.radarName}</strong><br/>EW SUITE: <strong>${spec.ewSuiteName}</strong> • GUN: ${spec.gunLabel}`;
+      const radar = radarOf(activeAircraft, this.nation);
+      const kind = RADAR_TYPES[radar.type];
+      const range = radarRange(radar);
+      metaEl.innerHTML = `RADAR: <strong>${radar.name ?? spec.radarName}</strong><br/>${kind.label}${range ? `, ${range}` : ''}. ${radar.note ? `${radar.note}. ` : ''}${kind.does}<br/>EW SUITE: <strong>${spec.ewSuiteName}</strong> • GUN: ${spec.gunLabel}`;
     }
 
     // 4. Animated Ace Combat Performance & EW Stat Bars
@@ -324,6 +334,10 @@ export class TacticalMapModal {
     document.getElementById('btn-war-room')?.addEventListener('click', () => this.onOpenWarRoom?.());
     document.getElementById('btn-resume')?.addEventListener('click', () => {
       this.onResumeSortie?.();
+    });
+
+    document.getElementById('chk-auto-reload')?.addEventListener('change', (e) => {
+      this.onToggleAutoReload?.((e.target as HTMLInputElement).checked);
     });
 
     document.getElementById('chk-awacs-voice')?.addEventListener('change', (e) => {

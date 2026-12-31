@@ -4,6 +4,8 @@ import type { StrikeCamera } from '../camera/StrikeCamera';
 import { kmText, ProfilePlot, speedMps } from './ProfilePlot';
 import { hiddenUnderwater } from '../combat/WarForces';
 import { STRIKE_IDS, STRIKES } from '../combat/StrikeCommand';
+import { realRange, realWeapon } from '../data/realWeapons';
+import { reloadHint, roundsLeft } from '../combat/Reload';
 import { unitName } from '../data/units';
 import type { BattleLayout } from '../world/BattleLayout';
 import { MapView, TheatreMap } from './TheatreMap';
@@ -41,6 +43,10 @@ export class HudRenderer {
   public theatre: { id: TheaterId; layout: BattleLayout } | null = null;
   /** How many times faster than life the game is running. */
   public warp = 1;
+  /** The country whose jet this is, as its weapons may be other versions. */
+  public user = '';
+  /** Empty rails are filled again without a key press. */
+  public autoReload = false;
   private mapView: MapView | null = null;
   private mapZoom = 1;
   private mapButtons: Array<{ x: number; y: number; w: number; h: number; id: StrikeId | 'launch' | 'map' | 'network' }> = [];
@@ -1563,10 +1569,10 @@ export class HudRenderer {
     const hpPct = Math.round((state.hp / Math.max(1, state.maxHp)) * 100);
     const hull = hpPct > 65 ? 'rgba(255, 255, 255, 0.92)' : hpPct > 35 ? amber : red;
     const slots: Array<{ key: string; wType: string; name: string; count: number }> = [
-      { key: '1', wType: 'AIM120', name: MUNITION_REGISTRY[combat.customLoadout.slot1].shortHud, count: combat.aim120Count },
-      { key: '2', wType: 'AIM9X', name: MUNITION_REGISTRY[combat.customLoadout.slot2].shortHud, count: combat.aim9xCount },
-      { key: '3', wType: 'AGM65', name: MUNITION_REGISTRY[combat.customLoadout.slot3].shortHud, count: combat.agm65Count },
-      { key: '4', wType: 'AGM88', name: MUNITION_REGISTRY[combat.customLoadout.slot4].shortHud, count: combat.agm88Count },
+      { key: '1', wType: 'AIM120', name: realWeapon(combat.customLoadout.slot1, this.user).name, count: combat.aim120Count },
+      { key: '2', wType: 'AIM9X', name: realWeapon(combat.customLoadout.slot2, this.user).name, count: combat.aim9xCount },
+      { key: '3', wType: 'AGM65', name: realWeapon(combat.customLoadout.slot3, this.user).name, count: combat.agm65Count },
+      { key: '4', wType: 'AGM88', name: realWeapon(combat.customLoadout.slot4, this.user).name, count: combat.agm88Count },
     ];
     const chosen = slots.find((s) => s.wType === combat.selectedWeapon) ?? slots[0];
 
@@ -1581,6 +1587,15 @@ export class HudRenderer {
     ctx.font = `500 12px ${FONT}`;
     ctx.fillStyle = '#eaf3f8';
     this.text(ctx, `Gun ${combat.vulcanAmmo}   Flares ${combat.flareCount}`, right - numW - 12, base - 86);
+    // How far it goes on these maps, and how far the real one is said to go.
+    const mSpec = combat.getActiveSlotMunitionSpec();
+    const real = realWeapon(mSpec.code, this.user);
+    this.text(ctx, `Range ${mSpec.maxRangeKm} km here   Real ${realRange(real)}`, right, base - 128);
+    if (roundsLeft(combat) === 0) {
+      ctx.fillStyle = amber;
+      ctx.font = `600 14px ${FONT}`;
+      this.text(ctx, `${this.autoReload ? 'Reloading by itself, or ' : ''}${reloadHint(combat)}`, right, base - 146);
+    }
 
     // All four, one row, the chosen one underlined.
     const cell = 58;

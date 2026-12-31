@@ -1,4 +1,5 @@
 import { CampaignId, GoalTarget, MissionScenario, WarDomain, WarForceCounts, WarSide } from '../types/sim';
+import { AIR_DEFENCE } from '../data/radars';
 import { Formation, formation, FORMATION_KINDS } from '../data/formations';
 import { INDO_PAK_MISSIONS } from './IndoPakMissions';
 import { MISSION_SCENARIOS } from './Missions';
@@ -244,13 +245,20 @@ const SATELLITES: Record<WarSide, Record<SatelliteRole, string>> = {
   pakistan: { ISR: 'PRSC-EO2', SBIRS: 'LAUNCH WARNING', GNSS: 'BEIDOU', SATCOM: 'PAKSAT-MM1' },
 };
 
+/** A second pair of eyes: Chinese satellite pictures for Pakistan, as reported for May 2025, and India's own radar satellite. */
+const PARTNER_EYES: Record<WarSide, string> = { pakistan: 'CHINESE IMAGING SAT', india: 'RISAT-2B' };
+
 /** Just after a mission of this war has been set up: its own satellites, and the head start earlier victories give. */
-export function openBattle(d: Pick<TacticalDirector, 'space' | 'structures' | 'pushRadio'>, war: IndoPakWar, side: WarSide): void {
+export function openBattle(d: Pick<TacticalDirector, 'space' | 'structures' | 'pushRadio' | 'radar' | 'homePos'>, war: IndoPakWar, side: WarSide): void {
   const enemy: WarSide = side === 'india' ? 'pakistan' : 'india';
   for (const s of d.space.satellites) {
     s.name = SATELLITES[s.side === 'friendly' ? side : enemy][s.role];
     if (s.side === 'hostile' && war.holds(side, 'space')) s.deniedSec = Math.max(s.deniedSec, 120);
   }
+  const partner = PARTNER_EYES[side];
+  d.space.satellites.push({ id: partner.toLowerCase(), name: partner, side: 'friendly', role: 'ISR', periodSec: 90, coverage: 0.22, phaseSec: 33, deniedSec: 0 });
+  d.radar.ground = AIR_DEFENCE[side].radars;
+  d.radar.groundAt.copy(d.homePos);
   if (war.holds(side, 'cyber')) {
     d.structures.cutOff('command', 60);
     d.pushRadio('CYBER CELL', '<< We are still inside their network. Their command is down for the first minute. >>', 'info', 'CYBER');
