@@ -14,6 +14,7 @@ import cv2
 import numpy as np
 import pyarrow.parquet as pq
 import shapely
+import shapely.affinity
 
 from city_sources import CITIES, SOURCES, THEATRES
 
@@ -33,7 +34,14 @@ LAWNS = {"islamabad": [(-13230, -5290, 190), (-13215, -5480, 230), (-7760, -5480
 # Grounds where only the monument itself stands, with a lawn: the line of the walls of Lahore Fort, and 25 m around it
 _fort = np.array([(26, 3), (150, 1), (184, 6), (200, 74), (183, 80), (-10, 472), (-335, 308), (-296, 222), (-189, -46), (-26, 0)], float)
 _a = math.radians(259)
-CLEAR = {"lahore": [shapely.Polygon(_fort @ [[math.cos(_a), math.sin(_a)], [-math.sin(_a), math.cos(_a)]] + (-27248, 1275)).buffer(25)]}
+# and the walls of the Red Fort in Delhi
+_red = np.array([(-24, -8), (-325, -19), (-405, 60), (-412, 176), (-417, 389), (-341, 470), (-250, 490), (312, 490), (404, 405), (527, 214), (514, 205), (511, 153), (518, 140), (416, 88), (333, 1), (24, -8)], float)
+_b = math.radians(272)
+_plot = lambda x, z, deg, x0, x1, z0, z1: shapely.affinity.rotate(shapely.box(x + x0, z + z0, x + x1, z + z1), deg, origin=(x, z))
+# Also the court of the Jama Masjid, and Akshardham within its colonnade: their pools are part of the models
+POOLED = [_plot(8148, -3411, 85, -56, 56, -60, 50), _plot(12443, 830, 151, -70, 70, -56, 66)] if name == "delhi" else []
+CLEAR = {"delhi": [shapely.Polygon(_red @ [[math.cos(_b), math.sin(_b)], [-math.sin(_b), math.cos(_b)]] + (8671, -3990)).buffer(12), *POOLED],
+         "lahore": [shapely.Polygon(_fort @ [[math.cos(_a), math.sin(_a)], [-math.sin(_a), math.cos(_a)]] + (-27248, 1275)).buffer(25)]}
 CLEAR = shapely.union_all(CLEAR.get(name, []))
 
 
@@ -70,6 +78,23 @@ shapely.prepare(closed)
 open_ground = ~shapely.intersects(closed, houses) & ~shapely.intersects(CLEAR, houses)
 t = t.filter(open_ground)
 houses = houses[open_ground]
+
+# Some outlines are whole grounds, as of a school: where the height map shows them mostly empty they are no building.
+# Halls newer than that map stay.
+heights = np.load(f"{SOURCES}/{name}/h.npy").astype(np.float32)
+HN = heights.shape[0]
+NEWER = {"Bharat Mandapam"}
+called = t["names"].to_pylist()
+solid = np.ones(len(houses), bool)
+for i in np.nonzero(inside(houses) & (shapely.area(houses) > 2500))[0]:
+    a, b, c, d = shapely.bounds(houses[i])
+    gx, gz = np.meshgrid(np.arange(a + 1, c, 4), np.arange(b + 1, d, 4))
+    m = shapely.contains_xy(houses[i], gx, gz)
+    j, k = (((v[m] - o + SPAN / 2) / SPAN * HN).astype(int).clip(0, HN - 1) for v, o in ((gx, CX), (gz, CZ)))
+    solid[i] = called[i] in NEWER or not m.any() or (heights[k, j] > 3).mean() > 0.4
+print(int((~solid).sum()), "outlines of whole grounds left out")
+t = t.filter(solid)
+houses = houses[solid]
 area = shapely.area(houses)
 floors, high = t["num_floors"].to_pylist(), t["height"].to_pylist()
 near = inside(houses)
@@ -77,8 +102,6 @@ roof = blank()
 fill(roof, houses[near & (area > 14)])
 
 # Houses that nobody mapped, as in the old towns: where the height map shows them, blocks of 8 m
-heights = np.load(f"{SOURCES}/{name}/h.npy").astype(np.float32)
-HN = heights.shape[0]
 BLOCK = 4
 m = HN // BLOCK
 bare = 1 - np.minimum(1, cv2.resize(cv2.dilate(roof, np.ones((3, 3), np.uint8)), (HN, HN), interpolation=cv2.INTER_AREA).astype(np.float32) / 255)
@@ -114,6 +137,8 @@ water, flowing = blank(), blank()
 g, w = layer("w")
 for i in np.nonzero(inside(g))[0]:
     kind = w["class"][int(i)].as_py()
+    if any(p.intersects(g[i]) for p in POOLED):
+        continue
     on = flowing if kind in ("river", "canal", "stream", "drain", "ditch") else water
     fill(on, [g[i] if g[i].geom_type in ("Polygon", "MultiPolygon") else g[i].buffer({"river": 7, "canal": 7, "stream": 2.5}.get(kind, 1.5))])
 flowing = half(flowing) * (1 - street)
