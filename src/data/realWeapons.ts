@@ -25,15 +25,22 @@ const REAL: Record<MunitionCode, RealWeapon> = {
   'R-77M': { km: 190 },
   'R-37M': { km: 300, note: 'Estimates run from 300 to 400 km' },
   'AIM-54A': { km: 135 },
+  'AIM-120C-5': { km: 100, note: 'The version in Pakistani service' },
+  'R-77': { km: 80 },
+  ASTRA: { km: 110 },
+  'SD-10': { km: 100, note: 'As the PL-12 that it comes from. Sources run from 70 to 100 km' },
 
   'AIM-9X': { km: 35, note: 'Estimate' },
   'PL-10': { km: 22, note: 'Estimate' },
   'IRIS-T': { km: 25 },
   'MICA-IR': { km: 80 },
   'R-74M2': { km: 40 },
+  'AIM-9M': { km: 18, note: 'Estimate' },
+  'R-73E': { km: 30 },
+  'PL-5E': { km: 16, note: 'Estimate' },
 
   'AGM-65G': { km: 27 },
-  'GBU-39': { km: 110, note: 'Against a target that stands still' },
+  'GBU-53': { km: 110, note: 'Against a target that stands still' },
   'GBU-31': { km: 28 },
   'AASM-HAMMER': { km: 70 },
   'BRIMSTONE-3': { km: 60 },
@@ -43,6 +50,8 @@ const REAL: Record<MunitionCode, RealWeapon> = {
   'FAB-3000': { km: 50, note: 'Estimate, with the wing kit' },
   'FAB-250': { km: 60, note: 'Estimate, with the wing kit' },
   'KH-555': { km: 2500, note: 'Estimates run from 2,000 to 3,500 km' },
+  'H-4': { km: 120 },
+  SAAW: { km: 100 },
   B28FI: { km: null, note: 'Falls freely, so it has no range of its own' },
 
   'AGM-158C': { km: 370, note: 'The maker only says more than 370 km' },
@@ -58,6 +67,7 @@ const REAL: Record<MunitionCode, RealWeapon> = {
   'YJ-91': { km: 110, note: 'As the Kh-31P that it comes from' },
   'SPEAR-EW': { km: 140, note: 'As the SPEAR 3 that it comes from' },
   'KH-31PD': { km: 250 },
+  'RUDRAM-1': { km: 150, note: 'Sources run from 100 to 250 km' },
 };
 
 /** Versions that a country flies in place of the one in the game's list. */
@@ -65,11 +75,6 @@ const EXPORTS: Record<string, Partial<Record<MunitionCode, RealWeapon>>> = {
   pakistan: {
     'PL-15': { name: 'PL-15E', km: 145, note: 'Export version of the Chinese PL-15' },
     'PL-10': { name: 'PL-10E', km: 22, note: 'Export version. Estimate' },
-    'AIM-120D': { name: 'AIM-120C-5', km: 100, note: 'The version in Pakistani service' },
-  },
-  india: {
-    'R-77M': { name: 'R-77 (RVV-AE)', km: 80, note: 'The version in Indian service' },
-    'R-74M2': { name: 'R-73E', km: 30, note: 'The version in Indian service' },
   },
 };
 

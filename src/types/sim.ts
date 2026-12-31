@@ -91,15 +91,22 @@ export type MunitionCode =
   | 'R-77M'
   | 'R-37M'
   | 'AIM-54A'
+  | 'AIM-120C-5'
+  | 'R-77'
+  | 'ASTRA'
+  | 'SD-10'
   // Slot 2: WVR Dogfight HOBS
   | 'AIM-9X'
   | 'PL-10'
   | 'IRIS-T'
   | 'MICA-IR'
   | 'R-74M2'
+  | 'AIM-9M'
+  | 'R-73E'
+  | 'PL-5E'
   // Slot 3: Air-to-Ground Precision / Standoff Strike
   | 'AGM-65G'
-  | 'GBU-39'
+  | 'GBU-53'
   | 'GBU-31'
   | 'AASM-HAMMER'
   | 'BRIMSTONE-3'
@@ -110,6 +117,8 @@ export type MunitionCode =
   | 'FAB-250'
   | 'KH-555'
   | 'B28FI'
+  | 'H-4'
+  | 'SAAW'
   // Slot 3: Anti-Ship
   | 'AGM-158C'
   | 'YJ-83K'
@@ -123,7 +132,8 @@ export type MunitionCode =
   | 'LD-10'
   | 'YJ-91'
   | 'SPEAR-EW'
-  | 'KH-31PD';
+  | 'KH-31PD'
+  | 'RUDRAM-1';
 
 export interface CustomLoadoutSelection {
   slot1: MunitionCode;

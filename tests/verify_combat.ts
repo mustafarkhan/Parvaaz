@@ -115,7 +115,7 @@ const rate = (n: number, trial: () => boolean) => {
       run(c, p, 70, { fire: 1, until: () => !v.alive });
       return !v.alive;
     });
-  for (const code of ['GBU-39', 'AGM-65G'] as MunitionCode[]) {
+  for (const code of ['GBU-53', 'AGM-65G'] as MunitionCode[]) {
     const k = ground(code);
     check(k >= 0.8, `${code} destroys a tank at 11 km`, `${Math.round(k * 100)}%`);
   }
