@@ -81,7 +81,7 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     name: 'CHINA, PAKISTAN & ALLIES',
     short: 'CHN/PAK',
     members: 'China, Pakistan and their allies',
-    roster: ['j20', 'j35', 'j15', 'j10c', 'jf17', 'j16', 'h6k', 'h20', 'f16', 'mirage5', 'su35', 'su30', 'su27'],
+    roster: ['j20', 'j35', 'j15', 'j10c', 'jf17', 'ldmf', 'j16', 'h6k', 'h20', 'f16', 'mirage5', 'su35', 'su30', 'su27'],
     fighters: [
       { glb: 'j20', label: 'J-20A (CHINA)', rwr: '20', hasEscortEw: true },
       { glb: 'j10c', label: 'J-10CE (PAKISTAN)', rwr: '10', hasEscortEw: true },
@@ -324,11 +324,12 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     name: 'PAKISTAN',
     short: 'PAKISTAN',
     members: 'Pakistan Army, Air Force, Navy, SUPARCO satellites and Cyber Command',
-    roster: ['j35', 'j10c', 'jf17', 'f16', 'f16a', 'mirage5'],
+    roster: ['j35', 'ldmf', 'j10c', 'jf17', 'f16', 'f16a', 'mirage5'],
     fighters: [
       { glb: 'j35', label: 'J-35AE (PAKISTAN)', rwr: 'J5', hasEscortEw: true },
       { glb: 'j10c', label: 'J-10CE (PAKISTAN)', rwr: '10', hasEscortEw: true },
       { glb: 'jf17', label: 'JF-17C BLOCK III (PAKISTAN)', rwr: 'JF', hasEscortEw: true },
+      { glb: 'ldmf', label: 'LDMF (PAKISTAN)', rwr: 'LD', hasEscortEw: true },
       { glb: 'f16', label: 'F-16C (PAKISTAN)', rwr: '16' },
       { glb: 'f16a', label: 'F-16A MLU (PAKISTAN)', rwr: '16' },
       { glb: 'mirage5', label: 'MIRAGE III EA (PAKISTAN)', rwr: 'M3' },

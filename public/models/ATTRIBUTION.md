@@ -71,6 +71,8 @@ their own, so keep them out of a public repository.
 ## 4. First-party
 - All shaders,
   audio synthesis, terrain and code in this repository.
+- `ldmf.glb`, AVIC's LDMF concept, built from scratch by `tools/models/ldmf.mjs` after its published size and photographs of
+  the scale model at Zhuhai 2026. No other model was used.
 
 ## Rebuilding
 `node tools/fetch_authentic_assets.mjs` (downloads sources to `/tmp/parvaaz_raw`) then

@@ -27,7 +27,7 @@ export const newAirframe = (): AirframeDamage => ({
   events: [],
 });
 
-const SINGLE_ENGINE = new Set<AircraftId>(['f16', 'f35', 'j10c', 'jf17', 'gripen', 'mirage2000', 'mirage5']);
+const SINGLE_ENGINE = new Set<AircraftId>(['f16', 'f35', 'j10c', 'jf17', 'gripen', 'mirage2000', 'mirage5', 'ldmf']);
 
 type System = 'engine' | 'controls' | 'leftWing' | 'rightWing' | 'radar';
 const NAMES: Record<System, string> = {

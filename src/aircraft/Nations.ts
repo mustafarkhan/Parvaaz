@@ -78,6 +78,7 @@ const OPERATORS: Partial<Record<AircraftId, NationId[]>> = {
   mirage2000: ['france', 'greece', 'india', 'uae', 'taiwan'],
   mirage4: ['france'],
   mirage5: ['pakistan'],
+  ldmf: ['pakistan'],
   kf21: ['skorea'],
   su30: ['russia', 'india', 'china', 'vietnam'],
   su35: ['russia', 'china'],
