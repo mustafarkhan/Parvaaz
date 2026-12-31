@@ -195,8 +195,14 @@ kbd {
 .hangar-sub {
   font-family: var(--font-mono);
   font-size: 10.5px;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.08em;
   color: var(--ac-green);
+  /* The panel below covers a second line. */
+  white-space: nowrap;
+}
+
+.hangar-brand {
+  flex: none;
 }
 
 .hangar-top-controls {
