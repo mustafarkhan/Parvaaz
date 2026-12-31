@@ -102,6 +102,17 @@ const BRIEFING_FRAME_MS = 60;
 const LOADING_FRAME_MS = 300;
 /** The flight may begin after this long. What is still missing then appears on the way. */
 const LOAD_LIMIT_MS = 5000;
+/** So many pictures in a row have to fail before the player is told. */
+const FAILED_FRAMES_TO_WARN = 60;
+
+function showError(text: string): void {
+  const banner = document.createElement('pre');
+  banner.setAttribute('role', 'alert');
+  banner.style.cssText =
+    'position:fixed;top:60px;left:20px;right:20px;z-index:9999;background:rgba(40,6,10,0.95);color:#ff8090;border:1px solid #ff3b52;padding:14px;font:12px monospace;white-space:pre-wrap;';
+  banner.textContent = text;
+  document.body.appendChild(banner);
+}
 
 /** The picture quality that was smooth last time. A new player starts in the middle. */
 function savedPictureLevel(): number {
@@ -180,6 +191,10 @@ class AlpineRaptorEngine {
   private running = false;
   /** The mission is set up and its models are here. The film tool waits for this. */
   private ready = false;
+  /** The pilot has taken over, so new weapons and jets follow the same rules as rearming. */
+  private underway = false;
+  private failedFrames = 0;
+  private readonly seenErrors = new Set<string>();
 
   private readonly baseOps: BaseOps;
   private startAt: StartId = 'air';
@@ -323,14 +338,33 @@ class AlpineRaptorEngine {
 
   private selectPlayableAircraft(id: AircraftId): void {
     this.activeAircraftId = id;
-    const flyers = flownBy(this.combat.side, id);
+    this.paintJet();
+    this.flight.applyAircraftSpec(id);
+    this.applyLoadout();
+    this.sound.setGunFrequency(this.aircraftMesh.currentSpec.gunFreqHz);
+    this.listHangar();
+  }
+
+  /** Puts the jet in the colours of its country. Weapons, fuel and damage stay as they are. */
+  private paintJet(): void {
+    const flyers = flownBy(this.combat.side, this.activeAircraftId);
     this.nation = flyers.find((n) => n === this.pickedNation) ?? flyers[0];
     this.liveries.reset();
     this.tacticalModal.showNations(flyers, this.nation);
-    const spec = this.aircraftMesh.setAircraft(id, this.nation);
-    this.flight.applyAircraftSpec(id);
-    this.applyLoadout();
-    this.sound.setGunFrequency(spec.gunFreqHz);
+    this.combat.playerSpec = this.aircraftMesh.setAircraft(this.activeAircraftId, this.nation);
+  }
+
+  /** Before launch the crew hangs up anything. After that, new weapons or a new jet count as rearming, with its rules. */
+  private crewMayChange(): boolean {
+    if (!this.underway) return true;
+    const ok = this.combat.requestRearm(this.flight.state);
+    const why = this.combat.playerDown ? 'Wait for your spare jet.' : this.combat.commsFeed[0]?.text.replace(/<<|>>/g, '').trim() ?? '';
+    this.tacticalModal.showLoadoutNote(ok ? '' : `No change: ${why}`);
+    if (!ok) this.listHangar();
+    return ok;
+  }
+
+  private listHangar(): void {
     this.tacticalModal.buildHangarUi(
       this.activeAircraftId,
       this.world.currentTheater.id,
@@ -463,6 +497,8 @@ class AlpineRaptorEngine {
   private loadTheaterAndSortie(theaterId: TheaterId, scenarioId: string): void {
     this.sortieSeq++;
     this.ready = false;
+    this.underway = false;
+    this.tacticalModal.showLoadoutNote('');
     const country = isWarSide(this.combat.side) ? this.combat.side : null;
     if (country) this.war.deploy(country, scenarioId);
     const scenario = MISSION_SCENARIOS.find((m) => m.id === scenarioId);
@@ -795,9 +831,14 @@ class AlpineRaptorEngine {
     };
 
     const toggleMapModal = () => {
+      // From the war room the way leads back to the hangar, not into the battle behind it.
+      if (this.warRoom.isOpen()) return this.warRoom.onLeave?.();
       const nextOpen = !this.tacticalModal.isOpen();
+      // Nothing to fly yet: the launch button waits for the same.
+      if (!nextOpen && !this.ready) return;
       this.tacticalModal.setOpen(nextOpen);
       this.inputs.isModalOpen = nextOpen;
+      this.tacticalModal.showLoadoutNote('');
       const hint = document.getElementById('flight-hint');
       if (nextOpen) {
         this.inputs.releaseFlightLock();
@@ -824,9 +865,11 @@ class AlpineRaptorEngine {
       } catch {
         // Private browsing.
       }
-      this.selectPlayableAircraft(this.activeAircraftId);
+      this.paintJet();
+      this.listHangar();
     };
     this.tacticalModal.onSelectAircraft = (id) => {
+      if (id === this.activeAircraftId || !this.crewMayChange()) return;
       this.selectPlayableAircraft(id);
       // A jet of another size may fit the carrier where this one did not, or the other way round.
       if (this.startAt === 'base' || this.combat.activeScenario.start === 'base') this.loadTheaterAndSortie(this.world.currentTheater.id, this.combat.activeScenario.id);
@@ -834,12 +877,15 @@ class AlpineRaptorEngine {
     };
 
     this.tacticalModal.onSelectLoadoutSlot = (slot, code) => {
+      if (!this.crewMayChange()) return;
       this.combat.setWeaponForSlot(slot, code);
       this.sound.playAvionicsBeep(710, 0.05, 0.03);
     };
 
     this.tacticalModal.onApplyLoadoutPreset = (selection) => {
+      if (!this.crewMayChange()) return;
       this.applyLoadout(selection);
+      this.listHangar();
       this.sound.playAvionicsBeep(760, 0.06, 0.035);
     };
 
@@ -1043,10 +1089,29 @@ class AlpineRaptorEngine {
     this.picture.frame(nowMs);
   }
 
+  /** One picture. The next one is asked for first, so that an error costs a single picture and not the game. */
   private tick(nowMs: number): void {
+    requestAnimationFrame((t) => this.tick(t));
+    try {
+      this.frame(nowMs);
+    } catch (err) {
+      this.frameFailed(err);
+    }
+  }
+
+  private frameFailed(err: unknown): void {
+    const text = err instanceof Error ? err.message : String(err);
+    // The same error can come back with every picture.
+    if (!this.seenErrors.has(text)) {
+      this.seenErrors.add(text);
+      console.error('[FRAME ERROR]', err);
+    }
+    if (++this.failedFrames === FAILED_FRAMES_TO_WARN) showError(`The game has run into an error it cannot get past. Reload the page to start again.\n\n${text}`);
+  }
+
+  private frame(nowMs: number): void {
     // The briefing covers most of the picture behind it, and the computer has models to unpack meanwhile.
     if (this.tacticalModal.isOpen() && nowMs - this.lastFrameMs < (this.ready ? BRIEFING_FRAME_MS : LOADING_FRAME_MS) && nowMs > this.lastFrameMs) {
-      requestAnimationFrame((t) => this.tick(t));
       return;
     }
     const dt = Math.max(0, Math.min((nowMs - this.lastFrameMs) / 1000, 0.05));
@@ -1060,7 +1125,7 @@ class AlpineRaptorEngine {
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.flight.state.quaternion);
     const ctrl = this.inputs.poll(dt, fwd, this.flight.stickAim);
 
-    // The jet flies itself behind the briefing screen, and while the pilot reads the theatre map.
+    // The jet flies itself while the pilot reads the theatre map. Behind the briefing screen it holds still.
     const s = this.flight.state;
     if (this.strikeCam.round && !inHangar) {
       const danger = this.combat.playerDown || (!this.combat.missionLost && this.combat.getIncomingMissilesOnPlayer().length > 0);
@@ -1075,9 +1140,9 @@ class AlpineRaptorEngine {
         ? {
             ...ctrl,
             pitch: THREE.MathUtils.clamp((climb - s.pitchDeg) * 0.03, -0.25, handsOff ? 0.5 : 0.25),
-            roll: THREE.MathUtils.clamp(((inHangar ? 12 : 0) - s.rollDeg) * 0.015, -0.25, 0.25),
+            roll: THREE.MathUtils.clamp(-s.rollDeg * 0.015, -0.25, 0.25),
             yaw: 0,
-            throttleDirect: inHangar ? 0.86 : ctrl.throttleDirect,
+            throttleDirect: ctrl.throttleDirect,
             fireGun: false,
             launchMissilePressed: false,
             deployCountermeasurePressed: inHangar ? false : ctrl.deployCountermeasurePressed,
@@ -1096,12 +1161,12 @@ class AlpineRaptorEngine {
     this.hud.warp = this.warp;
     this.hud.strikeCam = this.strikeCam;
 
-    this.flight.groundRule = inHangar ? 'off' : 'solid';
     this.flight.ground.gearM = this.aircraftMesh.gearHeightM;
     this.flight.ground.settle(this.flight.state);
-    // Behind the briefing screen a parked jet waits where it stands.
-    if (!inHangar || !s.onGround) this.flight.step(dt, activeCtrl, this.world.sampleHeight, this.world.currentTheater.waterLevelM);
+    // Behind the briefing screen the jet waits where it is, as the battle does.
+    if (!inHangar) this.flight.step(dt, activeCtrl, this.world.sampleHeight, this.world.currentTheater.waterLevelM);
     if (!inHangar) {
+      this.underway = true;
       const { sampleHeight, currentTheater } = this.world;
       this.baseOps.update(dt, this.world.runways);
       for (let n = 0; n < this.warp; n++) {
@@ -1289,8 +1354,7 @@ class AlpineRaptorEngine {
       this.baseOps
     );
     this.tacticalModal.render(this.world.currentTheater.id, this.world.layout, this.flight.state, this.combat);
-
-    requestAnimationFrame((t) => this.tick(t));
+    this.failedFrames = 0;
   }
 }
 
@@ -1302,10 +1366,6 @@ window.addEventListener('DOMContentLoaded', () => {
   } catch (err) {
     console.error('[ENGINE BOOT ERROR]', err);
     showLoading(null);
-    const banner = document.createElement('pre');
-    banner.style.cssText =
-      'position:fixed;top:60px;left:20px;right:20px;z-index:9999;background:rgba(40,6,10,0.95);color:#ff8090;border:1px solid #ff3b52;padding:14px;font:12px monospace;white-space:pre-wrap;';
-    banner.textContent = `ENGINE ERROR:\n${err instanceof Error ? err.stack || err.message : String(err)}`;
-    document.body.appendChild(banner);
+    showError(`ENGINE ERROR:\n${err instanceof Error ? err.stack || err.message : String(err)}`);
   }
 });
