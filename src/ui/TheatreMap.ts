@@ -11,6 +11,9 @@ import { getRealTerrain } from '../world/RealTerrain';
 import { REAL_TERRAIN_SIZE_M } from '../world/TerrainGrid';
 import { sampleTheaterTerrainHeight, THEATERS } from '../world/TheaterWorld';
 
+/** A unit's name without its brackets, cut after a whole word where it is long. */
+const shortLabel = (name: string): string => name.replace(/ \(.*\)/, '').replace(/^(.{8,23}\S)\s.*$/, (all, head: string) => (all.length > 24 ? head : all));
+
 /** A window onto the theatre, north up. */
 export interface MapView {
   x: number;
@@ -336,7 +339,7 @@ export class TheatreMap {
       const crowd = u.kind === 'tank' || u.kind === 'ifv' || u.kind === 'truck' || u.kind === 'artillery' || u.kind === 'shorad';
       if (crowd && said.has(u.kind)) continue;
       if (crowd) said.add(u.kind);
-      if (named && !opts.plan) later(u.typeLabel.replace(/ \(.*\)/, '').slice(0, 22), p.x, p.y, own ? '#bfe8ff' : u.objective ? '#ffd873' : '#ffc4c4', 500, size - 1);
+      if (named && !opts.plan) later(shortLabel(u.typeLabel), p.x, p.y, own ? '#bfe8ff' : u.objective ? '#ffd873' : '#ffc4c4', 500, size - 1);
     }
 
     // Sights that everyone knows, each with a small diamond that no name covers.
