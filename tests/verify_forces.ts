@@ -321,14 +321,14 @@ const flat = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z -
 }
 {
   // The big warheads
-  const drop = (code: 'B28FI' | 'GBU-39', side: number) => {
+  const drop = (code: 'B28FI' | 'GBU-53', side: number) => {
     const f = new Field(LAND, 0);
     const tank = f.d.spawnVector({ callsign: 'T', typeLabel: 'T-90A MBT', faction: 'hostile', kind: 'tank', position: new THREE.Vector3(side, 103, 0), headingDeg: 0, speedMps: 0 });
     f.d.munitions.push({ id: 'bomb', kind: 'AGM65', munitionCode: code, ownerId: 'player', faction: 'player', position: new THREE.Vector3(0, 400, 0), prevPosition: new THREE.Vector3(0, 400, 0), velocity: new THREE.Vector3(0, -200, 0), quaternion: new THREE.Quaternion(), targetId: null, pitbull: true, datalinkSupported: false, damage: 2400, age: 2, maxLifetime: 60, motorBurnTime: 0, alive: true });
     f.run(5);
     return !tank.alive;
   };
-  check(drop('B28FI', 600) && !drop('GBU-39', 600), 'The B28 destroys a tank 600 m away, an ordinary bomb does not', 'as expected');
+  check(drop('B28FI', 600) && !drop('GBU-53', 600), 'The B28 destroys a tank 600 m away, an ordinary bomb does not', 'as expected');
 }
 {
   // Every mission, every pair of sides, on its real landscape

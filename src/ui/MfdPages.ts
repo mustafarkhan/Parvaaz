@@ -1,6 +1,7 @@
 import { damageReport } from '../physics/AirframeDamage';
 import * as THREE from 'three';
 import { PlayableAircraftSpec } from '../aircraft/AircraftRegistry';
+import { realRange, realWeapon } from '../data/realWeapons';
 import { TacticalDirector } from '../combat/TacticalDirector';
 import { FlightState, VectorEntity } from '../types/sim';
 
@@ -13,6 +14,7 @@ export interface MfdContext {
   combat: TacticalDirector;
   spec: PlayableAircraftSpec;
   timeSec: number;
+  user: string;
 }
 
 const GREEN = '#3dff9b';
@@ -285,10 +287,12 @@ function drawStores(ctx: Ctx, c: MfdContext): void {
       ctx.fillRect(12, y - 25, S - 24, 35);
     }
     const col = count === 0 ? RED : on ? GREEN : WHITE;
-    text(ctx, `${slot}  ${combat.getActiveSlotMunitionSpec(slot).shortHud}`, 24, y, col, 23);
+    text(ctx, `${slot}  ${realWeapon(combat.getActiveSlotMunitionSpec(slot).code, c.user).name}`, 24, y, col, 23);
     text(ctx, `x${count}`, S - 24, y, col, 23, 'right');
   });
   text(ctx, `GUN ${combat.vulcanAmmo}`, 24, S - 20, AMBER);
+  const real = realWeapon(combat.getActiveSlotMunitionSpec().code, c.user);
+  text(ctx, `REAL RANGE ${realRange(real).toUpperCase()}`, S - 24, S - 20, WHITE, 18, 'right');
 }
 
 function drawEngine(ctx: Ctx, c: MfdContext): void {

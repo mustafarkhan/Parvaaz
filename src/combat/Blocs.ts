@@ -302,7 +302,7 @@ export const BLOCS: Record<BlocId, BlocConfig> = {
     uavLabel: 'HERON MK II ISR',
     strikeDroneLabel: 'HERON TP STRIKE UCAV',
     raiderDroneLabels: ['HAROP ATTACK DRONE'],
-    c2Label: 'IACCS SWORDFISH RADAR C2',
+    c2Label: 'IACCS ARUDHRA RADAR C2',
     ewLabel: 'SAMYUKTA EW JAMMER',
     longSamLabel: 'S-400 SUDARSHAN BATTERY',
     longSamRangeM: 21500,

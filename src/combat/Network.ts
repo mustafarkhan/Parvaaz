@@ -131,12 +131,19 @@ export class BattleNetwork {
         SATCOM: ['Data relay', 'Carries the picture of the radar plane beyond the horizon.', 'Far from the radar plane you lose its picture.'],
       };
       add({
-        id: s.id, side: foe ? 'foe' : 'own', role: 'see', name: text[s.role][0], does: `${s.name}. ${text[s.role][1]}`, loss: text[s.role][2], left: dead ? 0 : 1, of: 1,
+        id: s.id, side: foe ? 'foe' : 'own', role: 'see', name: s.role === 'ISR' && d.space.satellites.some((o) => o !== s && o.side === s.side && o.role === 'ISR') ? s.name : text[s.role][0], does: `${s.name}. ${text[s.role][1]}`, loss: text[s.role][2], left: dead ? 0 : 1, of: 1,
         detail: dead ? 'Destroyed' : s.deniedSec > 0 ? `Jammed, ${Math.ceil(s.deniedSec)} s` : over ? 'Overhead' : `Back in ${Math.round(d.space.secondsToPass(s))} s`,
         state: dead ? 'down' : s.deniedSec > 0 || !over ? 'weak' : 'up',
         aimId: foe && !dead ? s.id : null,
       });
     }
+    d.radar.ground.forEach((g, i) => {
+      const up = !g.battery || d.radar.batteryUp;
+      add({
+        id: `gradar${i}`, side: 'own', role: 'see', name: g.name, does: `${g.what}, with a published range of ${g.km} km. ${g.echo < 0.2 ? 'Long waves find small echoes from further away.' : 'Sees whatever flies above the hills near your base.'}`,
+        loss: g.battery ? 'Its picture is gone together with the battery.' : '', detail: up ? 'Shares its picture' : 'Destroyed', state: up ? 'up' : 'down', aimId: null, left: up ? 1 : 0, of: 1,
+      });
+    });
     add({ id: 'you', side: 'own', role: 'decide', name: d.playerSpec.shortName, detail: 'You', state: d.playerDown ? 'down' : d.playerRadarJammedLevel > 0.35 ? 'weak' : 'up', does: 'Everything they see ends up on your displays.', loss: '', aimId: null, left: 1, of: 1 });
     add({ id: 'strike', side: 'own', role: 'shoot', name: 'Strike command', detail: `${STRIKE_IDS.reduce((n, k) => n + d.strikes.stock[k], 0)} strikes ready`, state: STRIKE_IDS.some((k) => d.strikes.stock[k] > 0) ? 'up' : 'down', does: 'Fires what you order with [0].', loss: 'Nothing left to order.', aimId: null, left: 1, of: 1 });
 
@@ -169,6 +176,10 @@ export class BattleNetwork {
     if (relay) link(relay.id, 'you', 'radar picture', d.friendlyAwacsOnline);
     link('jtac', 'you', 'laser marks', d.friendlyJtacOnline);
     for (const s of d.space.satellites) if (s.side === 'friendly' && s.role !== 'SATCOM') link(s.id, 'you', s.role === 'GNSS' ? 'position' : s.role === 'SBIRS' ? 'launch warnings' : 'photographs');
+    d.radar.ground.forEach((g, i) => {
+      link(`gradar${i}`, 'you', 'radar picture');
+      link(`gradar${i}`, 'patriot', 'targets');
+    });
     link('you', 'strike', 'orders');
     link('awacs', 'patriot', 'targets');
     link('awacs', 'fleet', 'targets');

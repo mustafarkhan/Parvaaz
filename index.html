@@ -55,7 +55,7 @@
           <div><kbd>6</kbd> Drop Sonobuoy • <kbd>7</kbd> Drop Torpedo (over the sea)</div>
           <div><kbd>[</kbd><kbd>]</kbd><kbd>\</kbd> Change Left / Centre / Right Cockpit Display</div>
           <div><kbd>-</kbd> Choose Cyber Attack • <kbd>=</kbd> Start It, or Throw an Intruder Out (India v Pakistan)</div>
-          <div><kbd>Tab</kbd> Next Target • <kbd>X</kbd> Chaff/Flares • <kbd>R</kbd> Rearm</div>
+          <div><kbd>Tab</kbd> Next Target • <kbd>X</kbd> Chaff/Flares • <kbd>R</kbd> Reload weapons</div>
           <div>Towns and roads © OpenStreetMap contributors • Overture Maps • Land: Sentinel-2 cloudless by EOX, ESA WorldCover 2021 • Borders: Natural Earth • Earth: NASA Blue Marble</div>
         </div>
       </div>
@@ -220,6 +220,11 @@
               <option value="flyby">Fly-By View</option>
             </select>
           </div>
+
+          <label class="voice-toggle-row" title="At AMATEUR level. At the other levels press R when the rules allow it.">
+            <input type="checkbox" id="chk-auto-reload" checked />
+            <span>Reload weapons by themselves (AMATEUR)</span>
+          </label>
 
           <label class="voice-toggle-row">
             <input type="checkbox" id="chk-awacs-voice" />

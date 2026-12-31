@@ -449,6 +449,12 @@ kbd {
   padding: 4px;
 }
 
+.slot-facts {
+  font-size: 9.5px;
+  line-height: 1.3;
+  color: var(--text-dim);
+}
+
 .loadout-note {
   margin-top: 6px;
   font-size: 12px;

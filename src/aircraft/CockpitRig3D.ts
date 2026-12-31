@@ -59,6 +59,8 @@ export class CockpitRig3D {
   private samWarnMat: THREE.MeshBasicMaterial;
 
   private mfdCanvas: HTMLCanvasElement | null = null;
+  /** The country that flies it, as its weapons may be other versions. */
+  public user = '';
   private mfdCtx: CanvasRenderingContext2D | null = null;
   private mfdTexture: THREE.Texture;
   private readonly screenMats: THREE.ShaderMaterial[] = [];
@@ -388,7 +390,7 @@ export class CockpitRig3D {
     if (this.redrawAccum >= 0.05 && this.mfdCtx) {
       this.redrawAccum = 0;
       this.pages.forEach((page, tile) => {
-        drawMfdPage(this.mfdCtx!, tile, page, { state, combat, spec, timeSec });
+        drawMfdPage(this.mfdCtx!, tile, page, { state, combat, spec, timeSec, user: this.user });
         this.screenMats[tile].uniforms.uPodOn.value = page === 'TGP' ? 1 : 0;
       });
       this.mfdTexture.needsUpdate = true;

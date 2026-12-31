@@ -127,6 +127,14 @@ const EXPORTS: Partial<Record<AircraftId, Partial<Record<NationId, Export>>>> = 
       description: 'The export J-35 in the colours of the Pakistan Air Force: a twin-engine stealth fighter with a very small frontal radar cross-section, PL-15 missiles in its bays and a panoramic glass cockpit.',
     },
   },
+  su30: {
+    india: {
+      name: 'SUKHOI SU-30MKI FLANKER-H',
+      shortName: 'SU-30MKI',
+      flag: 'IND',
+      description: 'The Indian Su-30, built by HAL: a two-seat Flanker with canards and thrust-vectoring engines, Astra missiles for the air and BrahMos for ships.',
+    },
+  },
   su57: {
     india: {
       name: 'SUKHOI SU-57E FELON',
