@@ -19,7 +19,7 @@ npm run engagements # how each kind of fight turns out at every difficulty level
 ## Features
 
 - **30 playable aircraft**: F-22A, F-35A, F-15EX, F-16V, F/A-18F, A-10C, B-1B, B-2A, J-20A, J-35, J-15, J-10C, JF-17C Block III,
-  Rafale F4, Eurofighter Typhoon T4, Gripen, Mirage 2000-5F, Mirage IV, Mirage 5, Su-57, Su-35S, Su-30SM, Su-27SM3, Su-34, Su-25SM3, MiG-29S,
+  Rafale F4, Eurofighter Typhoon T4, Gripen, Mirage 2000-5F, Mirage IV, Mirage 5, AVIC LDMF (a concept, shown for Pakistan as a possible future jet), Su-57, Su-35S, Su-30SM, Su-27SM3, Su-34, Su-25SM3, MiG-29S,
   MiG-31BM, Tu-22M3, Tu-95M, Tu-148. Each has its own flight tuning, radar/EW suite and gun.
 - **Artist-modelled PBR `.glb` airframes** with real 3D cockpits. Cockpit view (`C`) puts you inside the textured
   cockpit with live 3D MFDs (Link-16 TSD, SMS/EW spectrum, AESA B-scope), a HUD combiner, warning lights and an

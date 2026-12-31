@@ -108,6 +108,7 @@ const aircraftIds: AircraftId[] = [
   'mirage2000',
   'mirage4',
   'mirage5',
+  'ldmf',
   'j15',
   'b1b',
   'su30mkm',
@@ -127,7 +128,7 @@ const aircraftIds: AircraftId[] = [
 assert(
   aircraftIds.length === Object.keys(PLAYABLE_AIRCRAFT).length &&
     aircraftIds.every((id) => PLAYABLE_AIRCRAFT[id] && PLAYABLE_AIRCRAFT[id].hudPlanform.length >= 6),
-  'All 41 playable aircraft registered',
+  `All ${aircraftIds.length} playable aircraft registered`,
   aircraftIds.map((id) => PLAYABLE_AIRCRAFT[id].shortName).join(', ')
 );
 

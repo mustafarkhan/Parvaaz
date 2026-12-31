@@ -89,3 +89,16 @@ async function sheet(id: AircraftId, nation?: NationId, geometry = false): Promi
   return [...box.min.toArray(), ...box.max.toArray()].map((v) => +v.toFixed(2));
 }
 Object.assign(window, { sheet, ready: true });
+
+/** The jet that `sheet` drew last, seen from one point in metres. */
+function view(x: number, y: number, z: number, at: [number, number, number] = [0, 0, 0], fov = 40): void {
+  const cam = new THREE.PerspectiveCamera(fov, W / H, 0.1, 300);
+  cam.position.set(x, y, z);
+  cam.lookAt(...at);
+  sun.position.set(x * 0.4 - 3, 9, z * 0.5);
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, W * 2, H * 2);
+  renderer.clear();
+  renderer.render(scene, cam);
+}
+Object.assign(window, { view });

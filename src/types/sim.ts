@@ -39,6 +39,7 @@ export type AircraftId =
   | 'mirage2000'
   | 'mirage4'
   | 'mirage5'
+  | 'ldmf'
   | 'j15'
   | 'b1b'
   | 'su30mkm'

@@ -79,6 +79,7 @@ const FIGHTER_RCS: Partial<Record<AircraftId, number>> = {
   f35: 0.06,
   j20: 0.08,
   j35: 0.08,
+  ldmf: 0.08,
   su57: 0.3,
   rafale: 1.0,
   eurofighter: 1.0,
