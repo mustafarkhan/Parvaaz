@@ -131,7 +131,8 @@ export class DistantDetail {
       mesh.layers.mask = 0;
       return;
     }
-    if (this.simplified.get(source) === null) return;
+    // Monuments are light, and large enough that merged corners would show as smeared colours.
+    if (mesh.userData.keepDetail || this.simplified.get(source) === null) return;
 
     let simple = this.simplified.get(source);
     const cellM = simple ? simple.cell * scale : THREE.MathUtils.clamp(radius * 2 * CELL_FRACTION, ...CELL_LIMITS_M);

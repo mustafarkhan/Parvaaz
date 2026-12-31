@@ -5,7 +5,10 @@ import { kmText, ProfilePlot, speedMps } from './ProfilePlot';
 import { hiddenUnderwater } from '../combat/WarForces';
 import { STRIKE_IDS, STRIKES } from '../combat/StrikeCommand';
 import { unitName } from '../data/units';
-import type { BattleLayout } from '../world/BattleLayout';
+import { isWarTheater, type BattleLayout } from '../world/BattleLayout';
+import { MONUMENTS } from '../data/monuments';
+import { sampleTheaterTerrainHeight, THEATERS } from '../world/TheaterWorld';
+import { WAR_TOWNS } from '../data/warTowns';
 import { MapView, TheatreMap } from './TheatreMap';
 import { BaseOps } from '../combat/BaseOps';
 import * as THREE from 'three';
@@ -69,6 +72,8 @@ export class HudRenderer {
     this.canvas.width = Math.floor(window.innerWidth * this.dpr);
     this.canvas.height = Math.floor(window.innerHeight * this.dpr);
   }
+
+  private readonly sight = new THREE.Vector3();
 
   private projectWorld(
     worldPt: THREE.Vector3,
@@ -1047,6 +1052,26 @@ export class HudRenderer {
       }
       ctx.restore();
     }
+    this.nameSights(ctx, state, camera, label);
+  }
+
+  /** Writes the names of the nearest monuments and cities over the land, where the battle leaves room for them. */
+  private nameSights(ctx: CanvasRenderingContext2D, state: FlightState, camera: THREE.PerspectiveCamera, label: (x: number, y: number, gap: number, lines: string[]) => void): void {
+    const here = this.theatre;
+    if (!here || !isWarTheater(here.id)) return;
+    const write = (all: Array<{ name: string; x: number; z: number; up: number }>, nearM: number, farM: number, most: number, col: string): void => {
+      const seen = all.map((o) => ({ o, d: Math.hypot(o.x - state.position.x, o.z - state.position.z) })).filter((q) => q.d > nearM && q.d < farM).sort((a, b) => a.d - b.d);
+      ctx.fillStyle = col;
+      ctx.font = `600 11.5px ${FONT}`;
+      for (const { o, d } of seen.slice(0, most)) {
+        const p = this.projectWorld(this.sight.set(o.x, Math.max(THEATERS[here.id].waterLevelM, sampleTheaterTerrainHeight(here.id, o.x, o.z)) + o.up, o.z), camera);
+        if (p.inFront && p.x > 30 && p.x < this.width - 30 && p.y > 30 && p.y < this.height - 30) label(p.x, p.y, 6, [`${o.name}  ${(d / 1000).toFixed(d < 10000 ? 1 : 0)} km`]);
+      }
+    };
+    ctx.save();
+    write((MONUMENTS[here.id] ?? []).map((m) => ({ ...m, up: m.topM + 15 })), 0, 12000, 4, 'rgba(255, 233, 176, 0.9)');
+    write(WAR_TOWNS[here.id].filter((t) => t[3] >= 4).map(([name, x, z]) => ({ name, x, z, up: 250 })), 4000, 40000, 3, 'rgba(236, 240, 232, 0.8)');
+    ctx.restore();
   }
 
   private drawDlzStaple(

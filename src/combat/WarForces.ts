@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { TacticalDirector } from './TacticalDirector';
-import { FlightState, MunitionEntity, VectorEntity, WarForceCounts } from '../types/sim';
-import { BLOCS, shipOf } from './Blocs';
+import { FlightState, MunitionEntity, VectorEntity, WarForceCounts, WarSide, WarTheaterId } from '../types/sim';
+import { atMonument } from '../data/monuments';
+import { isWarTheater, safelyOn } from '../world/BattleLayout';
+import { BLOCS, isWarSide, shipOf } from './Blocs';
 import { createBallisticModel, createMissileModel } from './MissileModels';
 import { createSonobuoy, createTorpedoModel } from './UnitModels';
 
@@ -57,6 +59,8 @@ export class WarForces {
   public hunting = false;
   public buoys: Buoy[] = [];
   private shells: Shell[] = [];
+  /** Units whose place has been checked against the border. */
+  private settled = new WeakSet<VectorEntity>();
   private sonarTimer = 0;
   private ground: Ground = () => 0;
   private water = -Infinity;
@@ -220,10 +224,56 @@ export class WarForces {
 
   // ---------------------------------------------------------------- each step
 
-  /** Runs before the units move. */
+  /** Puts ground units that have just appeared on their own country's side of the border, and off the grounds of monuments. */
+  public keepToOwnSide(ground: Ground, water: number): void {
+    const l = this.d.layout;
+    if (!l || !isWarTheater(l.theater)) return;
+    for (const v of this.d.vectors) {
+      if (this.settled.has(v)) continue;
+      this.settled.add(v);
+      if (!v.isGround || v.isNaval || v.structure) continue;
+      const own = v.faction === 'hostile' ? this.d.enemy : this.d.side;
+      const base = v.faction === 'hostile' ? l.enemyBase : l.homeBase;
+      const beyond = (p: { x: number; z: number }): boolean => Math.max(Math.abs(p.x), Math.abs(p.z)) > 32000;
+      if (!isWarSide(own) || (!(beyond(v.position) && !beyond(base)) && safelyOn(own, l.theater, v.position.x, v.position.z, 500) && !atMonument(l.theater, v.position.x, v.position.z, 150))) continue;
+      const ride = v.position.y - Math.max(water, ground(v.position.x, v.position.z));
+      const at = this.spotAtHome(own, l.theater, v, base, ground, water);
+      const moved = new THREE.Vector3(at.x, Math.max(water, ground(at.x, at.z)) + ride, at.z).sub(v.position);
+      v.position.add(moved);
+      v.waypointOrigin.add(moved);
+      v.mesh?.position.copy(v.position);
+    }
+  }
+
+  /** The first level place back towards the unit's own base, clear of the others. */
+  private spotAtHome(own: WarSide, id: WarTheaterId, v: VectorEntity, base: { x: number; z: number }, ground: Ground, water: number): { x: number; z: number } {
+    const afar = Math.max(Math.abs(base.x), Math.abs(base.z)) > 32000;
+    const [fx, fz] = afar ? [base.x, base.z] : [v.position.x, v.position.z];
+    const away = Math.hypot(base.x - fx, base.z - fz);
+    let best = { x: base.x, z: base.z };
+    let least = Infinity;
+    for (let k = 0; k < 420; k++) {
+      // In steps towards the base, and in turns to all sides of that line.
+      const on = afar ? 0 : Math.min(away, Math.floor(k / 6) * 400);
+      const r = afar ? 1500 + 300 * Math.sqrt(k) : (k % 6) * 260;
+      const a = k * 2.4;
+      const x = fx + (away ? ((base.x - fx) / away) * on : 0) + Math.cos(a) * r;
+      const z = fz + (away ? ((base.z - fz) / away) * on : 0) + Math.sin(a) * r;
+      const y = ground(x, z);
+      if (y < water + 6 || (!afar && Math.max(Math.abs(x), Math.abs(z)) > 31000) || !safelyOn(own, id, x, z, 500) || atMonument(id, x, z, 150)) continue;
+      if (this.d.vectors.some((o) => o !== v && o.alive && o.isGround && Math.hypot(o.position.x - x, o.position.z - z) < (o.structure ? 300 : 110))) continue;
+      let steep = 0;
+      for (let i = 0; i < 6; i++) steep = Math.max(steep, Math.abs(ground(x + Math.cos(i * 1.05) * 20, z + Math.sin(i * 1.05) * 20) - y));
+      const cost = steep + k * 0.03;
+      if (cost < least) [best, least] = [{ x, z }, cost];
+    }
+    return best;
+  }
+
   public step(dt: number, player: FlightState, ground: Ground, water: number): void {
     this.ground = ground;
     this.water = water;
+    this.keepToOwnSide(ground, water);
     this.reportCooldown -= dt;
     for (const s of this.shells) {
       s.inSec -= dt;

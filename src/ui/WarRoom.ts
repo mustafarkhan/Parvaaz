@@ -1,6 +1,6 @@
 import { BLOCS } from '../combat/Blocs';
 import { INDO_PAK_MISSIONS } from '../combat/IndoPakMissions';
-import { CAMPAIGN_INFO, CAMPAIGNS, DOMAIN_INFO, DOMAINS, FINALE_ID, FRONTS_FOR_FINALE, IndoPakWar, REFIT_SORTIES } from '../combat/IndoPakWar';
+import { CAMPAIGN_INFO, CAMPAIGNS, DOMAIN_INFO, DOMAINS, FINALE_ID, FRONTS_FOR_FINALE, IndoPakWar, missionFor, REFIT_SORTIES } from '../combat/IndoPakWar';
 import { Formation, FORMATION_KINDS, FormationKind, FORMATIONS } from '../data/formations';
 import { AIR_BASES, BORDER, DISPUTED, LAND, RIVERS } from '../data/southAsia';
 import { readable, squadronsAt, unitsOn } from '../data/units';
@@ -63,6 +63,8 @@ export class WarRoom {
   private asked = false;
   private readonly layers = new Set<Layer>(['bases', 'places']);
   private tab: (typeof TABS)[number] = 'fronts';
+  /** The missions as the country you lead flies them. */
+  private missions = INDO_PAK_MISSIONS;
   private things: Spot[] = [];
   private readonly canvas = el('war-map') as HTMLCanvasElement;
   private spots: Array<{ id: WarTheaterId; x: number; y: number; r: number }> = [];
@@ -110,7 +112,7 @@ export class WarRoom {
     this.canvas.addEventListener('click', (e) => {
       const at = this.frontAt(e);
       if (!at) return;
-      const here = INDO_PAK_MISSIONS.filter((m) => m.theater === at && this.war.isOpen(this.side, m.id));
+      const here = this.missions.filter((m) => m.theater === at && this.war.isOpen(this.side, m.id));
       // Pressing the same front again goes through its missions.
       this.pick(here[(here.findIndex((m) => m.id === this.picked) + 1) % here.length].id);
     });
@@ -127,6 +129,7 @@ export class WarRoom {
 
   public show(side: WarSide): void {
     this.side = side;
+    this.missions = INDO_PAK_MISSIONS.map((m) => missionFor(side, m));
     this.asked = false;
     this.picked = this.war.next(side);
     el('war-room').classList.remove('hidden');
@@ -166,7 +169,7 @@ export class WarRoom {
     el('war-domains').replaceChildren(
       ...(this.tab === 'fronts' ? DOMAINS.map((d) => this.domainRow(d)) : this.tab === 'units' ? this.unitRows() : [make('p', 'war-commit-note', war.hasWon(side, 'corps') ? 'One formation fights along on every sortie.' : `One formation fights along on every sortie. After a defeat it rests for ${REFIT_SORTIES}.`), ...FORMATIONS.filter((f) => f.side === side).map((f) => this.formationRow(f))])
     );
-    el('war-missions').replaceChildren(...CAMPAIGNS.flatMap((c) => [this.campaignRow(c), ...INDO_PAK_MISSIONS.filter((m) => m.campaign === c).map((m) => this.missionRow(m))]));
+    el('war-missions').replaceChildren(...CAMPAIGNS.flatMap((c) => [this.campaignRow(c), ...this.missions.filter((m) => m.campaign === c).map((m) => this.missionRow(m))]));
     this.draw();
   }
 
@@ -201,7 +204,7 @@ export class WarRoom {
 
   /** The regiments, squadrons and ships that both sides can send to the front of the picked mission. */
   private unitRows(): HTMLElement[] {
-    const front = INDO_PAK_MISSIONS.find((m) => m.id === this.picked)?.theater as WarTheaterId;
+    const front = this.missions.find((m) => m.id === this.picked)?.theater as WarTheaterId;
     const rows = [make('p', 'war-commit-note', `${FRONTS[front].name}. The units and their equipment are real. Which regiment stands on this front is the game's choice, and so is the tank of a Pakistani regiment.`)];
     for (const side of [this.side, this.side === 'india' ? 'pakistan' : 'india'] as WarSide[])
       for (const [arm, title] of [['armour', 'ARMOUR AND CAVALRY'], ['navy', 'NAVY'], ['missile', 'MISSILES'], ['air', 'AIR SQUADRONS']] as const) {
@@ -245,7 +248,7 @@ export class WarRoom {
 
   /** The heading of a chapter, with what winning all of it brings. */
   private campaignRow(c: CampaignId): HTMLElement {
-    const all = INDO_PAK_MISSIONS.filter((m) => m.campaign === c);
+    const all = this.missions.filter((m) => m.campaign === c);
     const won = all.filter((m) => this.war.of(this.side).won.includes(m.id)).length;
     const row = make('div', `war-campaign ${won === all.length ? 'won' : ''}`);
     const head = make('div', 'war-campaign-head');
@@ -376,14 +379,14 @@ export class WarRoom {
       }
 
     const won = this.war.of(this.side).won;
-    const target = INDO_PAK_MISSIONS.find((m) => m.id === this.picked)!.theater;
+    const target = this.missions.find((m) => m.id === this.picked)!.theater;
     this.spots = [];
     const taken: Array<[number, number, number, number]> = [];
     for (const id of WAR_THEATERS) {
       const front = FRONTS[id];
       const [px, py] = at(THEATERS[id].longitudeDeg, THEATERS[id].latitudeDeg);
       const [x, y] = [px + (front.ring?.[0] ?? 0) * dpr, py + (front.ring?.[1] ?? 0) * dpr];
-      const here = INDO_PAK_MISSIONS.filter((m) => m.theater === id);
+      const here = this.missions.filter((m) => m.theater === id);
       const active = id === target;
       const r = 13 * dpr;
       if (front.ring) {

@@ -15,7 +15,7 @@
   /** The game's own modules, for the street lamps and the border. */
   let land = null; let FRONT = null;
   import('/src/world/Conditions.ts').then((m) => { land = m.land; });
-  import('/src/data/southAsia.ts').then((m) => { FRONT = m.FRONT_LINE; });
+  import('/src/data/frontLine.ts').then((m) => { FRONT = m.FRONT_LINE; });
 
   /** The middle of the largest town near a point. */
   const city = (cx, cz, r = 14000) => {
