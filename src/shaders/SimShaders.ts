@@ -905,7 +905,8 @@ export function createPbrTerrainMaterial(uniforms: TerrainUniforms, shape?: Eart
             // Streams, canals and rivers carry mud, lakes are clear
             land = mix(land, mix(vec3(0.045, 0.05, 0.03), vec3(0.03, 0.045, 0.038), smoothstep(0.9, 0.98, plan.w)), waterHere * (1.0 - fresh));
             tRough = mix(tRough, mix(0.4, 0.25, smoothstep(0.9, 0.98, plan.w)), waterHere);
-            lampGlow = vec3(0.075, 0.042, 0.013) * uLamps * (0.1 * plan.x + 0.16 * plan.y * step(0.5, each)) * city;
+            // Houses that stand light their own windows.
+            lampGlow = vec3(0.075, 0.042, 0.013) * uLamps * (0.1 * plan.x + 0.16 * plan.y * step(0.5, each) * flatHere) * city;
           }
           // Far off in the mapped city its plan has all the streets already, but not their lamps.
           float drawRoads = 1.0 - smoothstep(6.0, 9.0, px1) * city;

@@ -25,6 +25,7 @@ import { F22FlightModel } from '../src/physics/F22FlightModel';
 import { VectorEntity, WarSide, WarTheaterId } from '../src/types/sim';
 import { isSeaTheater, landOf, WAR_THEATERS } from '../src/world/BattleLayout';
 import { prepareHeights, sampleHeights } from '../src/world/RealTerrain';
+import { decodePlan, PLANNED, SECOND_CITY } from '../src/world/CityPlan';
 import { decodeTowns } from '../src/world/Towns';
 import { THEATERS } from '../src/world/TheaterWorld';
 
@@ -77,6 +78,14 @@ for (const id of FRONTS) {
     let drop = 0;
     if (!w.layout.homeAfar) for (let s = -1400; s <= 1400; s += 140) for (const o of [-560, 560]) drop = Math.max(drop, b.groundM - w.ground(b.x + fx * s - fz * o, b.z + fz * s + fx * o));
     if (drop > 320) bad.push(`${side}: ${Math.round(drop)} m drop beside the runway`);
+  }
+  // The measured heights do not know the rivers, but the plans of the cities do.
+  for (const name of PLANNED.includes(id) ? [id, SECOND_CITY[id] ?? id] : []) {
+    const plan = decodePlan(new Uint8Array(gunzipSync(readFileSync(`public/towns/${name}.plan`))).buffer);
+    for (const s of [...india.layout.sites, ...pakistan.layout.sites]) {
+      const [u, v] = [s.x - plan.x, s.z - plan.z].map((m) => Math.floor((m / plan.spanM + 0.5) * plan.texels));
+      if (Math.min(u, v) >= 0 && Math.max(u, v) < plan.texels && (plan.data[v * plan.texels + u] & 15) >= 10) bad.push(`${s.type} stands in the water of ${name}`);
+    }
   }
   check(!bad.length, `${id}: bases far apart, six targets, all on dry land`, bad.join('; ') || `${(india.layout.distanceM / 1000).toFixed(0)} km`);
   if (ON_THE_LINE.includes(id)) {
