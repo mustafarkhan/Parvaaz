@@ -111,6 +111,7 @@ export class F22Model {
     this.nation = nation;
     const spec = specIn(PLAYABLE_AIRCRAFT[id], nation);
     this.currentSpec = spec;
+    this.cockpitRig.user = nation;
     this.cockpitRig.applyAircraftSpec(spec);
     this.clearTrails();
     this.rebuildNozzlePlumes(spec);

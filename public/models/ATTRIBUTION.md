@@ -455,3 +455,13 @@ The 34 models in `public/models/monuments/` are our own work too, made by `tools
 ## Units
 
 `src/data/units.ts` names regiments, squadrons and ships from the public lists on Wikipedia: Indian Army Armoured Corps, Pakistan Army Armoured Corps, List of Indian Air Force squadrons, List of Pakistan Air Force squadrons, and the articles on both navies. Which regiment stands on which front, and which tank a Pakistani regiment drives, is made up for the game.
+
+## Weapon ranges and radars
+
+`src/data/realWeapons.ts` and `src/data/radars.ts` hold published figures, shown next to the game's own shorter ranges. Most are claims by makers or estimates, and none has been tested independently.
+
+- Weapons: Wikipedia (PL-15, Astra, AIM-120, AIM-54, AIM-9, AASM, BrahMos, List of missiles of Pakistan and the articles on the other missiles), Quwa (CM-400AKG), globalmilitary.net (PL-10), Safran (AASM).
+- Aircraft radars: Quwa and GlobalSecurity.org (KLJ-7A), Wikipedia (Bars, Irbis-E, HAL Tejas), Defense Industry Daily (AN/APG-68(V)9 for Pakistan).
+- Ground radars and links: GlobalSecurity.org (YLC-8E, 91N6E), Wikipedia (HQ-9, Link-17, List of Indian military radars, Air Force Network). That Pakistan has the YLC-8E is reported, not confirmed.
+- Chinese satellite and air defence support for Pakistan: The Japan Times, 19 May 2025, quoting an Indian research group; Air & Space Forces Magazine, May 2025.
+- Commonly quoted figures that were not checked against a source here: AGM-65G, GBU-31, GBU-39, LS-6, FAB kits, Kh-38MLE, Kh-555, Kh-35U, Kh-31PD, AGM-158C, Marte ER, SPEAR, CM-400AKG (240 km), and the radars of the F-14, Gripen, Su-27, MiG-21, MiG-29 and MiG-31.

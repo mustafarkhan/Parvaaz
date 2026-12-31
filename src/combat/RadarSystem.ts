@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { GroundRadar, RadarFit } from '../data/radars';
 import { EwMode, FlightState, VectorEntity } from '../types/sim';
 
 /** RWS: search, TWS: search with tracks, STT: single target, ACM: dogfight auto-lock, GMTI: ground, SEA: ships. */
@@ -52,12 +53,28 @@ const VOLUMES: Record<RadarMode, ScanVolume> = {
   SEA: { azHalfDeg: 60, elHalfDeg: 60, rangeScale: 1.5, hitsPerSec: 1.4 },
 };
 
+/** What an unnamed fighter radar does. */
+const STANDARD: RadarFit = { type: 'pesa', reach: 1, sideDeg: 60, refresh: 1, jam: 1, whileLocked: 0 };
+/** Height of a ground radar's antenna above the ground it stands on. */
+const MAST_M = 30;
+const GROUND_LOOK_SEC = 0.5;
+
 export class RadarSystem {
   public mode: RadarMode = 'TWS';
   public tracks = new Map<string, RadarTrack>();
   /** Current beam azimuth in degrees off the nose, for display. */
   public sweepAzDeg = 0;
 
+  /** Radars on the ground that send their picture to the jet, and where they stand. */
+  public ground: GroundRadar[] = [];
+  public readonly groundAt = new THREE.Vector3();
+  /** The long-range battery still stands, and its radar with it. */
+  public batteryUp = true;
+
+  private fitted: RadarFit = STANDARD;
+  private seenFromGround = new Set<string>();
+  private groundTimer = 0;
+  private readonly volumes = new Map<RadarMode, ScanVolume>();
   private sweepPhase = 0;
   private readonly rel = new THREE.Vector3();
   private readonly inv = new THREE.Quaternion();
@@ -67,12 +84,59 @@ export class RadarSystem {
     return this.mode;
   }
 
+  /** Puts another jet's radar in. */
+  public fit(radar: RadarFit = STANDARD): void {
+    this.fitted = radar;
+    this.volumes.clear();
+  }
+
   public get volume(): ScanVolume {
-    return VOLUMES[this.mode];
+    let v = this.volumes.get(this.mode);
+    if (!v) {
+      const base = VOLUMES[this.mode];
+      const { sideDeg, reach, refresh } = this.fitted;
+      // A radar that turns its antenna looks further aside in every mode but the dogfight one.
+      const azHalfDeg = this.mode === 'ACM' ? base.azHalfDeg : Math.max(base.azHalfDeg, sideDeg);
+      v = { ...base, azHalfDeg, rangeScale: base.rangeScale * reach, hitsPerSec: base.hitsPerSec * refresh };
+      this.volumes.set(this.mode, v);
+    }
+    return v;
   }
 
   public reset(): void {
     this.tracks.clear();
+    this.ground = [];
+    this.seenFromGround.clear();
+    this.batteryUp = true;
+  }
+
+  /** The radars on the ground that work right now. */
+  public get groundOnline(): GroundRadar[] {
+    return this.ground.filter((g) => !g.battery || this.batteryUp);
+  }
+
+  /** Whether a ground radar has this aircraft on its screen: near enough for its echo, and not behind a hill. */
+  private groundDetects(v: VectorEntity, env: RadarEnvironment): boolean {
+    if (!v.alive || v.isGround || v.isNaval || v.submerged) return false;
+    const from = this.groundAt;
+    const dist = from.distanceTo(v.position);
+    const online = this.groundOnline;
+    if (!online.some((g) => dist < g.reachM * Math.max(v.rcs, 1e-4) ** g.echo)) return false;
+    for (let i = 1; i < 16; i++) {
+      this.rel.lerpVectors(from, v.position, i / 16);
+      if (this.rel.y < Math.max(env.waterLevelM, env.sampleTerrain(this.rel.x, this.rel.z))) return false;
+    }
+    return true;
+  }
+
+  private lookFromGround(dt: number, vectors: VectorEntity[], env: RadarEnvironment): void {
+    if (!this.ground.length) return;
+    this.groundTimer -= dt;
+    if (this.groundTimer > 0) return;
+    this.groundTimer = GROUND_LOOK_SEC;
+    this.groundAt.y = Math.max(env.waterLevelM, env.sampleTerrain(this.groundAt.x, this.groundAt.z)) + MAST_M;
+    this.batteryUp = vectors.some((v) => v.alive && v.faction === 'friendly' && v.ncwNodeRole === 'friendly_sam');
+    this.seenFromGround = new Set(vectors.filter((v) => v.faction === 'hostile' && this.groundDetects(v, env)).map((v) => v.id));
   }
 
   public getTrack(id: string | null): RadarTrack | null {
@@ -86,7 +150,7 @@ export class RadarSystem {
   public detectionRangeM(rcs: number, jamLevel: number, env: Pick<RadarEnvironment, 'power' | 'ewMode'>): number {
     const eccm = env.ewMode === 'ECCM_BURN' ? 0.35 : 1;
     const clean = REFERENCE_RANGE_M * env.power * this.volume.rangeScale * Math.pow(Math.max(rcs, 1e-4), 0.25);
-    return clean * (1 - 0.72 * THREE.MathUtils.clamp(jamLevel * eccm, 0, 1));
+    return clean * (1 - 0.72 * THREE.MathUtils.clamp(jamLevel * eccm * this.fitted.jam, 0, 1));
   }
 
   /** Noise jamming enters through the antenna pattern, so it is strongest when the target lies near the jammer. */
@@ -150,6 +214,7 @@ export class RadarSystem {
       t.quality = Math.max(0, t.quality - dt / TRACK_MEMORY_SEC);
     }
 
+    this.lookFromGround(dt, vectors, env);
     for (const v of vectors) {
       if (!v.alive || v.faction !== 'hostile') {
         this.tracks.delete(v.id);
@@ -163,15 +228,15 @@ export class RadarSystem {
         } else this.tracks.delete(v.id);
         continue;
       }
-      // STT puts all energy on one target, so nothing else is refreshed by the radar.
-      const illuminated = this.mode !== 'STT' || !lockedId || v.id === lockedId;
-      if (illuminated && this.canDetect(player, v, env)) {
-        this.report(v, 'radar', dt * this.volume.hitsPerSec, false);
+      // STT puts all energy on one target. Only an array with many transmitters has some left for the others.
+      const share = this.mode !== 'STT' || !lockedId || v.id === lockedId ? 1 : this.fitted.whileLocked;
+      if (share > 0 && this.canDetect(player, v, env)) {
+        this.report(v, 'radar', dt * this.volume.hitsPerSec * share, false);
         continue;
       }
       const viaAwacs = env.awacsOnline && !v.isGround && v.datalinkVisible;
       const viaJtac = v.isGround && env.jtac !== null && env.jtac.position.distanceTo(v.position) < 15000;
-      if (viaAwacs || viaJtac) {
+      if (viaAwacs || viaJtac || this.seenFromGround.has(v.id)) {
         this.report(v, 'datalink', dt * 0.8, false);
       } else if ((v.radarEmitting || v.ewJammingActive) && !v.terrainMaskedFromPlayer) {
         // Passive receivers hear an emitter well beyond the range at which the radar could see it.

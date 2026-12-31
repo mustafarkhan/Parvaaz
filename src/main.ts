@@ -33,6 +33,8 @@ import { DistantDetail } from './world/DistantDetail';
 import { AircraftId, BlocId, CameraMode, CustomLoadoutSelection, MouseControlMode, QualityTier, SeasonId, TheaterId, TimeId, WeatherId, StartId, WarDomain } from './types/sim';
 import { BaseOps } from './combat/BaseOps';
 import { BLOCS, isWarSide, rivalOf } from './combat/Blocs';
+import { AutoReload } from './combat/Reload';
+import { fitOf, radarOf } from './data/radars';
 import { LiveryTracker } from './aircraft/Livery';
 import { flownBy, NationId } from './aircraft/Nations';
 import { CyberOps } from './combat/CyberOps';
@@ -199,6 +201,7 @@ class AlpineRaptorEngine {
 
   private readonly baseOps: BaseOps;
   private startAt: StartId = 'air';
+  private readonly autoReload = new AutoReload();
 
   constructor() {
     this.simCanvas = document.getElementById('sim-canvas') as HTMLCanvasElement;
@@ -353,6 +356,8 @@ class AlpineRaptorEngine {
     this.liveries.reset();
     this.tacticalModal.showNations(flyers, this.nation);
     this.combat.playerSpec = this.aircraftMesh.setAircraft(this.activeAircraftId, this.nation);
+    this.combat.radar.fit(fitOf(radarOf(this.activeAircraftId, this.nation)));
+    this.hud.user = this.nation;
   }
 
   /** Before launch the crew hangs up anything. After that, new weapons or a new jet count as rearming, with its rules. */
@@ -925,6 +930,21 @@ class AlpineRaptorEngine {
       this.sound.playAvionicsBeep(640, 0.05, 0.03);
     };
 
+    const autoBox = document.getElementById('chk-auto-reload') as HTMLInputElement | null;
+    try {
+      this.autoReload.on = localStorage.getItem('parvaaz.autoReload') !== 'off';
+    } catch {
+      // Private browsing.
+    }
+    if (autoBox) autoBox.checked = this.autoReload.on;
+    this.tacticalModal.onToggleAutoReload = (enabled) => {
+      this.autoReload.on = enabled;
+      try {
+        localStorage.setItem('parvaaz.autoReload', enabled ? 'on' : 'off');
+      } catch {
+        // Private browsing: the choice lasts for this visit only.
+      }
+    };
     this.tacticalModal.onToggleVoiceRadio = (enabled) => {
       this.combat.voiceRadioEnabled = enabled;
     };
@@ -1188,6 +1208,8 @@ class AlpineRaptorEngine {
         );
         this.cyber.step(dt, s);
       }
+      if (this.autoReload.due(dt * this.warp, this.combat)) this.combat.requestRearm(s);
+      this.hud.autoReload = this.autoReload.on && this.autoReload.allowed(this.combat);
       this.combat.strikes.showing = this.strikeCam.round !== null;
       this.show.track(this.combat.munitions, this.combat.vectors, this.combat.strikes.heightAt, dt * this.warp);
       const over = this.combat.missionLost && !this.combat.playerDown && !this.skipEnding && this.ending() !== undefined;
