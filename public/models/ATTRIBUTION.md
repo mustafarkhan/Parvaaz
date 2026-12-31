@@ -445,6 +445,9 @@ These files are our own work, made from nothing but code in `tools/models` (`pyt
 - Vehicles and guns: `haider`, `arjun`, `k9`, `tunguska`, `talha`, `t72m1`, `t80ud`, `gdf`
 - Ships and submarines: `nilgiri`, `milgem`, `talwar`, `jalashwa`, `kalvari`, `hangor`, `khalid`, `arihant`
 - Aircraft: `heron_mq1` (Heron), `akinci_reaper` (Akinci), `erieye_awacs` (Saab 2000 Erieye), `netra_awacs` (Netra), `prachand_tiger` (Prachand), `dhruv_mi8` (Dhruv), `cobra_tiger` (AH-1F), `chinook_mi8` (CH-47)
+- Radar planes and electronic warfare aircraft: `hava_soj_awacs` (Global 6000 with HAVA SOJ), `falcon20_awacs` (Falcon DA-20), `y8ew_awacs` (Y-8), `kj500_awacs` (KJ-500), `global_elint_awacs` (Global 5000)
+- Drones: `shahpar2_mq1` (Shahpar-II), `shahpar3_mq1` (Shahpar-III), `ch4_mq1` (CH-4B), `yiha3_harop` (YIHA-III), `mq9b_reaper` (MQ-9B), `hermes900_mq1` (Drishti-10)
+- Submarine: `aridhaman`
 
 The second word in an aircraft's file name tells the game that it flies. `ababeel` has no published photograph from close by and shares the Shaheen-III's launcher.
 
@@ -455,6 +458,8 @@ The 34 models in `public/models/monuments/` are our own work too, made by `tools
 ## Units
 
 `src/data/units.ts` names regiments, squadrons and ships from the public lists on Wikipedia: Indian Army Armoured Corps, Pakistan Army Armoured Corps, List of Indian Air Force squadrons, List of Pakistan Air Force squadrons, and the articles on both navies. Which regiment stands on which front, and which tank a Pakistani regiment drives, is made up for the game.
+
+What is in service, on trials or only on order follows, as of December 2026: Wikipedia (List of active Pakistan Air Force aircraft, INS Aridhaman), Quwa (Hangor class, Pakistan's electronic warfare aircraft), Defensehere (Global 6000 with HAVA SOJ), defence.in (India's request for three signals and jamming aircraft). The game writes "on order", "converting", "prototype" or "on trials" next to a type that is not in service. How far a jamming plane reaches, and where it flies, is made up for the game.
 
 ## Weapon ranges and radars
 
