@@ -34,6 +34,8 @@ PLACES = {
     'st_patricks_cathedral': ('karachi', "ST PATRICK'S CATHEDRAL", 'pakistan', 24.86189, 67.03502, 245),
     'bahria_icon': ('karachi', 'BAHRIA ICON TOWER', 'pakistan', 24.81163, 67.02866, 46),
     'clock_tower_sialkot': ('sialkot', 'CLOCK TOWER, SIALKOT', 'pakistan', 32.516128, 74.556312, 0),
+    'sialkot_cathedral': ('sialkot', 'HOLY TRINITY CATHEDRAL', 'pakistan', 32.520181, 74.564274, 6),
+    'teja_singh_temple': ('sialkot', 'TEJA SINGH TEMPLE', 'pakistan', 32.490865, 74.545025, 180),
     'bahu_fort': ('sialkot', 'BAHU FORT', 'india', 32.72613, 74.88026, 288),
     'raghunath_temple': ('sialkot', 'RAGHUNATH TEMPLE', 'india', 32.73046, 74.86196, 205),
     'mangla_fort': ('jhelum', 'MANGLA FORT', 'pakistan', 33.1105, 73.64733, 180),

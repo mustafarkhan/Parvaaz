@@ -16,14 +16,15 @@ import pyarrow.parquet as pq
 import shapely
 import shapely.affinity
 
-from city_sources import CITIES, SOURCES, THEATRES
+from city_sources import CITIES, ON_MAP, SOURCES, THEATRES
 
 name = sys.argv[1]
+theatre = ON_MAP.get(name, name)
 CX, CZ = CITIES[name]
 SPAN, N, HALF = 16384.0, 4096, 32000.0
 FINE = N * 2  # drawn at 2 m, then averaged
 OUTSIDE = 90000
-la0, lo0 = THEATRES[name][:2]
+la0, lo0 = THEATRES[theatre][:2]
 KX, KZ = 111320 * math.cos(math.radians(la0)), 111132
 STREET = {"motorway": 12, "trunk": 10, "primary": 8, "secondary": 6.5, "tertiary": 5, "unclassified": 3.6, "residential": 3.4, "living_street": 2.6, "service": 2.6, "pedestrian": 3, "standard_gauge": 2.4, "footway": 1.2}
 ROADS = {"motorway": 11, "trunk": 8, "primary": 5.5, "secondary": 4.8, "tertiary": 4.2, "unclassified": 3.2, "residential": 3.2, "standard_gauge": 2.4, "narrow_gauge": 2.0, "broad_gauge": 2.6}
@@ -42,6 +43,8 @@ _plot = lambda x, z, deg, x0, x1, z0, z1: shapely.affinity.rotate(shapely.box(x 
 POOLED = [_plot(8148, -3411, 85, -56, 56, -60, 50), _plot(12443, 830, 151, -70, 70, -56, 66)] if name == "delhi" else []
 CLEAR = {"delhi": [shapely.Polygon(_red @ [[math.cos(_b), math.sin(_b)], [-math.sin(_b), math.cos(_b)]] + (8671, -3990)).buffer(12), *POOLED],
          "lahore": [shapely.Polygon(_fort @ [[math.cos(_a), math.sin(_a)], [-math.sin(_a), math.cos(_a)]] + (-27248, 1275)).buffer(25)],
+         "jammu": [_plot(24564, -13165, 205, -35, 35, -37, 35), _plot(26280, -12683, 288, -72, 66, -66, 70)],
+         "sialkot": [_plot(-3350, 10204, 6, -32, 32, -19, 17), _plot(-5155, 13462, 180, -13, 13, -22, 14)],
          "karachi": [_plot(-5985, -8375, 262, -87, 87, -84, 75), _plot(-4634, -4811, 258, -46, 46, -64, 46)]}
 CLEAR = shapely.union_all(CLEAR.get(name, []))
 
@@ -154,7 +157,7 @@ for k in "ul":
     fill(grass, [g[i] for i in np.nonzero(inside(g))[0] if sub[i] in GRASS])
 grass = half(grass)
 # Lawns and verges that nobody mapped: where the satellite photo is green
-photo = cv2.imread(f"public/terrain/{name}.jpg")[:, :, ::-1].astype(np.float32)
+photo = cv2.imread(f"public/terrain/{theatre}.jpg")[:, :, ::-1].astype(np.float32)
 s = photo.shape[0] / (2 * HALF)
 x0, z0 = (CX - SPAN / 2 + HALF) * s, (CZ - SPAN / 2 + HALF) * s
 photo = cv2.warpAffine(photo, np.float32([[N / (SPAN * s), 0, -x0 * N / (SPAN * s)], [0, N / (SPAN * s), -z0 * N / (SPAN * s)]]), (N, N), flags=cv2.INTER_CUBIC)
@@ -264,7 +267,17 @@ for k, i in zip(*np.nonzero(unmapped)):
     x, z = CX - SPAN / 2 + (i + b / 2) * side, CZ - SPAN / 2 + (k + a / 2) * side
     put(shapely.box(x - b * side / 2, z - a * side / 2, x + b * side / 2, z + a * side / 2), 1, max(1, round(float(t.mean()) / 3.3)))
 inner = len(out)
-rest = np.nonzero(~near & (area > 30))[0]
+if theatre != name:
+    np.save(f"{SOURCES}/{name}/boxes.npy", np.array(out, np.int32))
+    print(name, inner, "boxes, for the file of", theatre)
+    sys.exit()
+other = np.zeros(len(near), bool)
+for second in (c for c, on in ON_MAP.items() if on == name):
+    out += [tuple(int(v) for v in b) for b in np.load(f"{SOURCES}/{second}/boxes.npy")]
+    b, (x, z) = shapely.bounds(houses), CITIES[second]
+    other |= (b[:, 2] > x - SPAN / 2) & (b[:, 0] < x + SPAN / 2) & (b[:, 3] > z - SPAN / 2) & (b[:, 1] < z + SPAN / 2)
+    inner = len(out)
+rest = np.nonzero(~near & ~other & (area > 30))[0]
 for i in rest[(-area[rest]).argsort()[:OUTSIDE]]:
     r = houses[i].minimum_rotated_rectangle
     if r.geom_type == "Polygon":

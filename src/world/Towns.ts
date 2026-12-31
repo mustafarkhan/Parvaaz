@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { SHADE_FILL_GLSL } from '../shaders/SimShaders';
 import { TheaterId } from '../types/sim';
 import { BASE_PAD, BattleLayout } from './BattleLayout';
-import { CityPlan, loadPlan, PLAN_GLSL, planUniforms, showPlan } from './CityPlan';
+import { CityPlan, followPlans, loadPlans, PLAN_GLSL, planUniforms, showPlans } from './CityPlan';
 import { daylight, land, LAND_GLSL } from './Conditions';
 import { ROAD_CELL_M, ROAD_CELLS } from './RoadShader';
 import { REAL_TERRAIN_SIZE_M } from './TerrainGrid';
@@ -16,8 +16,8 @@ export interface TownMap {
   roads: Array<{ halfM: number; pts: Float32Array }>;
   /** For the maps with a city: how much of each 250 m square lies under roofs, row by row from the north-west. */
   roofs?: Uint8Array;
-  /** With it, the list holds every house of the city, in each cell the bulkiest first. */
-  plan?: CityPlan;
+  /** With them, the list holds every house of those cities, in each cell the bulkiest first. */
+  plans?: CityPlan[];
 }
 
 const F = 6;
@@ -89,8 +89,8 @@ export async function loadTowns(id: TheaterId): Promise<void> {
   if (maps.has(id)) return;
   const res = await fetch(`/towns/${id}.bin`);
   if (!res.ok) throw new Error(`/towns/${id}.bin: HTTP ${res.status}`);
-  const [map, plan] = await Promise.all([res.arrayBuffer().then(decodeTowns), loadPlan(id)]);
-  maps.set(id, { ...map, plan });
+  const [map, plans] = await Promise.all([res.arrayBuffer().then(decodeTowns), loadPlans(id)]);
+  maps.set(id, { ...map, plans });
 }
 
 
@@ -572,11 +572,12 @@ export class Towns {
     this.shade.uniforms.uTownShade.value.z = 0;
     this.roads.tRoads.value?.dispose();
     this.roads.tRoads.value = null;
-    showPlan(map?.plan);
+    const plans = map?.plans ?? [];
+    showPlans(plans);
     if (!map) return;
     const grid = roadGrid(map);
     // Lawns and not ploughed fields around the monuments. A city with a plan has its own.
-    for (const m of map.plan ? [] : MONUMENTS[layout.theater] ?? []) {
+    for (const m of plans.length ? [] : MONUMENTS[layout.theater] ?? []) {
       const [i, j, k] = [Math.round((m.x + HALF) / ROAD_CELL_M), Math.round((m.z + HALF) / ROAD_CELL_M), Math.round(700 / ROAD_CELL_M)];
       for (let z = Math.max(0, j - k); z < Math.min(ROAD_CELLS, j + k); z++) for (let x = Math.max(0, i - k); x < Math.min(ROAD_CELLS, i + k); x++) {
         const at = (z * ROAD_CELLS + x) * 4 + 3;
@@ -595,7 +596,7 @@ export class Towns {
         const s = Math.sin((b.headingDeg * Math.PI) / 180);
         const [dx, dz] = [x - b.x, z - b.z];
         return Math.abs(dx * c + dz * s) < BASE_PAD.halfX + 60 && Math.abs(dz * c - dx * s) < 1900;
-      }) || atMonument(layout.theater, x, z, map.plan ? 4 : 35, true) || layout.sites.some((t) => Math.hypot(t.x - x, t.z - z) < 230);
+      }) || atMonument(layout.theater, x, z, plans.length ? 4 : 35, true) || layout.sites.some((t) => Math.hypot(t.x - x, t.z - z) < 230);
     const groups = new Map<number, number[]>();
     for (let i = 0; i < map.count; i++) {
       const x = map.houses[i * F];
@@ -671,13 +672,14 @@ export class Towns {
     this.mesh.visible = this.cells.length > 0 && eye.y - groundM < 9000;
     if (!this.mesh.visible) return;
     this.eye.value.set(eye.x, eye.z);
+    followPlans(eye.x, eye.z, renderer);
     if (this.last.distanceTo(this.eye.value) < STEP_M && this.shadeSun.distanceToSquared(sun) < 1e-5) return;
     this.shadeSun.copy(sun);
     const jumped = !(this.last.distanceTo(this.eye.value) < 3 * STEP_M);
     this.last.copy(this.eye.value);
     const around = this.cells.map((c) => ({ c, m: Math.hypot(c.x - eye.x, c.z - eye.z) })).filter((q) => q.m < REACH_M + CELL_M * 0.7).sort((a, b) => a.m - b.m);
     this.detailNext = 1e6;
-    if (this.from?.plan) {
+    if (this.from?.plans?.length) {
       let [low, high] = [20, DETAIL];
       for (let k = 0; k < 7; k++) {
         this.detailNext = k ? (low + high) / 2 : DETAIL;

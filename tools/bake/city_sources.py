@@ -14,7 +14,9 @@ from south_asia_theatres import THEATRES
 SOURCES = os.environ.get("CITY_SOURCES", "/tmp/city")
 HALF, PLAN = 32000, 8192
 # Middle of each city's plan, metres east and south of the middle of its map
-CITIES = {"islamabad": (-11500, 1800), "lahore": (-23800, 5000), "delhi": (8000, 3200), "mumbai": (3800, -3600), "karachi": (-5600, -6000)}
+CITIES = {"islamabad": (-11500, 1800), "lahore": (-23800, 5000), "delhi": (8000, 3200), "mumbai": (3800, -3600), "karachi": (-5600, -6000), "sialkot": (-6500, 12500), "jammu": (23600, -13200)}
+# A second city on the map of another: bake it first, its houses go into the file of that map
+ON_MAP = {"jammu": "sialkot"}
 LAYERS = {
     "b": ("theme=buildings/type=building", ["geometry", "num_floors", "height", "class", "subtype", "names"]),
     "r": ("theme=transportation/type=segment", ["geometry", "subtype", "class"]),
@@ -175,12 +177,18 @@ def heights(name, box):
 if __name__ == "__main__":
     name = sys.argv[1]
     os.makedirs(f"{SOURCES}/{name}", exist_ok=True)
-    la, lo = THEATRES[name][:2]
+    theatre = ON_MAP.get(name, name)
+    la, lo = THEATRES[theatre][:2]
     KX, KZ = 111320 * math.cos(math.radians(la)), 111132
     around = lambda x, z, h: (lo + (x - h) / KX, la - (z + h) / KZ, lo + (x + h) / KX, la - (z - h) / KZ)
     s = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "bake_towns_overture.py")).read()
     towns = {"__name__": "towns"}
+    sys.argv[1] = theatre
     exec(s[:s.index('t = rows("theme=buildings')], towns)
+    if theatre != name:  # the map is the same, and so is what was fetched for it
+        for short in LAYERS:
+            if not os.path.exists(f"{SOURCES}/{name}/{short}.parquet"):
+                os.symlink(f"../{theatre}/{short}.parquet", f"{SOURCES}/{name}/{short}.parquet")
     overture(name, around(0, 0, HALF), (towns["Remote"], towns["files"]))
     square = around(*CITIES[name], PLAN)
     if not os.path.exists(f"{SOURCES}/{name}/canopy.npy"):

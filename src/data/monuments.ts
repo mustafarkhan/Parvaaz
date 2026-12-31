@@ -54,9 +54,11 @@ export const MONUMENTS: Partial<Record<TheaterId, Monument[]>> = {
     { model: 'bahria_icon', name: "BAHRIA ICON TOWER", side: 'pakistan', x: -7209, z: -1292, facesDeg: 46, plot: [-28, 79, -28, 38], topM: 286 },
   ],
   sialkot: [
-    { model: 'clock_tower_sialkot', name: "CLOCK TOWER, SIALKOT", side: 'pakistan', x: -4097, z: 10654, facesDeg: 0, plot: [-9, 9, -9, 9], topM: 29 },
-    { model: 'bahu_fort', name: "BAHU FORT", side: 'india', x: 26280, z: -12683, facesDeg: 288, plot: [-65, 65, -66, 65], topM: 31 },
-    { model: 'raghunath_temple', name: "RAGHUNATH TEMPLE", side: 'india', x: 24564, z: -13165, facesDeg: 205, plot: [-39, 39, -38, 36], topM: 29 },
+    { model: 'clock_tower_sialkot', name: "CLOCK TOWER, SIALKOT", side: 'pakistan', x: -4097, z: 10654, facesDeg: 0, plot: [-8, 8, -8, 8], topM: 29 },
+    { model: 'sialkot_cathedral', name: "HOLY TRINITY CATHEDRAL", side: 'pakistan', x: -3350, z: 10204, facesDeg: 6, plot: [-29, 29, -15, 13], topM: 39 },
+    { model: 'teja_singh_temple', name: "TEJA SINGH TEMPLE", side: 'pakistan', x: -5155, z: 13462, facesDeg: 180, plot: [-12, 12, -21, 13], topM: 26 },
+    { model: 'bahu_fort', name: "BAHU FORT", side: 'india', x: 26280, z: -12683, facesDeg: 288, plot: [-74, 66, -68, 71], topM: 22 },
+    { model: 'raghunath_temple', name: "RAGHUNATH TEMPLE", side: 'india', x: 24564, z: -13165, facesDeg: 205, plot: [-31, 31, -33, 31], topM: 34 },
   ],
   jhelum: [
     { model: 'mangla_fort', name: "MANGLA FORT", side: 'pakistan', x: -30118, z: -10057, facesDeg: 180, plot: [-81, 81, -52, 51], topM: 33 },

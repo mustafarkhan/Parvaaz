@@ -17,6 +17,7 @@ _P.update({
     'terracotta': ((0.36, 0.17, 0.105), 0.75, 0.0, False), 'pinkstone': ((0.47, 0.35, 0.28), 0.8, 0.0, False), 'nightglass': ((0.02, 0.045, 0.085), 0.12, 0.2, False),
     'courtstone': ((0.36, 0.185, 0.135), 0.85, 0.0, False), 'buffstone': ((0.42, 0.235, 0.165), 0.85, 0.0, False), 'minarstone': ((0.5, 0.47, 0.37), 0.75, 0.0, False), 'tileblue': ((0.07, 0.17, 0.27), 0.4, 0.0, False),
     'paleglass': ((0.2, 0.23, 0.26), 0.3, 0.1, False), 'greystone': ((0.36, 0.33, 0.28), 0.8, 0.0, False), 'darkstone': ((0.2, 0.185, 0.165), 0.85, 0.0, False),
+    'ochre': ((0.31, 0.155, 0.05), 0.85, 0.0, False), 'maroon': ((0.2, 0.042, 0.036), 0.8, 0.0, False), 'tin': ((0.36, 0.38, 0.37), 0.5, 0.1, False), 'darkwood': ((0.055, 0.035, 0.025), 0.7, 0.0, False), 'fortstone': ((0.4, 0.24, 0.16), 0.85, 0.0, False), 'rosewall': ((0.36, 0.13, 0.1), 0.8, 0.0, False),
     'towerglass': ((0.13, 0.18, 0.235), 0.6, 0.0, False), 'brownstone': ((0.36, 0.235, 0.145), 0.85, 0.0, False), 'patina': ((0.105, 0.125, 0.115), 0.55, 0.1, False), 'slate': ((0.09, 0.11, 0.135), 0.4, 0.2, False), 'steelroof': ((0.27, 0.29, 0.31), 0.35, 0.3, False), 'gilt': ((0.5, 0.36, 0.13), 0.45, 0.1, False),
 })
 BIG = {'ao': 5.0, 'dust': 0.12, 'dust_to': 3.0, 'wear': 0.1}
@@ -1374,11 +1375,140 @@ def _clock(h, w, mat, trim, stages, cap):
 
 
 def clock_tower_sialkot():
-    y, w = _clock(25, 7.5, 'brick', 'buff', 5, None)
-    battlements(-w / 2, w / 2, -w / 2, y, 'buff', 0.8, 0.5)
-    battlements(-w / 2, w / 2, w / 2, y, 'buff', 0.8, 0.5)
-    kiosk(0, y, 0, w * 0.6, 'buff', 'brick')
-    return opts(512)
+    # Ochre brick with white quoins in six storeys, each narrower than the last, and a white dome
+    ground(17, 17, 0.6, 'paving')
+    y = 0.6
+    for i, (h, w) in enumerate(((5.6, 7), (5, 6.6), (4, 5.4), (3.6, 4.9), (5, 4.5), (1.9, 3.6))):
+        q = w / 2
+        block(0, y, 0, w, h, w, 'ochre')
+        block(0, y + h - 0.35, 0, w + 0.8, 0.45, w + 0.8, 'white')
+        for a in (-1, 1):
+            for b in (-1, 1):
+                for k in range(int(h / 0.8)):
+                    e = 0.9 if k % 2 else 0.5
+                    block(a * (q - e / 2 + 0.06), y + k * 0.8, b * (q - e / 2 + 0.06), e, 0.72, e, 'white')
+        if i < 5:
+            t = (3, 2.3, 1.9, 1.4, 0)[i]
+            for d, (ax, az) in (('n', (0, -q)), ('s', (0, q)), ('w', (-q, 0)), ('e', (q, 0))):
+                if t:
+                    arch(ax, y + (0 if i == 0 else 0.7), az, t, h * 0.74, d, 'white', 0.14, False)
+                    arch(ax, y + (0 if i == 0 else 0.95), az, t * 0.62, h * 0.6, d, 'shade', 0.22, False)
+                    continue
+                for e in (-0.8, 0.8):
+                    arch(ax + (e if az else 0), y + 0.3, az + (e if ax else 0), 0.9, 1.5, d, 'shade', 0.14, False)
+                c = (ax, y + 3.2, az)
+                n = (ax / q, 0, az / q)
+                at = lambda f: tuple(u + v * f for u, v in zip(c, n))
+                cyl(c, at(0.16), 1.4, 'white', 20)
+                cyl(c, at(0.2), 1.1, 'black', 20)
+                f = at(0.24)
+                rod(f, (f[0], f[1] + 0.9, f[2]), 0.07, 'white', 4)
+                rod(f, (f[0] + (0.6 if az else 0), f[1] + 0.15, f[2] + (0.6 if ax else 0)), 0.08, 'white', 4)
+        y += h
+        if i == 1:
+            for a in (-1, 1):
+                for b in (-1, 1):
+                    block(a * 2.95, y, b * 2.95, 1, 2.4, 1, 'white')
+                    lathe((a * 2.95, y + 2.4, b * 2.95), (a * 2.95, y + 3.8, b * 2.95), [(0, 0.6), (0.4, 0.5), (0.9, 0.15), (1.4, 0)], 'white', 8)
+    dome(0, y, 0, 1.75, 'white', 16, 1.04, None, 0.85)
+    cyl((0, y + 1.8, 0), (0, y + 3.6, 0), 0.07, 'steel', 5)
+    return opts()
+
+
+def sialkot_cathedral():
+    # Holy Trinity, 1857: dark red with white quoins, a long nave of buttressed bays and a slender spire at the west end. It lies along x.
+    def quoins(x, z, y0, y1, w):
+        for k in range(int((y1 - y0) / 1.1)):
+            e = w * (1.3 if k % 2 else 0.8)
+            block(x, y0 + k * 1.1, z, e, 1, e, 'white')
+    walls(rect(-28, 28, -8, 8), [], -4, 10, 'maroon')
+    for z in (-8, 8):
+        block(0, 9.6, z, 56, 0.6, 0.9, 'white')
+        block(0, 3, z, 56, 0.3, 0.5, 'white')
+    _gable(-28, 28, -8.5, 8.5, 10, 6.4, 'tin', 'x')
+    for x in (-28, 14, 28):  # stepped gables with white copings, at both ends and before the choir
+        mesh('gable', [(x + o, y, z) for o in (-0.5, 0.5) for y, z in ((9, -8.6), (10.9, -8.6), (17.6, 0), (10.9, 8.6), (9, 8.6))], [(0, 1, 2, 3, 4), (5, 6, 7, 8, 9), (0, 1, 6, 5), (1, 2, 7, 6), (2, 3, 8, 7), (3, 4, 9, 8), (4, 0, 5, 9)], 'maroon', smooth=False)
+        for b in (-1, 1):
+            mesh('coping', [(x + o, y, b * z) for o in (-0.7, 0.7) for y, z in ((10.7, 8.9), (11.3, 8.9), (18.2, 0), (17.5, 0))], [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], 'white', smooth=False)
+            block(x, 0, b * 8.3, 1.5, 11, 1.5, 'maroon')
+            quoins(x, b * 8.3, 0, 12, 1.4)
+            _cone(x, 12, b * 8.3, 0.75, 3, 'white', 6)
+        block(x, 17.8, 0, 0.3, 1.8, 0.3, 'white')
+        block(x, 18.7, 0, 0.3, 0.3, 1.1, 'white')
+    for side, b in (('n', -1), ('s', 1)):
+        for i in range(8):
+            x = -25.4 + i * 5.2
+            if i:
+                block(x - 2.6, -2, b * 8.5, 1, 11.4, 1.2, 'maroon')
+                quoins(x - 2.6, b * 8.6, 0, 9.4, 1.05)
+                _cone(x - 2.6, 10.2, b * 8.5, 0.55, 2.4, 'white', 6)
+            if i < 7:
+                arch(x, 0.5, b * 8, 3.4, 8, side, 'white', 0.16)
+                arch(x, 0.6, b * 8, 2.1, 6.7, side, 'darkwood', 0.24)
+        arch(25, 1.4, b * 8, 2.6, 6.6, side, 'white', 0.16)
+        arch(25, 1.6, b * 8, 1.6, 5.4, side, 'darkwood', 0.24)
+        # The porches
+        block(18.6, -2, b * 10.4, 5.4, 7, 5, 'maroon')
+        _gable(15.6, 21.6, min(b * 7.8, b * 13.2), max(b * 7.8, b * 13.2), 5, 3.4, 'white', 'z')
+        arch(18.6, 0.2, b * 12.9, 3.8, 5.6, side, 'white', 0.16)
+        arch(18.6, 0.2, b * 12.9, 2.5, 4.6, side, 'shade', 0.24)
+        for e in (-2.7, 2.7):
+            quoins(18.6 + e, b * 12.8, 0, 6, 1)
+            _cone(18.6 + e, 6, b * 12.8, 0.5, 2.2, 'white', 6)
+    for x, side in ((-28.5, 'w'), (28.5, 'e')):
+        arch(x, 1, 0, 6, 11.6, side, 'white', 0.16)
+        arch(x, 1.2, 0, 4.4, 10, side, 'darkwood', 0.24)
+        cyl((x, 14, 0), (x + (0.3 if x > 0 else -0.3), 14, 0), 1, 'white', 16)
+        cyl((x, 14, 0), (x + (0.4 if x > 0 else -0.4), 14, 0), 0.7, 'shade', 16)
+    # The tower before the north-west corner
+    x, z = -22, -11.4
+    block(x, -4, z, 6, 24, 6, 'maroon')
+    for y in (6.6, 13.2, 19.6):
+        block(x, y, z, 6.9, 0.6, 6.9, 'white')
+    for a in (-1, 1):
+        for b in (-1, 1):
+            quoins(x + a * 2.8, z + b * 2.8, 0, 19.6, 1.1)
+            block(x + a * 2.7, 20, z + b * 2.7, 1, 1.6, 1, 'maroon')
+            _cone(x + a * 2.7, 21.6, z + b * 2.7, 0.7, 3.4, 'white', 6)
+    for d, (ax, az) in (('n', (0, -3)), ('s', (0, 3)), ('w', (-3, 0)), ('e', (3, 0))):
+        for y, w, h in ((1, 2.6, 4.8), (8, 2, 4.4), (14.4, 2.4, 4.6)):
+            arch(x + ax, y, z + az, w, h, d, 'white', 0.16)
+            arch(x + ax, y + 0.1, z + az, w * 0.62, h * 0.84, d, 'shade', 0.24)
+    cyl((x, 20, z), (x, 37, z), 2.6, 'pinkstone', 8, 0.12)
+    for i in range(4):
+        a = math.pi / 2 * i
+        block(x + 2.1 * math.cos(a), 22, z + 2.1 * math.sin(a), 0.9, 2.2, 0.9, 'white')
+    cyl((x, 37, z), (x, 39, z), 0.08, 'steel', 5)
+    return opts()
+
+
+def teja_singh_temple():
+    # White again since its repair: a tall ribbed tower over the shrine, and a pillared hall of three steps before it
+    ground(24, 34, 1.4, 'paving', z=-4)
+    block(0, 1.4, 4, 9.4, 5, 9.4, 'white')
+    for a in (-1, 1):
+        for b in (-1, 1):
+            block(a * 3.9, 1.4, 4 + b * 3.9, 2.2, 7, 2.2, 'white')
+            spire(a * 3.9, 8.4, 4 + b * 3.9, 2.2, 3, 'white', tip=None)
+    for k in range(4):
+        block(0, 2.6 + k * 1.1, 4, 10, 0.3, 10, 'cream')
+    # The tower, scored from foot to tip and boldest in the middle of each side
+    side = [(-1, 0), (-0.62, 0), (-0.62, 0.1), (-0.3, 0.1), (-0.3, 0.22), (0.3, 0.22), (0.3, 0.1), (0.62, 0.1), (0.62, 0)]
+    ring = []
+    for q in range(4):
+        c, d = round(math.cos(math.pi / 2 * q)), round(math.sin(math.pi / 2 * q))
+        ring += [(c * a + d * (1 + b), d * a - c * (1 + b)) for a, b in side]
+    loft([[(3.5 * k * a, y, 4 + 3.5 * k * b) for a, b in ring] for y, k in ((6.4, 1), (9, 0.98), (12, 0.88), (15, 0.72), (18, 0.52), (20, 0.36), (20.8, 0.24))], 'white')
+    lathe((0, 20.6, 4), (0, 23.4, 4), [(0, 0.9), (0.2, 1.5), (0.9, 1.5), (1.2, 0.6), (1.9, 0.7), (2.8, 0)], 'white', 16)
+    cyl((0, 21, 4), (0, 25.6, 4), 0.07, 'gold', 5)
+    for z0, z1, w, y in ((-6.5, -0.7, 11, 7), (-11, -6.5, 8, 6), (-15, -11, 5.4, 5)):
+        for a in (-1, 1):
+            for z in (z0 + 0.6, z1 - 0.6):
+                cyl((a * (w / 2 - 0.6), 1.4, z), (a * (w / 2 - 0.6), y, z), 0.62, 'white', 12, 0.5)
+            block(a * (w / 2 - 0.6), 1.4, (z0 + z1) / 2, 0.5, 1.3, z1 - z0, 'white')
+        block(0, y, (z0 + z1) / 2, w + 0.8, 0.5, z1 - z0 + 0.8, 'cream')
+        block(0, y + 0.5, (z0 + z1) / 2, w, 1.1, z1 - z0, 'white')
+    return opts()
 
 
 def _fort(w, d, h, mat, towers=3, keep=True, r=5.5):
@@ -2677,11 +2807,41 @@ def sea_link():
 
 
 def bahu_fort():
-    _fort(118, 118, 11, 'buff', 3)
-    # The temple of Kali within
-    block(18, 0, -14, 14, 9, 14, 'marble')
-    spire(18, 9, -14, 9, 12, 'marble')
-    flag(-30, 11, 0, 20, 'india', 7)
+    # Plain walls of sandstone on the hill above the Tawi, with eight-sided towers, round the temple of Kali. The line is the mapped one.
+    R = [(-65, -26), (-54, 16), (-42, 64), (15, 62), (50, 4), (57, -54), (6, -61), (-27, -46)]
+    inner = _grown(R, -5)
+    walls(R, [inner], -10, 10.5, 'fortstone')
+    walls(_grown(R, 0.3), [_grown(R, -1)], 9, 9.6, 'buff')
+    walls(R, [_grown(R, -1)], 10.5, 12, 'fortstone')
+    walls(_grown(R, -4), [], -8, 1.2, 'paving')
+    for i, (x, z) in enumerate(R):
+        r, h = (8.5, 15) if i in (0, 5) else (6.5, 13)
+        cyl((x, -12, z), (x, h, z), r * 1.06, 'fortstone', 8, r)
+        cyl((x, h - 2.6, z), (x, h - 2, z), r + 0.35, 'buff', 8)
+        for k in range(8):
+            a = math.pi * (k + 0.5) / 4
+            block(x + (r - 0.8) * math.cos(a), h, z + (r - 0.8) * math.sin(a), 1.7, 1.3, 1.7, 'fortstone')
+    # The gate, in the side towards the town
+    block(-10, -2, -53, 14, 15, 9, 'fortstone')
+    arch(-10, 0.6, -57.5, 5.4, 8, 'n', 'buff', 0.2)
+    arch(-10, 0.6, -57.5, 4.2, 6.8)
+    # The temple and its halls
+    block(20, 1, -28, 15, 5, 15, 'white')
+    arches(3, 13, 27, 1.4, -35.6, 2.6, 3.6)
+    spire(20, 6, -28, 9.5, 13, 'white')
+    for a in (-1, 1):
+        for b in (-1, 1):
+            spire(20 + a * 6, 6, -28 + b * 6, 2.4, 4, 'white')
+    block(6, 1, -4, 40, 4, 9, 'cream')
+    block(6, 5, -4, 41, 0.4, 10, 'tile')
+    block(-14, 1, -31, 12, 4, 18, 'cream')
+    block(-28, 1, 38, 12, 8, 24, 'fortstone')
+    block(12, 1, 44, 34, 6, 9, 'fortstone')
+    arches(8, -4, 28, 1.4, 39.4, 2.4, 3.8)
+    for i in range(9):
+        a = i * 2.4
+        tree(-6 + 21 * math.cos(a), 17 + 10 * math.sin(a), 6 + i % 3, 1.2)
+    flag(-54, 13, 16, 9, 'india', 5)
     return opts()
 
 
@@ -2694,22 +2854,44 @@ def poonch_fort():
 
 
 def raghunath_temple():
-    ground(78, 72, 1, 'paving')
+    # Seven shrines in a walled court, each under a tall stone tower with a gilt tip, the greatest one eight-sided
+    ground(62, 62, 1, 'paving')
     for x in (-1, 1):
-        block(x * 35, 1, 0, 6, 5.5, 66, 'buff')
-        arches(11, -30, 30, 1.2, x * 32, 3.4, 4, 'w' if x > 0 else 'e')
-    for z in (-32, 32):
-        block(0, 1, z, 70, 5.5, 5, 'buff')
-    block(0, 1, -33, 13, 10, 8, 'buff')
-    arch(0, 1, -37, 5, 7)
-    spire(0, 11, -33, 7, 9, 'buff')
-    block(0, 1, 4, 19, 8, 24, 'buff')
-    arches(3, -8, 8, 1.2, -8, 4, 6)
-    spire(0, 9, 8, 14, 18, 'gold')
-    for i, (x, z) in enumerate(((-20, -14), (20, -14), (-20, 5), (20, 5), (-20, 22), (20, 22))):
-        block(x, 1, z, 10, 6, 10, 'buff')
-        arch(x + (5 if x < 0 else -5), 1.2, z, 3, 4.4, 'e' if x < 0 else 'w')
-        spire(x, 7, z, 8.4, 11, 'gold' if i % 3 == 0 else 'marble')
+        block(x * 27.5, 1, 0, 6, 5.5, 60, 'rosewall')
+        arches(11, -28, 28, 1.2, x * 24.5, 3.2, 4, 'w' if x > 0 else 'e')
+    for z in (-28, 28):
+        block(0, 1, z, 60, 5.5, 5, 'rosewall')
+        block(0, 6.3, z, 60.6, 0.6, 5.6, 'cream')
+    arches(9, -28, 28, 1.2, 25.5, 3.2, 4)
+    block(0, 1, -29, 13, 9.4, 7, 'rosewall')
+    block(0, 10.2, -29, 13.8, 0.7, 7.8, 'cream')
+    arch(0, 1, -32.5, 6, 7.4, 'n', 'cream', 0.2)
+    arch(0, 1, -32.5, 4.2, 6.2, 'n', 'shade', 0.3)
+    for x in (-4.8, 4.8):
+        arch(x, 1, -32.5, 1.8, 4.4)
+        kiosk(x, 10.9, -29, 2.4, 'cream', 'gold')
+    block(0, 1, 2, 22, 2, 24, 'marble')
+    octo = lambda r: [(r * math.cos(math.pi * (i + 0.5) / 4), 4 + r * math.sin(math.pi * (i + 0.5) / 4)) for i in range(8)]
+    walls(octo(9), [], 3, 11, 'cream')
+    panes(octo(9), 4, 5, 2.6, 4, 'shade')
+    ledge(octo(9), [], 0.7, 10.6, 0.7, 'buff')
+    block(0, 3, -7, 8, 6, 5, 'cream')
+    arches(3, -3.6, 3.6, 3, -9.5, 1.8, 4.6)
+    loft([[(x, y, z) for x, z in octo(7.6 * k)] for y, k in ((11.3, 1), (14, 0.97), (18, 0.84), (22, 0.62), (25.4, 0.36), (27, 0.2))], 'buff')
+    for y, k in ((14, 1), (17, 0.9), (20, 0.75), (23, 0.55)):
+        ledge(octo(7.6 * k), [], 0.15, y, 0.4, 'cream')
+    for i in range(8):
+        a = math.pi * i / 4
+        spire(7.4 * math.cos(a), 11.3, 4 + 7.4 * math.sin(a), 2.6, 5, 'buff', tip='gold')
+    lathe((0, 26.6, 4), (0, 34, 4), [(0, 1.4), (0.4, 2), (1.2, 2), (1.7, 0.8), (2.6, 1.1), (3.6, 0.3), (7.4, 0)], 'gold', 12)
+    for x, z in ((-17, -14), (17, -14), (-17, 4), (17, 4), (-17, 20), (17, 20)):
+        block(x, 1, z, 9.4, 6.4, 9.4, 'cream')
+        block(x, 7.2, z, 10.2, 0.5, 10.2, 'buff')
+        arch(x + (4.7 if x < 0 else -4.7), 1.2, z, 2.8, 4.6, 'e' if x < 0 else 'w')
+        spire(x, 7.6, z, 8.4, 14, 'buff')
+        for a in (-1, 1):
+            for b in (-1, 1):
+                spire(x + a * 3.7, 7.6, z + b * 3.7, 1.8, 3.6, 'buff')
     return opts()
 
 
@@ -2800,7 +2982,7 @@ def koteshwar_temple():
 
 
 NAMES = ['faisal_mosque', 'pakistan_monument', 'parliament_islamabad', 'centaurus', 'supreme_court_islamabad', 'aiwan_e_sadr', 'badshahi_mosque', 'minar_e_pakistan', 'lahore_fort', 'wazir_khan_mosque', 'jahangir_tomb', 'wagah_gate',
-         'mazar_e_quaid', 'habib_bank_plaza', 'teen_talwar', 'mohatta_palace', 'frere_hall', 'empress_market', 'masjid_e_tooba', 'kmc_building', 'port_trust_karachi', 'st_patricks_cathedral', 'bahria_icon', 'clock_tower_sialkot', 'mangla_fort', 'india_gate', 'red_fort', 'qutub_minar', 'lotus_temple',
+         'mazar_e_quaid', 'habib_bank_plaza', 'teen_talwar', 'mohatta_palace', 'frere_hall', 'empress_market', 'masjid_e_tooba', 'kmc_building', 'port_trust_karachi', 'st_patricks_cathedral', 'bahria_icon', 'clock_tower_sialkot', 'sialkot_cathedral', 'teja_singh_temple', 'mangla_fort', 'india_gate', 'red_fort', 'qutub_minar', 'lotus_temple',
          'rashtrapati_bhavan', 'south_block', 'north_block', 'old_parliament', 'new_parliament', 'jama_masjid_delhi', 'humayuns_tomb', 'akshardham', 'golden_temple', 'gateway_of_india', 'taj_hotel', 'sea_link', 'csmt',
          'bombay_high_court', 'rajabai_tower', 'haji_ali', 'mumbai_city_hall', 'prince_of_wales_museum', 'antilia',
          'bahu_fort', 'poonch_fort', 'raghunath_temple', 'clock_tower_srinagar', 'charar_e_sharif', 'kargil_memorial', 'longewala_memorial', 'koteshwar_temple']
